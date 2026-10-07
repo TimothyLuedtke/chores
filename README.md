@@ -1,0 +1,225 @@
+# Chores
+
+A web app for sharing household chores. Each chore has a schedule and someone whose turn it is. Checking one off takes a single press, and the people you live with see the change at once.
+
+It replaces a Google Sheet and an AppSheet front end, and it is also a working example of a NestJS API with a React front end.
+
+| Today, on a phone                                                             | One chore                                                                     | The calendar, in dark mode                                                          |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| <img src="docs/screenshots/today-phone.png" width="240" alt="The Today list"> | <img src="docs/screenshots/chore-phone.png" width="240" alt="A chore's page"> | <img src="docs/screenshots/calendar-phone-dark.png" width="240" alt="The calendar"> |
+
+<img src="docs/screenshots/calendar-wide.png" width="760" alt="The calendar on a wide screen, with expected repeats and finished chores switched on">
+
+## What it does
+
+- **Chores with real schedules.** Every N days, weeks, months, or years, counted from when the chore was last done or from when it was due. Or fixed days of the week, a day of the month, or "the last Friday". Or as needed, or just once. Any of them can be limited to certain months.
+- **Fair turns.** A chore belongs to one person, to anyone, or to a rotation. A rotation goes in order, or to whoever has done the chore least.
+- **One press to check off.** "Someone else did it", "we did it together", an earlier date, and the minutes it took are one step further in. Every check-off has an Undo.
+- **Parts.** A big chore can list steps to tick off along the way. The ticks clear each time the chore is done.
+- **Skip, snooze, and away dates**, none of which changes whose turn it is.
+- **Views.** Today, the full list with sorting and filters, by area, by tag, and the as-needed list.
+- **A calendar** with month, week, and list layouts, and filters that are saved for each person.
+- **Reports.** What each person did and how long it took, the split against a target, and what is coming up.
+- **Google Calendar**, optional and per person. Chores are copied one way into a calendar of their own.
+- **Live updates** between everyone in the household.
+- **Installable** on a phone's home screen, with light and dark modes.
+
+Several households can share one copy of the app. Their data is kept apart.
+
+## How it is built
+
+| Part              | What                                                                              |
+| ----------------- | --------------------------------------------------------------------------------- |
+| `apps/api`        | NestJS 12 on Node 22. REST under `/api/v1`, Socket.IO for live updates.           |
+| `apps/web`        | React 19 with Vite, React Router, TanStack Query, and Tailwind CSS 4.             |
+| `packages/shared` | The types and small helpers both sides use, so they cannot drift apart.           |
+| `e2e`             | Playwright tests that drive the built app in a browser.                           |
+| Database          | PostgreSQL, through Prisma 7.                                                     |
+| Tests             | Vitest for the API and the web app, Playwright end to end, axe for accessibility. |
+| Lint and format   | oxlint and Prettier.                                                              |
+
+In production one process serves everything: the API, the live connection, and the built web app as static files.
+
+## Run it locally
+
+You need Node 22, pnpm (through `corepack enable`), and Docker for the database.
+
+```bash
+corepack enable
+pnpm install
+cp .env.example .env
+
+docker compose up -d      # PostgreSQL on localhost:5432, with a second database for tests
+pnpm db:migrate           # creates the tables
+pnpm build                # also compiles the two command-line scripts used below
+
+# Create the first account. The password is read from the environment, so it
+# stays out of your shell history.
+OWNER_PASSWORD='a long password of your own' pnpm owner:create \
+  --email you@example.com --name "Tim" \
+  --household "Our home" --timezone America/Chicago
+
+pnpm dev                  # the API on :3000, the web app on http://localhost:5173
+```
+
+Open http://localhost:5173 and sign in. The dev server passes `/api` and the live connection through to the API, so everything is on one address.
+
+If you would rather not use Docker, point `DATABASE_URL` and `TEST_DATABASE_URL` in `.env` at any PostgreSQL 14 or newer. The test database's name must contain `test`.
+
+## Everyday commands
+
+| Command                     | What it does                                                                                |
+| --------------------------- | ------------------------------------------------------------------------------------------- |
+| `pnpm dev`                  | Runs the API and the web app, both reloading on change.                                     |
+| `pnpm build`                | Builds the shared package, the API, and the web app.                                        |
+| `pnpm start`                | Runs the built app in production mode on one port. It needs the production settings below.  |
+| `pnpm test`                 | Unit and integration tests for the API and the web app. Needs the test database.            |
+| `pnpm test:e2e`             | End-to-end tests. Run `pnpm build` first.                                                   |
+| `pnpm lint`                 | oxlint.                                                                                     |
+| `pnpm format`               | Prettier, writing changes. `pnpm format:check` only reports.                                |
+| `pnpm typecheck`            | TypeScript across every package.                                                            |
+| `pnpm db:migrate`           | Applies migrations in development, and creates a new one after a change to `schema.prisma`. |
+| `pnpm db:deploy`            | Applies migrations without creating any. For production.                                    |
+| `pnpm owner:create`         | Creates the first account. See above.                                                       |
+| `pnpm owner:reset-password` | Prints a one-time password reset link: `pnpm owner:reset-password --email you@example.com`. |
+
+The first time you run the end-to-end tests, install their browser with `pnpm --filter @chores/e2e exec playwright install chromium`.
+
+## Settings
+
+Everything is set through environment variables. In development they are read from `.env` at the root of the repository. `.env.example` describes each one.
+
+| Variable                                    | Needed              | What it is                                                                                                     |
+| ------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                              | Always              | The PostgreSQL connection string.                                                                              |
+| `APP_URL`                                   | In production       | The address people open, such as `https://chores.example.com`. Must be `https://` in production.               |
+| `TOKEN_ENCRYPTION_KEY`                      | In production       | 32 random bytes, from `openssl rand -base64 32`. Encrypts Google tokens and invite links in the database.      |
+| `NODE_ENV`                                  | In production       | `production`. The Docker image sets it. Anything other than `development`, `test`, or `production` is refused. |
+| `TRUST_PROXY`                               | Behind a proxy      | How many proxies sit in front of the app. `0` by default. Most managed hosts need `1`. See below.              |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | For Google Calendar | Leave both empty to switch the feature off.                                                                    |
+| `PORT`                                      | No                  | `3000` by default.                                                                                             |
+| `LOG_LEVEL`                                 | No                  | `error`, `warn`, `log` (the default), `debug`, or `verbose`.                                                   |
+| `AUTH_RATE_LIMIT`                           | No                  | Sign-in, sign-up, and link attempts allowed per minute from one address. `5` by default.                       |
+| `RUN_MIGRATIONS`                            | No                  | Docker image only. Set to `false` if your host applies migrations as its own step.                             |
+
+**About `TRUST_PROXY`.** The sign-in rate limit counts attempts per visitor address. Behind a load balancer every request seems to come from the load balancer, and the real address arrives in a header. `TRUST_PROXY=1` tells the app to believe that header from one proxy. Leave it at `0` when the app is reached directly, or anyone could fake the header and dodge the limit.
+
+## Accounts and invitations
+
+Nobody can sign up without a link.
+
+1. **You create the first account** on the server with `pnpm owner:create`. That account is the _app owner_ and an admin of its own household.
+2. **Each household has an invite link**, on the Household page. Anyone who opens it can create an account and join, so send it only to the people you live with. An admin can replace the link at any time, and the old one stops working. Removing a member replaces it too.
+3. **The app owner can invite other households** with "Make a sign-up link" at the bottom of the Household page. Each link works once and lasts 14 days. A new household sees none of yours.
+
+The app sends no email. If someone forgets their password, an admin of their household makes a reset link under Household, in the menu beside the member's name, and passes it on. A link works once and lasts 24 hours.
+
+If the only admin of a household is locked out, or the app owner is, make the link on the server:
+
+```bash
+pnpm owner:reset-password --email you@example.com
+```
+
+In a deployed container the same scripts are `node dist/cli/create-owner.js` and `node dist/cli/reset-password.js`, run in `/app/api`.
+
+## Google Calendar
+
+This is optional. Without it everything else works, including the calendar inside the app.
+
+When a member connects, the app creates one calendar named "Chores" in their Google account and keeps it up to date: a daily summary event for the coming week, and separate events for chores marked to have their own. It asks only for permission to manage calendars it created itself, so it cannot see or change anything else. Changes made in Google do not come back.
+
+To switch it on you need a Google Cloud project of your own:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project and enable the **Google Calendar API**.
+2. Under **Google Auth Platform**, set up the consent screen. Choose **External** unless everyone is in one Google Workspace.
+3. Add these scopes: `https://www.googleapis.com/auth/calendar.app.created`, `openid`, and `email`.
+4. Create an **OAuth client ID** of type **Web application**. Add this authorised redirect URI, with your own address in place of the example:
+   `https://chores.example.com/api/v1/google/callback`
+   For local development add `http://localhost:5173/api/v1/google/callback` as well.
+5. Put the client ID and secret in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and restart.
+6. **Publish the app** on the consent screen page. While it is in "Testing", only the test users you list can connect, and Google ends each connection after seven days.
+
+## Tests
+
+```bash
+docker compose up -d
+pnpm test          # 417 API tests and 116 web tests
+pnpm build
+pnpm test:e2e      # 50 journeys in a real browser
+```
+
+- **The scheduling engine** (`apps/api/src/engine`) is pure functions with no database, and has the densest tests: every repeat pattern, month limits, skips, snoozes, away dates, and both rotation rules.
+- **API integration tests** (`apps/api/test`) start the whole app against a real PostgreSQL database and a clock they control. `isolation.int-spec.ts` goes through every route to check that one household cannot reach another's data. If you add a route and leave it out of that table, the test fails.
+- **Web tests** cover the form rules, the check-off sheet, the chore list, and the calendar and report logic.
+- **End-to-end tests** (`e2e/tests`) start the built app and drive it in Chromium: signing in, invitations, chores, checking off, two people at once, the calendar, settings, and automated accessibility checks in light and dark mode.
+
+Both test suites rebuild the test database on every run. They refuse to touch a database whose name does not contain `test`.
+
+## Deploying
+
+The app is one container plus a PostgreSQL database. Any host that runs a Dockerfile and keeps WebSocket connections open will do, such as Render, Fly.io, or Railway.
+
+1. Create a PostgreSQL database.
+2. Deploy this repository with its `Dockerfile`.
+3. Set `DATABASE_URL`, `APP_URL` (your `https://` address), `TOKEN_ENCRYPTION_KEY`, and usually `TRUST_PROXY=1`.
+4. Point the host's health check at `/api/v1/health`.
+5. Once it is running, create the first account in the container's shell:
+
+   ```bash
+   cd /app/api
+   OWNER_PASSWORD='a long password of your own' node dist/cli/create-owner.js \
+     --email you@example.com --name "Tim" --household "Our home" --timezone America/Chicago
+   ```
+
+The container applies any new migrations each time it starts, then starts the app. That is safe to repeat.
+
+To try the production image on your own machine: `docker compose --profile app up --build`, then open http://localhost:3000.
+
+**Run one instance.** Live updates and the sign-in rate limit are kept in the memory of one process. A second instance would work, but people connected to different instances would not see each other's changes until they refreshed.
+
+**Back up the database.** It is the only place anything is kept. Most managed PostgreSQL services do this for you.
+
+## How the code is organized
+
+```
+apps/api/src
+  engine/      The scheduling rules, as pure functions. Start here to understand the app.
+  modules/     One folder per feature: auth, households, chores, activity (check-off,
+               skip, snooze), views, reports, live, google-calendar, and a few more.
+  common/      Guards, the error format, date helpers, encryption.
+  cli/         The two command-line scripts.
+apps/web/src
+  features/    One folder per screen or group of screens.
+  components/  The pieces screens are built from: buttons, fields, sheets, the dish.
+  lib/         The API client, query keys, and date and wording helpers.
+packages/shared/src
+               The types for every request and response, and the limits.
+```
+
+A few rules hold everywhere, and are worth knowing before changing anything:
+
+- **The household comes from the session, never from the request.** Every query filters by it. Something in another household is "not found", not "forbidden".
+- **Nothing derived is stored.** When a chore is next due, whose turn it is, and how urgent it is are worked out from the chore and its history each time they are read. There is no "next due" column to fall out of step.
+- **Schedule dates have no time of day.** They are `YYYY-MM-DD` throughout, and the household's time zone decides what "today" is. The web app takes today's date from the server, not from the device.
+- **Services never read the clock directly.** They ask an injected `Clock`, which tests replace.
+- **The live connection carries no data.** It says what changed, and the browser fetches it through the normal API, so permissions are checked in one place.
+- **Every write must carry an `X-Requested-With` header**, which a form on another site cannot add. The web app's API client adds it.
+
+The original feature specification and build notes are kept outside this repository. Where the code and those notes differ, the code and its tests are right.
+
+## Limits and known gaps
+
+- **Email addresses are not verified.** The app sends no email, so it cannot check that an address belongs to the person signing up. Invitations are what keep strangers out.
+- **Limits per household:** 50 members, 500 chores that are not archived, 50 parts per chore, and 200 each of areas, tags, presets, and projects. They are in `packages/shared/src/limits.ts`.
+- **No reminders.** There are no push notifications or emails. Google Calendar's own notifications can stand in.
+- **Removing a member cannot be fully undone.** Bringing them back restores the person, not the chores and rotations they were taken off.
+- **Offline is read-only at best.** The app opens without a connection and says so, but it cannot check anything off until it is back online.
+
+## What has not been tried yet
+
+This was built and tested in a sandbox that could not do everything. These parts are written and reviewed, but have not been run for real:
+
+- **The Docker image has not been built.** The same steps were run by hand outside Docker, and the result was started in production mode and checked. The image itself, and the CI workflow in `.github/workflows/ci.yml`, have not run.
+- **`prisma migrate` has not been run through the Prisma command line.** The sandbox could not download Prisma's migration engine. The first migration was generated by that same engine, loaded another way, and both test suites create their database from it on every run. Expect `pnpm db:migrate` to apply it cleanly, and treat any complaint from it as a real finding.
+- **Google's servers have never been called.** The Google Calendar feature is tested against a stand-in that behaves as Google's documentation says. Connecting a real account is the first true test of it.
+- **Installing to a phone's home screen** has been checked only as far as the browser's own rules: the manifest, the icons, and the service worker are in place.
