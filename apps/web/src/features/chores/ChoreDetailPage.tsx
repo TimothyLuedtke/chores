@@ -68,6 +68,9 @@ function ChoreDetail({ chore, today }: { chore: ChoreDetailDto; today: ISODate }
   const archived = Boolean(chore.archivedAt);
   const live = !archived && state.status !== 'FINISHED';
   const hasDate = Boolean(state.dueOn);
+  // Done today and not due again yet. A chore still due was done for an earlier day.
+  const doneToday =
+    state.lastDoneOn === today && state.status !== 'DUE_TODAY' && state.status !== 'OVERDUE';
   const due = dueText(chore, today);
   const turn = state.turnMemberId ? lists.members.find((m) => m.id === state.turnMemberId) : null;
   const tags = chore.tagIds
@@ -169,16 +172,24 @@ function ChoreDetail({ chore, today }: { chore: ChoreDetailDto; today: ISODate }
         </div>
       </div>
 
+      {live && doneToday ? (
+        <p className="mt-5 inline-flex items-center gap-1.5 font-semibold text-celadon">
+          <Check aria-hidden size={18} strokeWidth={3} />
+          Done today
+          {state.lastDoneBy.length > 0 ? ` by ${namesOf(state.lastDoneBy, lists.members)}` : ''}
+        </p>
+      ) : null}
+
       {live ? (
-        <div className="mt-5 flex flex-wrap gap-2">
+        <div className={cn('flex flex-wrap gap-2', doneToday ? 'mt-3' : 'mt-5')}>
+          {/* Worded as an action, and quieter once done, so it never reads as a status. */}
           <Button
-            variant="primary"
-            icon={<Check aria-hidden size={18} strokeWidth={3} />}
+            variant={doneToday ? 'secondary' : 'primary'}
             disabled={!online}
             pending={busy}
             onClick={() => actions.checkOff(chore)}
           >
-            Done
+            {doneToday ? 'Mark as done again' : 'Mark as done'}
           </Button>
           <Button
             icon={<Users aria-hidden size={18} />}

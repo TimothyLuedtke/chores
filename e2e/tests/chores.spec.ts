@@ -178,7 +178,7 @@ test.describe('checking off', () => {
     await expect(page.getByText('Your turn')).toBeVisible();
 
     // A day that was missed does not pile up: the next one is tomorrow's.
-    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    await page.getByRole('button', { name: 'Mark as done' }).click();
     await expect(page.getByText('Due tomorrow')).toBeVisible();
     await expect(page.getByText('Timberly’s turn')).toBeVisible();
   });
@@ -201,8 +201,12 @@ test.describe('checking off', () => {
     await expect(parts.getByText('1 of 2 ticked')).toBeVisible();
 
     // Done works with a part left unticked.
-    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    await page.getByRole('button', { name: 'Mark as done' }).click();
     await expect(parts.getByText('0 of 2 ticked')).toBeVisible();
+    // The page now says it is done, and pressing again is worded as doing it again.
+    await expect(page.getByText('Done today by Tim')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Mark as done again' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Mark as done', exact: true })).toHaveCount(0);
     await expect(parts.getByRole('checkbox', { name: /Toilet/ })).not.toBeChecked();
 
     // Parts can be added, renamed, and removed.
