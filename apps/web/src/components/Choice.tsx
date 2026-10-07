@@ -42,7 +42,7 @@ export function Segmented<T extends string>({
             className={cn(
               'relative flex flex-1 cursor-pointer items-center justify-center rounded-[8px] px-3 text-center font-medium',
               'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-cobalt',
-              size === 'md' ? 'min-h-10 text-sm' : 'min-h-8 text-xs',
+              size === 'md' ? 'min-h-10 text-sm' : 'min-h-9 text-xs',
               selected
                 ? 'bg-surface text-ink shadow-[0_0_0_1px_var(--line-strong)]'
                 : 'text-ink-soft hover:text-ink',

@@ -10,6 +10,7 @@ import {
   type ChoreSchedule,
   type CreateChoreBody,
   type ISODate,
+  type UpdateChoreBody,
 } from '@chores/shared';
 
 /*
@@ -242,6 +243,47 @@ export function formToBody(
       }));
   }
   return body;
+}
+
+const SCHEDULE_FIELDS = [
+  'startDate',
+  'repeatKind',
+  'intervalCount',
+  'intervalUnit',
+  'recurrenceBasis',
+  'weekdays',
+  'dayOfMonth',
+  'nthWeek',
+  'nthWeekday',
+  'months',
+] as const;
+const ASSIGNMENT_FIELDS = [
+  'assignmentKind',
+  'ownerMemberId',
+  'rotationRule',
+  'rotationMemberIds',
+] as const;
+
+/**
+ * What an edit needs to send: only what the person changed. If two people
+ * edit a chore at once, each then changes their own fields and neither undoes
+ * the other. The schedule fields only mean something together, so a change to
+ * one sends them all, and the same goes for who does the chore.
+ */
+export function changedFields(before: CreateChoreBody, after: CreateChoreBody): UpdateChoreBody {
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const from = before as unknown as Record<string, unknown>;
+  const to = after as unknown as Record<string, unknown>;
+  const changed: Record<string, unknown> = {};
+  for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) {
+    if (!same(from[key], to[key])) changed[key] = to[key];
+  }
+  for (const group of [SCHEDULE_FIELDS, ASSIGNMENT_FIELDS]) {
+    if (group.some((key) => key in changed)) {
+      for (const key of group) if (key in to) changed[key] = to[key];
+    }
+  }
+  return changed as UpdateChoreBody;
 }
 
 /** The total of the parts' minutes, or null when no part has minutes. */

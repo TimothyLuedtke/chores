@@ -4,6 +4,7 @@ import {
   WEEKDAY_NAMES,
   WEEKDAY_SHORT,
   addDays,
+  dueLabel,
   eachDay,
   formatDate,
   isoWeekday,
@@ -101,10 +102,7 @@ export function MonthGrid({
               {entries.length > 0 ? (
                 <div aria-hidden className="mt-1 flex flex-wrap justify-center gap-0.5 sm:hidden">
                   {entries.slice(0, 4).map((entry) => (
-                    <span
-                      key={entryKey(entry)}
-                      className={cn('h-1.5 w-2.5 rounded-full', markClasses(entry))}
-                    />
+                    <span key={entryKey(entry)} className={cn('h-1.5', markClasses(entry))} />
                   ))}
                   {entries.length > 4 ? (
                     <span className="text-[0.625rem] leading-[0.4rem] text-ink-faint">+</span>
@@ -155,6 +153,39 @@ export function DayList({
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+/** Chores that were due before the days in view and are still not done. */
+export function LateList({
+  entries,
+  today,
+  members,
+}: {
+  entries: CalendarEntryDto[];
+  today: ISODate;
+  members: MemberDto[];
+}) {
+  const sorted = [...entries].sort(
+    (a, b) => a.date.localeCompare(b.date) || a.choreName.localeCompare(b.choreName),
+  );
+  return (
+    <section aria-label="Late" className="mt-5">
+      <h2 className="flex items-baseline justify-between border-b-2 border-iron pb-1.5 text-lg text-iron">
+        Late
+        <span className="tabular text-sm font-normal">{plural(sorted.length, 'chore')}</span>
+      </h2>
+      <ul>
+        {sorted.map((entry) => (
+          <EntryRow
+            key={entryKey(entry)}
+            entry={entry}
+            members={members}
+            dueNote={dueLabel(entry.date, today)}
+          />
+        ))}
+      </ul>
     </section>
   );
 }

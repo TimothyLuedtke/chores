@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { Check } from 'lucide-react';
+import { Check, TriangleAlert } from 'lucide-react';
 import type { CalendarEntryDto, MemberDto } from '@chores/shared';
 import { cn } from '@/lib/cn';
 import { formatMinutes, namesOf } from '@/lib/describe';
@@ -23,15 +23,24 @@ export function entryClasses(entry: CalendarEntryDto): string {
 
 /** A solid colour for the small marks on a phone's month grid, and for the key. */
 export function markClasses(entry: Pick<CalendarEntryDto, 'kind' | 'status'>): string {
-  if (entry.kind === 'COMPLETED') return 'bg-celadon';
-  if (entry.kind === 'PROJECTED') return 'border border-ink-faint';
-  return entry.status === 'OVERDUE' ? 'bg-iron' : 'bg-cobalt';
+  // Shape as well as colour: a late mark is a square, the others are bars.
+  if (entry.kind === 'COMPLETED') return 'w-2.5 rounded-full bg-celadon';
+  if (entry.kind === 'PROJECTED') return 'w-2.5 rounded-full border border-ink-faint';
+  return entry.status === 'OVERDUE'
+    ? 'w-1.5 rounded-[1px] bg-iron'
+    : 'w-2.5 rounded-full bg-cobalt';
 }
 
-/** A dot in each person's colour. Hollow when the chore is open to anyone. */
+/**
+ * A dot in each person's colour. Hollow when the chore is open to anyone. A
+ * late chore gets a warning mark and a finished one a tick, so neither is
+ * told apart by colour alone.
+ */
 function WhoDots({ entry, members }: { entry: CalendarEntryDto; members: MemberDto[] }) {
   if (entry.kind === 'COMPLETED')
     return <Check aria-hidden size={12} strokeWidth={3.5} className="shrink-0" />;
+  if (entry.status === 'OVERDUE')
+    return <TriangleAlert aria-hidden size={12} strokeWidth={2.5} className="shrink-0" />;
   if (entry.memberIds.length === 0) {
     return (
       <span aria-hidden className="size-2 shrink-0 rounded-full border-[1.5px] border-current" />
@@ -87,7 +96,16 @@ const ROW_TONE: Record<CalendarEntryDto['kind'], string> = {
 };
 
 /** A full row with a hairline under it, for the day list and the agenda. */
-export function EntryRow({ entry, members }: { entry: CalendarEntryDto; members: MemberDto[] }) {
+export function EntryRow({
+  entry,
+  members,
+  dueNote,
+}: {
+  entry: CalendarEntryDto;
+  members: MemberDto[];
+  /** Shown at the right in place of the minutes: how late, for the list of late chores. */
+  dueNote?: string;
+}) {
   const late = entry.status === 'OVERDUE';
   return (
     <li className="border-b border-line">
@@ -109,7 +127,9 @@ export function EntryRow({ entry, members }: { entry: CalendarEntryDto; members:
             {entryDetail(entry, members)}
           </span>
         </span>
-        {entry.estimatedMinutes ? (
+        {dueNote ? (
+          <span className="tabular shrink-0 text-sm font-semibold">{dueNote}</span>
+        ) : entry.estimatedMinutes ? (
           <span className="tabular shrink-0 text-sm text-ink-faint">
             {formatMinutes(entry.estimatedMinutes)}
           </span>
@@ -146,17 +166,17 @@ export function Legend({
 }) {
   const item = (mark: string, label: string) => (
     <li className="flex items-center gap-1.5">
-      <span aria-hidden className={cn('h-2 w-4 rounded-full', mark)} />
+      <span aria-hidden className={cn('h-2', mark)} />
       {label}
     </li>
   );
   return (
     <ul aria-label="Key" className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-ink-soft">
-      {item('bg-cobalt', 'Due')}
-      {item('bg-iron', 'Late')}
-      {showCompleted ? item('bg-celadon', 'Done') : null}
+      {item('w-4 rounded-full bg-cobalt', 'Due')}
+      {item('w-2 rounded-[1px] bg-iron', 'Late')}
+      {showCompleted ? item('w-4 rounded-full bg-celadon', 'Done') : null}
       {showProjected
-        ? item('border border-ink-faint', 'Expected later, if the schedule holds')
+        ? item('w-4 rounded-full border border-ink-faint', 'Expected later, if the schedule holds')
         : null}
     </ul>
   );

@@ -1,5 +1,6 @@
 import type { ChoreDetailDto } from '@chores/shared';
 import {
+  changedFields,
   choreFormSchema,
   choreToForm,
   emptyChoreForm,
@@ -321,5 +322,69 @@ describe('other helpers', () => {
       months: [4, 10],
       rotationMemberIds: ['timberly', 'tim'],
     });
+  });
+});
+
+describe('what an edit sends', () => {
+  const opened = form({ estimatedMinutes: '20', areaId: 'kitchen', tagIds: ['t1'] });
+  const diff = (changes: Partial<ChoreFormValues>) =>
+    changedFields(
+      formToBody(opened, TODAY, false),
+      formToBody({ ...opened, ...changes }, TODAY, false),
+    );
+
+  it('sends nothing when nothing changed', () => {
+    expect(diff({})).toEqual({});
+  });
+
+  it('sends only the field that changed, so someone else’s edit to another field survives', () => {
+    expect(diff({ name: 'Vacuum the hall' })).toEqual({ name: 'Vacuum the hall' });
+    expect(diff({ areaId: '' })).toEqual({ areaId: null });
+    expect(diff({ tagIds: ['t1', 't2'] })).toEqual({ tagIds: ['t1', 't2'] });
+    expect(diff({ estimatedMinutes: '' })).toEqual({ estimatedMinutes: null });
+    expect(diff({ onCalendar: true })).toEqual({ onCalendar: true });
+  });
+
+  it('sends the whole schedule when any part of it changed', () => {
+    expect(diff({ intervalCount: '2' })).toEqual({
+      startDate: TODAY,
+      repeatKind: 'INTERVAL',
+      intervalCount: 2,
+      intervalUnit: 'WEEK',
+      recurrenceBasis: 'COMPLETION_DATE',
+      weekdays: [],
+      dayOfMonth: null,
+      nthWeek: null,
+      nthWeekday: null,
+      months: [],
+    });
+    expect(diff({ repeatKind: 'WEEKDAYS', weekdays: [1, 4] })).toMatchObject({
+      repeatKind: 'WEEKDAYS',
+      weekdays: [1, 4],
+      intervalCount: null,
+    });
+    expect(diff({ repeatKind: 'WEEKDAYS', weekdays: [1, 4] })).not.toHaveProperty('name');
+  });
+
+  it('sends who does it as a whole, including the rotation order', () => {
+    expect(diff({ assignmentKind: 'ROTATING', rotationMemberIds: ['tim', 'timberly'] })).toEqual({
+      assignmentKind: 'ROTATING',
+      ownerMemberId: null,
+      rotationRule: 'IN_TURN',
+      rotationMemberIds: ['tim', 'timberly'],
+    });
+    expect(diff({ assignmentKind: 'FIXED', ownerMemberId: 'tim' })).toEqual({
+      assignmentKind: 'FIXED',
+      ownerMemberId: 'tim',
+      rotationRule: null,
+    });
+  });
+
+  it('notices a rotation whose order changed', () => {
+    const rotating = form({ assignmentKind: 'ROTATING', rotationMemberIds: ['tim', 'timberly'] });
+    const reordered = { ...rotating, rotationMemberIds: ['timberly', 'tim'] };
+    expect(
+      changedFields(formToBody(rotating, TODAY, false), formToBody(reordered, TODAY, false)),
+    ).toMatchObject({ rotationMemberIds: ['timberly', 'tim'] });
   });
 });

@@ -215,6 +215,9 @@ test.describe('checking off', () => {
 
     await parts.getByRole('button', { name: 'Edit parts' }).click();
     await parts.getByRole('button', { name: 'Delete Sink' }).click();
+    const confirm = page.getByRole('dialog', { name: 'Delete the part “Sink”?' });
+    await expect(confirm.getByText(/Its notes go with it/)).toBeVisible();
+    await confirm.getByRole('button', { name: 'Delete part' }).click();
     await expect(parts.getByRole('checkbox', { name: /Sink/ })).toHaveCount(0);
     await expect(parts.getByText('0 of 2 ticked')).toBeVisible();
   });
@@ -252,6 +255,34 @@ test.describe('checking off', () => {
     await page.getByRole('menuitem', { name: 'Remove entry' }).click();
     await expect(history.getByText('Not done yet.')).toBeVisible();
   });
+});
+
+test('a chore for someone who does not sign in shows on everyone’s Today', async ({
+  page,
+  household,
+  signIn,
+}) => {
+  const timberly = await household.addMember('Timberly');
+  const robin = await household.admin.api.post('/members', { displayName: 'Robin' });
+  await household.addChore({
+    name: 'Feed the cat',
+    assignmentKind: 'FIXED',
+    ownerMemberId: robin.id,
+  });
+
+  // Either parent sees it, under Robin's name, and can check it off for Robin.
+  await signIn(timberly);
+  const robins = page.getByRole('region', { name: 'Robin’s' });
+  await expect(robins.getByRole('link', { name: /Feed the cat/ })).toBeVisible();
+  await page.getByRole('button', { name: 'More for Feed the cat' }).click();
+  await page.getByRole('menuitem', { name: 'Check off another way' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Check off Feed the cat' });
+  await sheet.getByRole('checkbox', { name: /Timberly/ }).uncheck();
+  await sheet.getByRole('checkbox', { name: 'Robin' }).check();
+  await sheet.getByRole('button', { name: 'Done', exact: true }).click();
+
+  await expect(robins).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Done today' }).getByText('Robin')).toBeVisible();
 });
 
 test.describe('putting a chore off', () => {

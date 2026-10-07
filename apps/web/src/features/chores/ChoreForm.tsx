@@ -167,7 +167,13 @@ export function ChoreForm({
           {...register('name')}
         />
         <div className="grid gap-5 sm:grid-cols-2">
-          <SelectField label="Area" error={errors.areaId?.message} {...register('areaId')}>
+          <SelectField
+            label="Area"
+            // Controlled, so the right option shows even if the list of areas arrives after the chore.
+            value={values.areaId}
+            onChange={(event) => set('areaId', event.target.value)}
+            error={errors.areaId?.message}
+          >
             <option value="">No area</option>
             {lists.areas.map((area) => (
               <option key={area.id} value={area.id}>
@@ -239,7 +245,8 @@ export function ChoreForm({
             label="Project"
             hint="A label for chores that belong to one bigger job."
             error={errors.projectId?.message}
-            {...register('projectId')}
+            value={values.projectId}
+            onChange={(event) => set('projectId', event.target.value)}
           >
             <option value="">No project</option>
             {lists.projects
@@ -494,7 +501,8 @@ export function ChoreForm({
           <SelectField
             label="Person"
             error={errors.ownerMemberId?.message}
-            {...register('ownerMemberId')}
+            value={values.ownerMemberId}
+            onChange={(event) => set('ownerMemberId', event.target.value)}
           >
             <option value="">Choose a person</option>
             {lists.members

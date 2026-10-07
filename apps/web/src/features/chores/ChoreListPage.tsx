@@ -20,7 +20,7 @@ import { qk } from '@/lib/queryKeys';
 import { Button, ButtonLink, IconButton } from '@/components/Button';
 import { Toggle } from '@/components/Choice';
 import { SelectField } from '@/components/Field';
-import { EmptyState, Loaded, Page, PageHeader } from '@/components/Page';
+import { EmptyState, Loaded, LoadingRows, Page, PageHeader } from '@/components/Page';
 import { Sheet } from '@/components/Sheet';
 import { ChoreList } from './ChoreList';
 import { REPEAT_LABELS, SORT_LABELS, STATUS_LABELS } from './labels';
@@ -73,7 +73,8 @@ export function ChoreListPage() {
       if (value === undefined || value === '' || value === false) next.delete(name);
       else next.set(name, String(value));
     }
-    setSearchParams(next, { replace: true });
+    // Changing a filter keeps the page where it is, not back at the top.
+    setSearchParams(next, { replace: true, preventScrollReset: true });
   };
 
   const chores = useQuery({
@@ -82,21 +83,39 @@ export function ChoreListPage() {
     placeholderData: (previous) => previous,
   });
 
-  const chips: { label: string; clear: Partial<ChoreListQuery> }[] = [];
+  const chips: { kind: string; label: string; clear: Partial<ChoreListQuery> }[] = [];
   if (query.areaId)
-    chips.push({ label: lists.areaName(query.areaId) ?? 'Area', clear: { areaId: undefined } });
+    chips.push({
+      kind: 'area',
+      label: lists.areaName(query.areaId) ?? 'Area',
+      clear: { areaId: undefined },
+    });
   if (query.tagId)
-    chips.push({ label: `#${lists.tagName(query.tagId) ?? 'tag'}`, clear: { tagId: undefined } });
+    chips.push({
+      kind: 'tag',
+      label: `#${lists.tagName(query.tagId) ?? 'tag'}`,
+      clear: { tagId: undefined },
+    });
   if (query.projectId)
     chips.push({
+      kind: 'project',
       label: lists.projectName(query.projectId) ?? 'Project',
       clear: { projectId: undefined },
     });
   if (query.status)
-    chips.push({ label: STATUS_LABELS[query.status], clear: { status: undefined } });
+    chips.push({
+      kind: 'status',
+      label: STATUS_LABELS[query.status],
+      clear: { status: undefined },
+    });
   if (query.repeatKind)
-    chips.push({ label: REPEAT_LABELS[query.repeatKind], clear: { repeatKind: undefined } });
-  if (query.archived) chips.push({ label: 'Archived', clear: { archived: undefined } });
+    chips.push({
+      kind: 'repeat',
+      label: REPEAT_LABELS[query.repeatKind],
+      clear: { repeatKind: undefined },
+    });
+  if (query.archived)
+    chips.push({ kind: 'archived', label: 'Archived', clear: { archived: undefined } });
   const filtered = chips.length > 0 || Boolean(query.assignee);
 
   return (
@@ -172,11 +191,11 @@ export function ChoreListPage() {
       {chips.length > 0 ? (
         <ul aria-label="Filters on" className="mt-3 flex flex-wrap gap-2">
           {chips.map((chip) => (
-            <li key={chip.label}>
+            <li key={chip.kind}>
               <button
                 type="button"
                 onClick={() => set(chip.clear)}
-                className="inline-flex h-8 items-center gap-1 rounded-full bg-cobalt-wash pr-2 pl-3 text-sm font-medium text-cobalt hover:bg-cobalt hover:text-on-cobalt"
+                className="inline-flex h-9 items-center gap-1 rounded-full bg-cobalt-wash pr-2.5 pl-3.5 text-sm font-medium text-cobalt hover:bg-cobalt hover:text-on-cobalt"
               >
                 {chip.label}
                 <X aria-hidden size={14} />
@@ -190,6 +209,9 @@ export function ChoreListPage() {
       <div className="mt-4 border-t-2 border-ink">
         <Loaded query={chores} rows={6}>
           {(data) => {
+            // While a new list loads, the old one is shown. An old, empty, filtered
+            // list must not be taken for a household with no chores.
+            if (data.length === 0 && chores.isPlaceholderData) return <LoadingRows rows={4} />;
             if (data.length === 0 && !filtered)
               return (
                 <div className="pt-6">

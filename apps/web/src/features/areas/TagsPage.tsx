@@ -43,7 +43,10 @@ export function TagsPage() {
         options={WINDOWS}
         value={days}
         onChange={(value) =>
-          setSearchParams(value === '7' ? {} : { days: value }, { replace: true })
+          setSearchParams(value === '7' ? {} : { days: value }, {
+            replace: true,
+            preventScrollReset: true,
+          })
         }
         className="mb-6 w-full sm:w-auto"
       />

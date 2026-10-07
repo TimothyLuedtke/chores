@@ -6,6 +6,7 @@ import { cn } from '@/lib/cn';
 import { formatMinutes } from '@/lib/describe';
 import { useOnline } from '@/lib/useOnline';
 import { Button, IconButton } from '@/components/Button';
+import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { TextArea, TextField } from '@/components/Field';
 import { ErrorNote, Section } from '@/components/Page';
 import { Sheet } from '@/components/Sheet';
@@ -116,6 +117,7 @@ export function SubtaskSection({ chore }: { chore: ChoreDetailDto }) {
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [sheet, setSheet] = useState<{ subtask: SubtaskDto | null } | null>(null);
+  const [deleting, setDeleting] = useState<SubtaskDto | null>(null);
 
   const tick = useTickSubtask();
   const add = useAddSubtask(chore.id);
@@ -217,13 +219,10 @@ export function SubtaskSection({ chore }: { chore: ChoreDetailDto }) {
                   <IconButton
                     label={`Delete ${subtask.name}`}
                     className="text-iron hover:bg-iron-wash hover:text-iron"
-                    disabled={remove.isPending}
-                    onClick={() =>
-                      remove.mutate(subtask.id, {
-                        onSuccess: () => toast({ message: `Deleted part: ${subtask.name}` }),
-                        onError: fail,
-                      })
-                    }
+                    onClick={() => {
+                      remove.reset();
+                      setDeleting(subtask);
+                    }}
                   >
                     <Trash2 aria-hidden size={18} />
                   </IconButton>
@@ -271,6 +270,27 @@ export function SubtaskSection({ chore }: { chore: ChoreDetailDto }) {
             else add.mutate(body, done);
           }}
         />
+      ) : null}
+      {deleting ? (
+        <ConfirmSheet
+          title={`Delete the part “${deleting.name}”?`}
+          confirmLabel="Delete part"
+          pending={remove.isPending}
+          error={remove.error}
+          onClose={() => setDeleting(null)}
+          onConfirm={() =>
+            remove.mutate(deleting.id, {
+              onSuccess: () => {
+                setDeleting(null);
+                toast({ message: `Deleted part: ${deleting.name}` });
+              },
+            })
+          }
+        >
+          <p>
+            {deleting.notes ? 'Its notes go with it. ' : null}The chore and its history are kept.
+          </p>
+        </ConfirmSheet>
       ) : null}
     </Section>
   );

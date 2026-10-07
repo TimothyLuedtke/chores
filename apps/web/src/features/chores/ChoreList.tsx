@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { AlarmClock, ListChecks, Pencil, SkipForward, Users } from 'lucide-react';
+import { AlarmClock, AlarmClockOff, ListChecks, Pencil, SkipForward, Users } from 'lucide-react';
 import type { ChoreDto, ISODate } from '@chores/shared';
 import { cn } from '@/lib/cn';
 import { useHouseholdLists, useSession, type HouseholdLists } from '@/lib/data';
-import { agoLabel, dueLabel, formatDate } from '@/lib/dates';
+import { agoPhrase, dueLabel, formatDate } from '@/lib/dates';
 import { formatMinutes } from '@/lib/describe';
 import { useOnline } from '@/lib/useOnline';
 import { MemberName } from '@/components/Avatar';
@@ -23,9 +23,7 @@ export function dueText(
       return { text: 'Finished', tone: 'plain' };
     case 'NO_DATE':
       return {
-        text: state.lastDoneOn
-          ? `Done ${agoLabel(state.lastDoneOn, today).toLowerCase()}`
-          : 'Not done yet',
+        text: state.lastDoneOn ? `Done ${agoPhrase(state.lastDoneOn, today)}` : 'Not done yet',
         tone: 'plain',
       };
     case 'PAUSED':
@@ -176,19 +174,22 @@ export function ChoreList({
         disabled: !online || !live,
         onSelect: () => actions.openCheckOff(chore),
       },
-      chore.state.snoozedUntil
-        ? {
-            label: 'Stop snoozing',
-            icon: <AlarmClock aria-hidden size={16} />,
-            disabled: !online,
-            onSelect: () => actions.stopSnoozing(chore),
-          }
-        : {
-            label: 'Snooze',
-            icon: <AlarmClock aria-hidden size={16} />,
-            disabled: !online || !live || !hasDate,
-            onSelect: () => actions.openSnooze(chore),
-          },
+      {
+        label: chore.state.snoozedUntil ? 'Snooze again' : 'Snooze',
+        icon: <AlarmClock aria-hidden size={16} />,
+        disabled: !online || !live || !hasDate,
+        onSelect: () => actions.openSnooze(chore),
+      },
+      ...(chore.state.snoozedUntil
+        ? [
+            {
+              label: 'Stop snoozing',
+              icon: <AlarmClockOff aria-hidden size={16} />,
+              disabled: !online,
+              onSelect: () => actions.stopSnoozing(chore),
+            },
+          ]
+        : []),
       {
         label: 'Skip this time',
         icon: <SkipForward aria-hidden size={16} />,

@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react';
-import { NavLink, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router';
+import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   CalendarDays,
@@ -16,13 +16,14 @@ import {
   WifiOff,
   Layers,
 } from 'lucide-react';
-import { api } from '@/lib/apiClient';
+import { ApiError, api } from '@/lib/apiClient';
 import { cn } from '@/lib/cn';
 import { useHouseholdLists, useSession } from '@/lib/data';
 import { useOnline } from '@/lib/useOnline';
 import { Avatar } from '@/components/Avatar';
 import { Brand } from '@/components/Brand';
 import { Button } from '@/components/Button';
+import { useToast } from '@/components/Toast';
 import { ChoreActionsProvider } from '@/features/chores/ChoreActions';
 import { useAppUpdate } from './pwa';
 
@@ -58,12 +59,24 @@ const MORE_PATHS = ['/more', ...VIEW_NAV.map((i) => i.to), ...SETUP_NAV.map((i) 
 export function useSignOut() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const toast = useToast();
   return useMutation({
-    mutationFn: () => api.post<void>('/auth/logout'),
-    onSettled: () => {
+    mutationFn: async () => {
+      try {
+        await api.post<void>('/auth/logout');
+      } catch (error) {
+        // Already signed out is as good as signed out.
+        if (!(error instanceof ApiError && error.status === 401)) throw error;
+      }
+    },
+    onSuccess: () => {
       queryClient.clear();
       void navigate('/login', { replace: true });
     },
+    // Showing the sign-in screen while the session is still good would be a
+    // lie, and on a shared device a risky one.
+    onError: () =>
+      toast({ message: 'Could not sign out. Check your connection and try again.', tone: 'error' }),
   });
 }
 
@@ -160,14 +173,11 @@ function TabBar() {
             </NavLink>
           );
         })}
-        <NavLink
-          to="/more"
-          className={tab(moreActive)}
-          aria-current={moreActive ? 'page' : undefined}
-        >
+        {/* A plain link: "More" also stands for the screens reached through it. */}
+        <Link to="/more" className={tab(moreActive)} aria-current={moreActive ? 'page' : undefined}>
           <Ellipsis aria-hidden size={22} strokeWidth={moreActive ? 2.4 : 1.9} />
           More
-        </NavLink>
+        </Link>
       </div>
     </nav>
   );

@@ -17,7 +17,7 @@ import { Button, IconButton } from '@/components/Button';
 import { Chip, Segmented } from '@/components/Choice';
 import { ErrorNote, LoadingRows, Page, PageHeader } from '@/components/Page';
 import { Legend } from './CalendarEntry';
-import { AgendaView, DayList, MonthGrid, WeekView, groupByDate } from './CalendarViews';
+import { AgendaView, DayList, LateList, MonthGrid, WeekView, groupByDate } from './CalendarViews';
 import { FilterSheet } from './FilterSheet';
 import {
   AGENDA_DAYS,
@@ -33,6 +33,9 @@ import {
   writeFilters,
   type CalendarView,
 } from './calendarFilters';
+
+/** How far back to look for chores that are late. The API allows 400 days in one request. */
+const LATE_LOOK_BACK_DAYS = 365;
 
 const VIEW_OPTIONS = [
   { value: 'month', label: 'Month' },
@@ -76,12 +79,17 @@ export function CalendarPage() {
   const save = useMutation({
     mutationFn: (next: CalendarFilters) => api.put<CalendarFilters>('/me/calendar-filter', next),
   });
+  // Saving waits for a pause, because a person often flips several filters in
+  // a row. Leaving the page before the pause ends saves at once instead.
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const unsaved = useRef<CalendarFilters | null>(null);
+  const saveFilters = save.mutate;
   useEffect(
     () => () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
+      if (unsaved.current) saveFilters(unsaved.current);
     },
-    [],
+    [saveFilters],
   );
 
   const navigate = (changes: {
@@ -95,13 +103,16 @@ export function CalendarPage() {
     else if (changes.date) next.set('date', changes.date);
     if (changes.filters) {
       next = writeFilters(next, changes.filters);
-      // Remember them, but wait for a pause: a person often flips several in a row.
       queryClient.setQueryData(qk.calendar.filter, changes.filters);
       if (saveTimer.current) clearTimeout(saveTimer.current);
-      const toSave = changes.filters;
-      saveTimer.current = setTimeout(() => save.mutate(toSave), 800);
+      unsaved.current = changes.filters;
+      saveTimer.current = setTimeout(() => {
+        if (unsaved.current) saveFilters(unsaved.current);
+        unsaved.current = null;
+      }, 800);
     }
-    setSearchParams(next, { replace: true });
+    // Changing the view keeps the page where it is, not back at the top.
+    setSearchParams(next, { replace: true, preventScrollReset: true });
   };
 
   const params = { from, to, ...filters };
@@ -111,6 +122,30 @@ export function CalendarPage() {
     enabled: ready,
     placeholderData: (previous) => previous,
   });
+
+  // A late chore sits on the day it was due, which may be before the days in
+  // view. When today is in view, those are fetched too and listed first, so
+  // nothing late is out of sight.
+  const lookBack = addDays(today, -LATE_LOOK_BACK_DAYS);
+  const showsToday = from <= today && today <= to;
+  const lateParams = {
+    ...filters,
+    from: lookBack,
+    to: addDays(from, -1),
+    showCompleted: false,
+    showProjected: false,
+  };
+  const lateFeed = useQuery({
+    queryKey: qk.calendar.feed(lateParams),
+    queryFn: () => api.get<CalendarFeedDto>('/calendar', lateParams),
+    enabled: ready && showsToday && lookBack < from,
+    placeholderData: (previous) => previous,
+  });
+  const late = showsToday
+    ? (lateFeed.data?.entries ?? []).filter(
+        (entry) => entry.kind === 'DUE' && entry.status === 'OVERDUE',
+      )
+    : [];
 
   const byDate = useMemo(() => groupByDate(feed.data?.entries ?? []), [feed.data]);
   const [selected, setSelected] = useState<ISODate | null>(null);
@@ -200,7 +235,17 @@ export function CalendarPage() {
         ) : null}
       </div>
 
+      {late.length > 0 ? (
+        <LateList entries={late} today={feedToday} members={lists.members} />
+      ) : null}
+
       <div className={cn('mt-5 transition-opacity', feed.isPlaceholderData && 'opacity-60')}>
+        {feed.data?.truncated ? (
+          <p role="status" className="mb-3 rounded-md bg-ochre-wash px-3 py-2 text-sm text-ochre">
+            There are more expected repeats than fit here. Pick a shorter time or add a filter to
+            see them all.
+          </p>
+        ) : null}
         {feed.isError ? (
           <ErrorNote error={feed.error} onRetry={() => void feed.refetch()} />
         ) : !feed.data ? (

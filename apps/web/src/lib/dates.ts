@@ -140,6 +140,15 @@ export function agoLabel(date: ISODate, today: ISODate): string {
   return formatDay(date, today);
 }
 
+/** A past date in running text: "today", "yesterday", "3 days ago", or "on Sep 20". */
+export function agoPhrase(date: ISODate, today: ISODate): string {
+  const days = diffDays(date, today);
+  if (days === 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days > 1 && days < 7) return `${days} days ago`;
+  return `on ${formatDay(date, today)}`;
+}
+
 const timestampFormat = new Intl.DateTimeFormat(LOCALE, {
   month: 'short',
   day: 'numeric',

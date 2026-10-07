@@ -72,8 +72,14 @@ export function ChoreActionsProvider({ children }: { children: ReactNode }) {
       request: () => Promise<T>,
       onError?: (error: unknown) => void,
     ): Promise<T | undefined> => {
-      // A second press while the first is on its way does nothing.
-      if (busyRef.current.has(choreId)) return undefined;
+      // A second press while the first is on its way does nothing. A sheet is
+      // told, so it does not sit waiting for an answer that is not coming.
+      if (busyRef.current.has(choreId)) {
+        onError?.(
+          new Error('The last change to this chore is still being saved. Try again in a moment.'),
+        );
+        return undefined;
+      }
       busyRef.current.add(choreId);
       setBusy(new Set(busyRef.current));
       try {

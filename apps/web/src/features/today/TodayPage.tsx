@@ -86,6 +86,7 @@ function DoneToday({ today }: { today: string }) {
 
 export function TodayPage() {
   const { today, member } = useSession();
+  const lists = useHouseholdLists();
   const view = useQuery({
     queryKey: qk.views.today,
     queryFn: () => api.get<TodayViewDto>('/views/today'),
@@ -94,7 +95,9 @@ export function TodayPage() {
   const all = useQuery({
     queryKey: qk.chores.list({}),
     queryFn: () => api.get<ChoreDto[]>('/chores'),
-    enabled: view.data !== undefined && view.data.mine.length + view.data.anyone.length === 0,
+    enabled:
+      view.data !== undefined &&
+      view.data.mine.length + view.data.anyone.length + view.data.forOthers.length === 0,
   });
 
   return (
@@ -123,7 +126,14 @@ export function TodayPage() {
       />
       <Loaded query={view}>
         {(data) => {
-          const nothingDue = data.mine.length + data.anyone.length === 0;
+          // Chores that fall to someone who does not sign in, one group per person.
+          const others = lists.members
+            .map((person) => ({
+              person,
+              chores: data.forOthers.filter((chore) => chore.state.turnMemberId === person.id),
+            }))
+            .filter((group) => group.chores.length > 0);
+          const nothingDue = data.mine.length + data.anyone.length + data.forOthers.length === 0;
           // With nothing due, wait to learn whether the household has any chores at all.
           if (nothingDue && all.isPending) return <LoadingRows rows={3} />;
           if (nothingDue && all.data?.length === 0) return <StarterChores />;
@@ -134,8 +144,8 @@ export function TodayPage() {
                   <ChoreList chores={data.mine} today={data.today} label="Your chores for today" />
                 ) : (
                   <EmptyState title="Nothing of yours is due today.">
-                    {data.anyone.length > 0
-                      ? 'There are chores below that anyone can pick up.'
+                    {data.anyone.length + data.forOthers.length > 0
+                      ? 'There are chores below that you could pick up or help with.'
                       : 'The chore list shows what is coming next.'}
                   </EmptyState>
                 )}
@@ -149,6 +159,19 @@ export function TodayPage() {
                   />
                 </Section>
               ) : null}
+              {others.map(({ person, chores }) => (
+                <Section
+                  key={person.id}
+                  title={`${person.displayName}’s`}
+                  aside={<Tally chores={chores} />}
+                >
+                  <ChoreList
+                    chores={chores}
+                    today={data.today}
+                    label={`${person.displayName}’s chores for today`}
+                  />
+                </Section>
+              ))}
               <DoneToday today={data.today} />
               {nothingDue ? (
                 <p className="mt-6 text-ink-soft">

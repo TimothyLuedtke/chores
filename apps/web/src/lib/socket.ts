@@ -14,7 +14,8 @@ export type LiveSocket = Socket<ServerEvents, Record<string, never>>;
 export function connectLive(): LiveSocket {
   return io('/live', {
     withCredentials: true,
-    transports: ['websocket', 'polling'],
+    // The server speaks WebSocket only.
+    transports: ['websocket'],
     reconnectionDelay: 1_000,
     reconnectionDelayMax: 15_000,
   });

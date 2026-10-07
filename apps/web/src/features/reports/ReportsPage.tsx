@@ -50,7 +50,7 @@ export function ReportsPage() {
       if (value === null) next.delete(key);
       else next.set(key, value);
     }
-    setSearchParams(next, { replace: true });
+    setSearchParams(next, { replace: true, preventScrollReset: true });
   };
 
   return (

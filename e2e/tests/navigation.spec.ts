@@ -42,6 +42,22 @@ test.describe('finding your way around', () => {
     await expect(page.getByText('Nothing of yours is due today.')).toBeVisible();
   });
 
+  test('closing a sheet puts keyboard focus back where it was', async ({
+    page,
+    household,
+    signIn,
+  }) => {
+    await household.addChore({ name: 'Sweep the porch' });
+    await signIn(household.admin);
+    const more = page.getByRole('button', { name: 'More for Sweep the porch' });
+    await more.click();
+    await page.getByRole('menuitem', { name: 'Snooze' }).click();
+    await expect(page.getByRole('dialog', { name: 'Snooze Sweep the porch' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(more).toBeFocused();
+  });
+
   test('an address that leads nowhere says so', async ({ page, household, signIn }) => {
     await household.addChore({ name: 'Sweep the porch' });
     await signIn(household.admin);

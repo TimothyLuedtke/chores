@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import type { ChoreDetailDto } from '@chores/shared';
@@ -7,7 +8,7 @@ import { qk } from '@/lib/queryKeys';
 import { Loaded, Page, PageHeader } from '@/components/Page';
 import { useToast } from '@/components/Toast';
 import { ChoreForm } from './ChoreForm';
-import { choreToForm, emptyChoreForm, formToBody } from './choreForm';
+import { changedFields, choreToForm, emptyChoreForm, formToBody } from './choreForm';
 import { useCreateChore, useUpdateChore } from './mutations';
 
 export function NewChorePage() {
@@ -43,12 +44,48 @@ export function NewChorePage() {
   );
 }
 
-export function EditChorePage() {
-  const { id = '' } = useParams();
-  const { today } = useSession();
+function EditChoreForm({ chore, today }: { chore: ChoreDetailDto; today: string }) {
   const navigate = useNavigate();
   const toast = useToast();
   const update = useUpdateChore();
+  // The chore as it was when the form opened. Only what differs from this is saved.
+  const [opened] = useState(() => choreToForm(chore));
+  const back = `/chores/${chore.id}`;
+
+  return (
+    <ChoreForm
+      mode="edit"
+      initial={opened}
+      today={today}
+      cancelTo={back}
+      pending={update.isPending}
+      error={update.error}
+      onSubmit={(values) => {
+        const body = changedFields(
+          formToBody(opened, today, false),
+          formToBody(values, today, false),
+        );
+        if (Object.keys(body).length === 0) {
+          void navigate(back, { replace: true });
+          return;
+        }
+        update.mutate(
+          { id: chore.id, body },
+          {
+            onSuccess: () => {
+              toast({ message: 'Changes saved' });
+              void navigate(back, { replace: true });
+            },
+          },
+        );
+      }}
+    />
+  );
+}
+
+export function EditChorePage() {
+  const { id = '' } = useParams();
+  const { today } = useSession();
   const chore = useQuery({
     queryKey: qk.chores.detail(id),
     queryFn: () => api.get<ChoreDetailDto>(`/chores/${id}`),
@@ -61,29 +98,7 @@ export function EditChorePage() {
         back={{ to: `/chores/${id}`, label: chore.data?.name ?? 'Chore' }}
       />
       <Loaded query={chore}>
-        {(data) => (
-          <ChoreForm
-            // A fresh form if the chore changes under us, as when someone else edits it.
-            key={data.id}
-            mode="edit"
-            initial={choreToForm(data)}
-            today={today}
-            cancelTo={`/chores/${id}`}
-            pending={update.isPending}
-            error={update.error}
-            onSubmit={(values) =>
-              update.mutate(
-                { id, body: formToBody(values, today, false) },
-                {
-                  onSuccess: () => {
-                    toast({ message: 'Changes saved' });
-                    void navigate(`/chores/${id}`, { replace: true });
-                  },
-                },
-              )
-            }
-          />
-        )}
+        {(data) => <EditChoreForm key={data.id} chore={data} today={today} />}
       </Loaded>
     </Page>
   );

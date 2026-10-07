@@ -49,9 +49,29 @@ type Key = readonly unknown[];
 export const LIVE_INVALIDATIONS: Record<LiveEntity, Key[]> = {
   chore: [qk.chores.all, qk.views.all, qk.calendar.all, qk.reports.all],
   completion: [qk.chores.all, qk.views.all, qk.calendar.all, qk.reports.all],
-  subtask: [qk.chores.all, qk.views.all],
-  member: [qk.members, qk.me, qk.reports.all, qk.chores.all, qk.views.all, qk.calendar.all],
+  // A part's minutes change its chore's time, which the calendar and reports show.
+  subtask: [qk.chores.all, qk.views.all, qk.calendar.all, qk.reports.all],
+  // Removing a member also replaces the household's join link.
+  member: [
+    qk.members,
+    qk.me,
+    qk.invite,
+    qk.reports.all,
+    qk.chores.all,
+    qk.views.all,
+    qk.calendar.all,
+  ],
   away: [qk.away, qk.chores.all, qk.views.all, qk.calendar.all, qk.reports.all],
-  list: [qk.areas, qk.tags, qk.presets, qk.projects, qk.chores.all, qk.views.all],
+  // Reports and the calendar carry area, tag, and project names and filters.
+  list: [
+    qk.areas,
+    qk.tags,
+    qk.presets,
+    qk.projects,
+    qk.chores.all,
+    qk.views.all,
+    qk.calendar.all,
+    qk.reports.all,
+  ],
   household: [],
 };

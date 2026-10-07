@@ -2,7 +2,8 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { ApiError } from '@/lib/apiClient';
-import { TIMBERLY, TIM, TODAY, renderApp } from '@/test/render';
+import { qk } from '@/lib/queryKeys';
+import { AREAS, TIMBERLY, TIM, TODAY, renderApp } from '@/test/render';
 import { ChoreForm, type ChoreFormProps } from './ChoreForm';
 import { emptyChoreForm, formToBody, type ChoreFormValues } from './choreForm';
 
@@ -303,5 +304,29 @@ describe('ChoreForm', () => {
     expect(screen.getByLabelText('Person')).toHaveValue(TIM.id);
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Parts' })).not.toBeInTheDocument();
+  });
+
+  it('shows the chore’s area and person even when those lists arrive after the form opens', async () => {
+    // As on a cold load of the edit page: the chore is there before the lists are.
+    const { queryClient } = open({
+      mode: 'edit',
+      initial: {
+        ...emptyChoreForm(TODAY),
+        name: 'Wash towels',
+        areaId: 'a-late',
+        assignmentKind: 'FIXED',
+        ownerMemberId: 'm-late',
+      },
+    });
+    queryClient.setQueryData(qk.areas, [...AREAS, { id: 'a-late', name: 'Laundry', sortOrder: 9 }]);
+    queryClient.setQueryData(qk.members, [
+      TIM,
+      TIMBERLY,
+      { ...TIMBERLY, id: 'm-late', displayName: 'Sam' },
+    ]);
+
+    await waitFor(() => expect(screen.getByLabelText('Area')).toHaveValue('a-late'));
+    expect(screen.getByLabelText('Area')).toHaveDisplayValue('Laundry');
+    expect(screen.getByLabelText('Person')).toHaveDisplayValue('Sam');
   });
 });

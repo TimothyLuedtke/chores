@@ -15,6 +15,7 @@ import { useAreas, usePresets, useProjects, useTags } from '@/lib/data';
 import { describeInterval } from '@/lib/describe';
 import { qk } from '@/lib/queryKeys';
 import { Button, IconButton } from '@/components/Button';
+import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { SelectField, TextField } from '@/components/Field';
 import { ErrorNote, Loaded, Page, PageHeader, Section } from '@/components/Page';
 import { Sheet } from '@/components/Sheet';
@@ -134,6 +135,7 @@ function Row({ children, actions }: { children: ReactNode; actions: ReactNode })
 function AreasSection() {
   const areas = useAreas();
   const [renaming, setRenaming] = useState<AreaDto | null>(null);
+  const [deleting, setDeleting] = useState<AreaDto | null>(null);
   const add = useListMutation(qk.areas, (name: string) => api.post<AreaDto>('/areas', { name }));
   const rename = useListMutation(qk.areas, ({ id, name }: { id: string; name: string }) =>
     api.patch<AreaDto>(`/areas/${id}`, { name }),
@@ -186,8 +188,10 @@ function AreasSection() {
                       </IconButton>
                       <IconButton
                         label={`Delete ${area.name}`}
-                        disabled={remove.isPending}
-                        onClick={() => remove.mutate(area.id)}
+                        onClick={() => {
+                          remove.reset();
+                          setDeleting(area);
+                        }}
                       >
                         <Trash2 aria-hidden size={18} />
                       </IconButton>
@@ -201,9 +205,6 @@ function AreasSection() {
           </ul>
         )}
       </Loaded>
-      <p className="mt-2 text-sm text-ink-soft">
-        Deleting an area keeps its chores. They move to “No area”.
-      </p>
       <AddByName
         label="New area"
         placeholder="New area, such as Garden"
@@ -224,6 +225,21 @@ function AreasSection() {
           }
         />
       ) : null}
+      {deleting ? (
+        <ConfirmSheet
+          title={`Delete the area “${deleting.name}”?`}
+          confirmLabel="Delete area"
+          pending={remove.isPending}
+          error={remove.error}
+          onClose={() => setDeleting(null)}
+          onConfirm={() => remove.mutate(deleting.id, { onSuccess: () => setDeleting(null) })}
+        >
+          <p>
+            Its chores are kept and move to “No area”. Adding an area with the same name later does
+            not put them back.
+          </p>
+        </ConfirmSheet>
+      ) : null}
     </Section>
   );
 }
@@ -231,6 +247,7 @@ function AreasSection() {
 function TagsSection() {
   const tags = useTags();
   const [renaming, setRenaming] = useState<TagDto | null>(null);
+  const [deleting, setDeleting] = useState<TagDto | null>(null);
   const add = useListMutation(qk.tags, (name: string) => api.post<TagDto>('/tags', { name }));
   const rename = useListMutation(qk.tags, ({ id, name }: { id: string; name: string }) =>
     api.patch<TagDto>(`/tags/${id}`, { name }),
@@ -264,8 +281,10 @@ function TagsSection() {
                       </IconButton>
                       <IconButton
                         label={`Delete ${tag.name}`}
-                        disabled={remove.isPending}
-                        onClick={() => remove.mutate(tag.id)}
+                        onClick={() => {
+                          remove.reset();
+                          setDeleting(tag);
+                        }}
                       >
                         <Trash2 aria-hidden size={18} />
                       </IconButton>
@@ -298,6 +317,18 @@ function TagsSection() {
             rename.mutate({ id: renaming.id, name }, { onSuccess: () => setRenaming(null) })
           }
         />
+      ) : null}
+      {deleting ? (
+        <ConfirmSheet
+          title={`Delete the tag “${deleting.name}”?`}
+          confirmLabel="Delete tag"
+          pending={remove.isPending}
+          error={remove.error}
+          onClose={() => setDeleting(null)}
+          onConfirm={() => remove.mutate(deleting.id, { onSuccess: () => setDeleting(null) })}
+        >
+          <p>It is taken off every chore that has it. The chores themselves are kept.</p>
+        </ConfirmSheet>
       ) : null}
     </Section>
   );

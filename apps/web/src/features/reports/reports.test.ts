@@ -80,9 +80,49 @@ describe('pivotGroups', () => {
 
   it('lists each group once with every member’s minutes, biggest first', () => {
     expect(pivotGroups(report)).toEqual([
-      { key: 'kitchen', label: 'Kitchen', total: 70, minutes: { tim: 20, timberly: 50 } },
-      { key: 'bathroom', label: 'Bathroom', total: 40, minutes: { tim: 40 } },
-      { key: 'none', label: 'No area', total: 5, minutes: { timberly: 5 } },
+      {
+        key: 'kitchen',
+        label: 'Kitchen',
+        total: 70,
+        minutes: { tim: 20, timberly: 50 },
+        estimated: { tim: 20, timberly: 50 },
+      },
+      {
+        key: 'bathroom',
+        label: 'Bathroom',
+        total: 40,
+        minutes: { tim: 40 },
+        estimated: { tim: 40 },
+      },
+      { key: 'none', label: 'No area', total: 5, minutes: { timberly: 5 }, estimated: { timberly: 5 } },
+    ]);
+  });
+
+  it('keeps the estimate beside the time spent when they differ', () => {
+    const timed: HistoryReportDto = {
+      ...report,
+      members: [
+        {
+          memberId: 'tim',
+          choresDone: 1,
+          estimatedMinutes: 20,
+          actualMinutes: 35,
+          usesEstimate: false,
+          groups: [
+            {
+              key: 'kitchen',
+              label: 'Kitchen',
+              choresDone: 1,
+              estimatedMinutes: 20,
+              actualMinutes: 35,
+              usesEstimate: false,
+            },
+          ],
+        },
+      ],
+    };
+    expect(pivotGroups(timed)).toEqual([
+      { key: 'kitchen', label: 'Kitchen', total: 35, minutes: { tim: 35 }, estimated: { tim: 20 } },
     ]);
   });
 

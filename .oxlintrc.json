@@ -1,6 +1,13 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "unicorn", "oxc", "react", "jsx-a11y", "vitest"],
+  "plugins": [
+    "typescript",
+    "unicorn",
+    "oxc",
+    "react",
+    "jsx-a11y",
+    "vitest"
+  ],
   "categories": {
     "correctness": "error",
     "suspicious": "warn"
@@ -29,7 +36,10 @@
     "no-console": [
       "warn",
       {
-        "allow": ["warn", "error"]
+        "allow": [
+          "warn",
+          "error"
+        ]
       }
     ],
     "no-unused-vars": [
@@ -57,17 +67,23 @@
       {
         "allowWithDecorator": true
       }
-    ]
+    ],
+    "vitest/require-to-throw-message": "off"
   },
   "overrides": [
     {
-      "files": ["apps/api/src/cli/**", "e2e/support/start-server.ts"],
+      "files": [
+        "apps/api/src/cli/**",
+        "e2e/support/start-server.ts"
+      ],
       "rules": {
         "no-console": "off"
       }
     },
     {
-      "files": ["e2e/**"],
+      "files": [
+        "e2e/**"
+      ],
       "rules": {
         "no-empty-pattern": "off",
         "typescript/no-explicit-any": "off",
@@ -75,7 +91,9 @@
       }
     },
     {
-      "files": ["apps/api/**"],
+      "files": [
+        "apps/api/**"
+      ],
       "rules": {
         "typescript/consistent-type-imports": "off"
       }

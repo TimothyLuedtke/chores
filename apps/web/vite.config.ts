@@ -56,7 +56,8 @@ export default defineConfig({
     },
   },
   build: {
-    sourcemap: true,
+    // Source maps are left out of what is served. Turn this on to debug a production build.
+    sourcemap: false,
   },
   test: {
     globals: true,

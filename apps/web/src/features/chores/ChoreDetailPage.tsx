@@ -3,6 +3,7 @@ import { useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlarmClock,
+  AlarmClockOff,
   Archive,
   ArchiveRestore,
   Check,
@@ -186,21 +187,22 @@ function ChoreDetail({ chore, today }: { chore: ChoreDetailDto; today: ISODate }
           >
             Check off another way
           </Button>
-          {state.snoozedUntil ? (
-            <Button
-              icon={<AlarmClock aria-hidden size={18} />}
-              disabled={!online || busy}
-              onClick={() => actions.stopSnoozing(chore)}
-            >
-              Stop snoozing
-            </Button>
-          ) : hasDate ? (
+          {hasDate ? (
             <Button
               icon={<AlarmClock aria-hidden size={18} />}
               disabled={!online || busy}
               onClick={() => actions.openSnooze(chore)}
             >
-              Snooze
+              {state.snoozedUntil ? 'Snooze again' : 'Snooze'}
+            </Button>
+          ) : null}
+          {state.snoozedUntil ? (
+            <Button
+              icon={<AlarmClockOff aria-hidden size={18} />}
+              disabled={!online || busy}
+              onClick={() => actions.stopSnoozing(chore)}
+            >
+              Stop snoozing
             </Button>
           ) : null}
           {hasDate && chore.repeatKind !== 'ONE_TIME' ? (

@@ -61,6 +61,11 @@ export function CheckOffSheet({
     doneOn > today ? 'The date cannot be in the future' : !doneOn ? 'Pick a date' : undefined;
   const apiError = error instanceof ApiError ? error : null;
   const whoError = doneBy.length === 0 ? 'Pick at least one person' : undefined;
+  // A message about the date or the minutes must be seen, so it opens the section it belongs to.
+  const serverFieldError = Boolean(
+    apiError?.fieldMessage('doneOn') || apiError?.fieldMessage('actualMinutes'),
+  );
+  const moreOpen = showMore || serverFieldError;
 
   const submit = () => {
     if (whoError || minutesError || dateError) {
@@ -135,7 +140,7 @@ export function CheckOffSheet({
       <div className="mt-5">
         <button
           type="button"
-          aria-expanded={showMore}
+          aria-expanded={moreOpen}
           aria-controls="check-off-more"
           onClick={() => setShowMore((value) => !value)}
           className="-ml-2 inline-flex h-10 items-center gap-1 rounded-md px-2 text-sm font-semibold text-cobalt hover:bg-cobalt-wash"
@@ -144,10 +149,10 @@ export function CheckOffSheet({
           <ChevronDown
             aria-hidden
             size={16}
-            className={cn('transition-transform', showMore && 'rotate-180')}
+            className={cn('transition-transform', moreOpen && 'rotate-180')}
           />
         </button>
-        {showMore ? (
+        {moreOpen ? (
           <div id="check-off-more" className="mt-2 grid gap-4 sm:grid-cols-2">
             <TextField
               label="Done on"
@@ -176,9 +181,7 @@ export function CheckOffSheet({
         ) : null}
       </div>
 
-      {error && !(apiError?.fieldMessage('doneOn') || apiError?.fieldMessage('actualMinutes')) ? (
-        <ErrorNote error={error} />
-      ) : null}
+      {error && !serverFieldError ? <ErrorNote error={error} /> : null}
     </Sheet>
   );
 }

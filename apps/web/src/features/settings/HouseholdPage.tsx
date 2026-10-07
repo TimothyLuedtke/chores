@@ -15,6 +15,7 @@ import { formatTimestamp } from '@/lib/dates';
 import { qk } from '@/lib/queryKeys';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/Button';
+import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { CopyLink } from '@/components/CopyLink';
 import { TextField } from '@/components/Field';
 import { Menu, type MenuItem } from '@/components/Menu';
@@ -198,19 +199,15 @@ function MembersSection() {
     onSuccess: refresh,
     onError: fail,
   });
+  const [removing, setRemoving] = useState<MemberDto | null>(null);
   const deactivate = useMutation({
     mutationFn: (member: MemberDto) => api.delete(`/members/${member.id}`),
     onSuccess: (_, member) => {
       refresh();
-      toast({
-        message: `${member.displayName} was removed from the household`,
-        action: {
-          label: 'Undo',
-          onClick: () => update.mutate({ id: member.id, body: { isActive: true } }),
-        },
-      });
+      void queryClient.invalidateQueries({ queryKey: qk.invite });
+      setRemoving(null);
+      toast({ message: `${member.displayName} was removed. The invite link was replaced.` });
     },
-    onError: fail,
   });
   const issueReset = useMutation({
     mutationFn: (member: MemberDto) =>
@@ -260,7 +257,10 @@ function MembersSection() {
             label: 'Remove from household',
             icon: <UserMinus aria-hidden size={16} />,
             danger: true,
-            onSelect: () => deactivate.mutate(member),
+            onSelect: () => {
+              deactivate.reset();
+              setRemoving(member);
+            },
           },
         ]
       : []),
@@ -367,6 +367,30 @@ function MembersSection() {
       {renaming ? (
         <RenameSheet key={renaming.id} member={renaming} onClose={() => setRenaming(null)} />
       ) : null}
+      {removing ? (
+        <ConfirmSheet
+          title={`Remove ${removing.displayName} from the household?`}
+          confirmLabel={`Remove ${removing.displayName}`}
+          pending={deactivate.isPending}
+          error={deactivate.error}
+          onClose={() => setRemoving(null)}
+          onConfirm={() => deactivate.mutate(removing)}
+        >
+          <p>This takes effect at once, and bringing them back later does not restore all of it:</p>
+          <ul className="list-disc space-y-1.5 pl-5">
+            <li>Chores that were theirs alone become open to anyone.</li>
+            <li>They leave every rotation they were in.</li>
+            {removing.targetSharePct !== null ? (
+              <li>The target split is cleared for everyone, to be set again.</li>
+            ) : null}
+            {removing.hasLogin ? (
+              <li>They are signed out, and their Google Calendar connection is removed.</li>
+            ) : null}
+            <li>The household’s invite link is replaced, so the old one stops working.</li>
+          </ul>
+          <p>Everything they have done stays in the history and the reports.</p>
+        </ConfirmSheet>
+      ) : null}
       {resetLink ? (
         <IssuedLinkSheet
           title={`Reset link for ${resetLink.member.displayName}`}
@@ -386,7 +410,6 @@ function InviteSection() {
   const invite = useQuery({
     queryKey: qk.invite,
     queryFn: () => api.get<HouseholdInviteDto>('/household/invite'),
-    staleTime: Infinity,
   });
   const replace = useMutation({
     mutationFn: () => api.post<HouseholdInviteDto>('/household/invite/reset'),

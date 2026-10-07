@@ -75,6 +75,9 @@ describe('dueText', () => {
     expect(dueText({ state: { ...noDate, lastDoneOn: '2026-10-04' } }, TODAY).text).toBe(
       'Done 3 days ago',
     );
+    expect(dueText({ state: { ...noDate, lastDoneOn: '2026-09-20' } }, TODAY).text).toBe(
+      'Done on Sep 20',
+    );
     expect(
       dueText({ state: state({ status: 'PAUSED', effectiveDueOn: '2026-10-20' }) }, TODAY),
     ).toEqual({
@@ -269,7 +272,8 @@ describe('ChoreList', () => {
     expect(screen.getByText('Snoozed to Friday')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'More for Take out the bins' }));
     expect(await screen.findByRole('menuitem', { name: 'Stop snoozing' })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: 'Snooze' })).not.toBeInTheDocument();
+    // It can also be pushed further without stopping first.
+    expect(screen.getByRole('menuitem', { name: 'Snooze again' })).toBeInTheDocument();
   });
 
   it('cannot check off an archived chore', () => {

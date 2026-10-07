@@ -28,7 +28,9 @@ export function SnoozeSheet({
   const dueOn = chore.state.dueOn ?? today;
   // The new day has to be after the due date, and not in the past.
   const earliest = addDays(dueOn, 1) > today ? addDays(dueOn, 1) : today;
-  const [until, setUntil] = useState(earliest);
+  // Snoozing again starts from the day after the one it is already snoozed to.
+  const afterCurrent = chore.state.snoozedUntil ? addDays(chore.state.snoozedUntil, 1) : earliest;
+  const [until, setUntil] = useState(afterCurrent > earliest ? afterCurrent : earliest);
   const quick: { label: string; date: ISODate }[] = [
     { label: 'Tomorrow', date: addDays(today, 1) },
     { label: 'In 3 days', date: addDays(today, 3) },

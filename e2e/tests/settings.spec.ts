@@ -70,7 +70,7 @@ test.describe('household settings', () => {
     await expect(page.getByRole('button', { name: /More for/ })).toHaveCount(0);
   });
 
-  test('removing a member hands their chores to anyone, and Undo brings them back', async ({
+  test('removing a member asks first, says what it does, and replaces the invite link', async ({
     page,
     household,
     signIn,
@@ -83,19 +83,41 @@ test.describe('household settings', () => {
     });
     await signIn(household.admin);
     await page.goto('/household');
+    const oldLink = await page
+      .getByRole('textbox', { name: 'Link to join this household' })
+      .inputValue();
 
     await page.getByRole('button', { name: 'More for Timberly' }).click();
     await page.getByRole('menuitem', { name: 'Remove from household' }).click();
-    await expect(page.getByText('Timberly was removed from the household')).toBeVisible();
+    const confirm = page.getByRole('dialog', { name: 'Remove Timberly from the household?' });
     await expect(
-      page.getByRole('region', { name: 'Members' }).getByRole('heading', { name: 'Removed' }),
+      confirm.getByText('Chores that were theirs alone become open to anyone.'),
     ).toBeVisible();
-    expect((await household.admin.api.get(`/chores/${chore.id}`)).assignmentKind).toBe('ANYONE');
 
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    // Cancel changes nothing.
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    await expect(confirm).toHaveCount(0);
+    expect((await household.admin.api.get(`/chores/${chore.id}`)).assignmentKind).toBe('FIXED');
+
+    await page.getByRole('button', { name: 'More for Timberly' }).click();
+    await page.getByRole('menuitem', { name: 'Remove from household' }).click();
+    await confirm.getByRole('button', { name: 'Remove Timberly' }).click();
+    await expect(page.getByText('Timberly was removed. The invite link was replaced.')).toBeVisible();
+
+    const members = page.getByRole('region', { name: 'Members' });
+    await expect(members.getByRole('heading', { name: 'Removed' })).toBeVisible();
+    expect((await household.admin.api.get(`/chores/${chore.id}`)).assignmentKind).toBe('ANYONE');
     await expect(
-      page.getByRole('region', { name: 'Members' }).getByRole('heading', { name: 'Removed' }),
-    ).toHaveCount(0);
+      page.getByRole('textbox', { name: 'Link to join this household' }),
+    ).not.toHaveValue(oldLink);
+
+    // Her session is over.
+    await expect(timberly.api.get('/auth/me')).rejects.toThrow(/401/);
+
+    // She can be brought back as a member, though her chores stay as they now are.
+    await members.getByRole('button', { name: 'Bring back' }).click();
+    await expect(members.getByRole('heading', { name: 'Removed' })).toHaveCount(0);
+    expect((await household.admin.api.get(`/chores/${chore.id}`)).assignmentKind).toBe('ANYONE');
   });
 });
 
@@ -204,6 +226,10 @@ test.describe('lists', () => {
     await expect(areas.getByRole('listitem').nth(5)).toContainText('Back garden');
 
     await areas.getByRole('button', { name: 'Delete Back garden' }).click();
+    await page
+      .getByRole('dialog', { name: 'Delete the area “Back garden”?' })
+      .getByRole('button', { name: 'Delete area' })
+      .click();
     await expect(areas.getByText('Back garden', { exact: true })).toHaveCount(0);
 
     const projects = page.getByRole('region', { name: 'Projects' });

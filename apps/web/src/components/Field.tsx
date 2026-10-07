@@ -186,13 +186,25 @@ export function FieldGroup({
   children: ReactNode;
   className?: string;
 }) {
+  const id = useId();
+  const described = [hint ? `${id}-hint` : null, error ? `${id}-error` : null]
+    .filter(Boolean)
+    .join(' ');
   return (
-    <fieldset className={cn('flex min-w-0 flex-col gap-2', className)}>
+    <fieldset
+      aria-describedby={described || undefined}
+      aria-invalid={error ? true : undefined}
+      className={cn('flex min-w-0 flex-col gap-2', className)}
+    >
       <legend className="mb-1.5 text-sm font-semibold text-ink">{legend}</legend>
-      {hint ? <p className="-mt-1 text-sm text-ink-soft">{hint}</p> : null}
+      {hint ? (
+        <p id={`${id}-hint`} className="-mt-1 text-sm text-ink-soft">
+          {hint}
+        </p>
+      ) : null}
       {children}
       {error ? (
-        <p role="alert" className="text-sm font-medium text-iron">
+        <p id={`${id}-error`} role="alert" className="text-sm font-medium text-iron">
           {error}
         </p>
       ) : null}

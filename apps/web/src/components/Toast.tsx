@@ -81,7 +81,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             key={item.id}
             role={item.tone === 'error' ? 'alert' : 'status'}
             className={cn(
-              'animate-sheet pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-lg py-1.5 pr-1.5 pl-4 shadow-sheet',
+              'animate-sheet pointer-events-auto flex w-full max-w-md items-center gap-1 rounded-lg py-1 pr-1 pl-4 shadow-sheet',
               item.tone === 'error' ? 'bg-iron text-slip' : 'bg-ink text-slip',
             )}
           >
@@ -89,7 +89,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             {item.action ? (
               <button
                 type="button"
-                className="h-9 shrink-0 rounded-md px-3 text-sm font-semibold underline decoration-2 underline-offset-4 hover:bg-slip/15"
+                className="h-11 shrink-0 rounded-md px-3 text-sm font-semibold underline decoration-2 underline-offset-4 hover:bg-slip/15"
                 onClick={() => {
                   item.action?.onClick();
                   dismiss(item.id);
@@ -101,7 +101,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <button
               type="button"
               aria-label="Dismiss"
-              className="inline-flex size-9 shrink-0 items-center justify-center rounded-md hover:bg-slip/15"
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-slip/15"
               onClick={() => dismiss(item.id)}
             >
               <X aria-hidden size={16} />

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
@@ -7,7 +7,8 @@ import { api, errorMessage } from '@/lib/apiClient';
 import { formatTimestamp } from '@/lib/dates';
 import { qk } from '@/lib/queryKeys';
 import { useOnline } from '@/lib/useOnline';
-import { Button, buttonClass } from '@/components/Button';
+import { Button } from '@/components/Button';
+import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { Toggle } from '@/components/Choice';
 import { Loaded, Section } from '@/components/Page';
 import { useToast } from '@/components/Toast';
@@ -63,14 +64,29 @@ export function GoogleSection() {
     onSuccess: setData,
     onError: fail,
   });
+  const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
   const disconnect = useMutation({
     mutationFn: () => api.delete('/google/connection'),
     onSuccess: () => {
+      setConfirmingDisconnect(false);
       void queryClient.invalidateQueries({ queryKey: qk.google });
       toast({ message: 'Google Calendar disconnected' });
     },
-    onError: fail,
   });
+
+  // Connecting leaves the app for Google's consent screen. Check the session
+  // first: leaving with an expired one would land on a bare error page.
+  const [connecting, setConnecting] = useState(false);
+  const connect = async () => {
+    setConnecting(true);
+    try {
+      await api.get('/google/connection');
+      window.location.assign('/api/v1/google/connect');
+    } catch (error) {
+      setConnecting(false);
+      fail(error);
+    }
+  };
 
   return (
     <Section title="Google Calendar">
@@ -96,9 +112,15 @@ export function GoogleSection() {
                 <p className="mt-2 max-w-prose text-ink-soft">
                   This is optional, and only for you. Nothing else in Chores needs a Google account.
                 </p>
-                <a href="/api/v1/google/connect" className={buttonClass('primary', 'md', 'mt-4')}>
+                <Button
+                  variant="primary"
+                  className="mt-4"
+                  pending={connecting}
+                  disabled={!online}
+                  onClick={() => void connect()}
+                >
                   Connect Google Calendar
-                </a>
+                </Button>
               </div>
             );
           }
@@ -156,7 +178,10 @@ export function GoogleSection() {
                   variant="danger"
                   pending={disconnect.isPending}
                   disabled={!online}
-                  onClick={() => disconnect.mutate()}
+                  onClick={() => {
+                    disconnect.reset();
+                    setConfirmingDisconnect(true);
+                  }}
                 >
                   Disconnect
                 </Button>
@@ -165,6 +190,22 @@ export function GoogleSection() {
           );
         }}
       </Loaded>
+      {confirmingDisconnect ? (
+        <ConfirmSheet
+          title="Disconnect Google Calendar?"
+          confirmLabel="Disconnect"
+          pending={disconnect.isPending}
+          error={disconnect.error}
+          onClose={() => setConfirmingDisconnect(false)}
+          onConfirm={() => disconnect.mutate()}
+        >
+          <p>
+            The “Chores” calendar and every event in it are deleted from your Google account, and
+            Chores gives up its access. Your chores here are not affected, and you can connect again
+            at any time.
+          </p>
+        </ConfirmSheet>
+      ) : null}
     </Section>
   );
 }

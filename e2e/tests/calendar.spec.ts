@@ -109,6 +109,42 @@ test.describe('calendar', () => {
     await expect(page.getByText('Done by Tim')).toBeVisible();
   });
 
+  test('late chores are listed first, however long ago they were due', async ({
+    page,
+    household,
+    signIn,
+  }) => {
+    await household.addChore({
+      name: 'Descale the kettle',
+      startDate: household.day(-40),
+      intervalUnit: 'MONTH',
+    });
+    await signIn(household.admin);
+    await page.goto('/calendar?view=agenda');
+
+    const late = page.getByRole('region', { name: 'Late' });
+    await expect(late.getByRole('link', { name: /Descale the kettle/ })).toContainText(
+      '40 days late',
+    );
+    // The same in the other layouts, where its own day is off the page.
+    await page.getByRole('radio', { name: 'Week' }).click();
+    await expect(late.getByRole('link', { name: /Descale the kettle/ })).toBeVisible();
+
+    // "Late only" shows just that.
+    await page.getByRole('button', { name: /^Filters/ }).click();
+    const sheet = page.getByRole('dialog', { name: 'Calendar filters' });
+    await sheet.getByLabel('Time frame').selectOption({ label: 'Late only' });
+    await sheet.getByRole('button', { name: 'Done' }).click();
+    await expect(late.getByRole('link', { name: /Descale the kettle/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Take out the bins/ })).toHaveCount(0);
+
+    // Looking at another month, the late list steps aside.
+    await page.getByRole('radio', { name: 'Month' }).click();
+    await page.getByRole('button', { name: 'Later month' }).click();
+    await page.getByRole('button', { name: 'Later month' }).click();
+    await expect(late).toHaveCount(0);
+  });
+
   test('moves between months and weeks', async ({ page, household, signIn }) => {
     await signIn(household.admin);
     await page.goto('/calendar?view=month');
