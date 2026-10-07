@@ -1,0 +1,249 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/bricolage-grotesque/standard.css';
+
+/*
+ * The palette comes from the glaze cupboard: porcelain slip for the ground,
+ * cobalt for the things you can press, celadon for what is done or filling
+ * up, iron red for what is overdue, and ochre for what is waiting.
+ */
+:root {
+  color-scheme: light dark;
+
+  --slip: #f3f5f2;
+  --surface: #ffffff;
+  --sunken: #e8ece8;
+  --ink: #1b2528;
+  --ink-soft: #4b5859;
+  --ink-faint: #647171;
+  --line: #d2d9d4;
+  --line-strong: #aab4ae;
+
+  --cobalt: #27407f;
+  --cobalt-hover: #1d3268;
+  --cobalt-wash: #e2e8f6;
+  --cobalt-fill: #a9b9e4;
+  --on-cobalt: #ffffff;
+
+  --celadon: #2a6a5d;
+  --celadon-wash: #dbeae4;
+  --celadon-fill: #8fb9a9;
+
+  --iron: #a3391f;
+  --iron-wash: #f6e3dd;
+  --iron-fill: #e3a998;
+
+  --ochre: #7d5a0e;
+  --ochre-wash: #f2e9d0;
+
+  --plum: #76386f;
+  --plum-wash: #f0e2ee;
+  --slate: #3f5a66;
+  --slate-wash: #dfe8ec;
+
+  --scrim: rgb(20 28 30 / 0.45);
+  --shadow-sheet: 0 -8px 40px rgb(20 28 30 / 0.18);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --slip: #14191b;
+    --surface: #1c2326;
+    --sunken: #101416;
+    --ink: #e7ecea;
+    --ink-soft: #b3bebc;
+    --ink-faint: #8f9c9a;
+    --line: #2e393d;
+    --line-strong: #4a585d;
+
+    --cobalt: #a3b8f5;
+    --cobalt-hover: #bccbf8;
+    --cobalt-wash: #232e4b;
+    --cobalt-fill: #43548f;
+    --on-cobalt: #121a30;
+
+    --celadon: #9fd0bc;
+    --celadon-wash: #1d332d;
+    --celadon-fill: #4f8473;
+
+    --iron: #f29d86;
+    --iron-wash: #40211a;
+    --iron-fill: #8a4534;
+
+    --ochre: #e2bc60;
+    --ochre-wash: #3a3017;
+
+    --plum: #dba3d4;
+    --plum-wash: #3a2337;
+    --slate: #a3c0cc;
+    --slate-wash: #22313a;
+
+    --scrim: rgb(0 0 0 / 0.6);
+    --shadow-sheet: 0 -8px 40px rgb(0 0 0 / 0.5);
+  }
+}
+
+@theme inline {
+  --font-sans: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-slip: var(--slip);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-faint: var(--ink-faint);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-cobalt: var(--cobalt);
+  --color-cobalt-hover: var(--cobalt-hover);
+  --color-cobalt-wash: var(--cobalt-wash);
+  --color-cobalt-fill: var(--cobalt-fill);
+  --color-on-cobalt: var(--on-cobalt);
+  --color-celadon: var(--celadon);
+  --color-celadon-wash: var(--celadon-wash);
+  --color-celadon-fill: var(--celadon-fill);
+  --color-iron: var(--iron);
+  --color-iron-wash: var(--iron-wash);
+  --color-iron-fill: var(--iron-fill);
+  --color-ochre: var(--ochre);
+  --color-ochre-wash: var(--ochre-wash);
+  --color-plum: var(--plum);
+  --color-plum-wash: var(--plum-wash);
+  --color-slate: var(--slate);
+  --color-slate-wash: var(--slate-wash);
+  --color-scrim: var(--scrim);
+
+  /* A minor-third scale from a 16px base. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.2rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.35rem;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.55rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.65rem;
+  --text-xl: 1.5rem;
+  --text-xl--line-height: 1.85rem;
+  --text-2xl: 1.9rem;
+  --text-2xl--line-height: 2.15rem;
+  --text-3xl: 2.5rem;
+  --text-3xl--line-height: 2.6rem;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+
+  --shadow-sheet: var(--shadow-sheet);
+}
+
+@layer base {
+  html {
+    background: var(--slip);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-optical-sizing: auto;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    min-height: 100dvh;
+    font-size: 1.0625rem;
+    line-height: 1.55rem;
+  }
+
+  /* Headings run slightly narrow and heavy, so they read as the same hand as
+     the body text but hold a line on a phone. */
+  h1,
+  h2,
+  h3 {
+    font-stretch: 88%;
+    font-weight: 650;
+    letter-spacing: -0.012em;
+    text-wrap: balance;
+  }
+
+  button,
+  [role='button'],
+  a,
+  summary,
+  label[for],
+  select {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--cobalt);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  ::selection {
+    background: var(--cobalt-wash);
+  }
+
+  input[type='date'],
+  input[type='number'],
+  select {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Room for the phone's home indicator under the tab bar. */
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes dish-wipe {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(0.82);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@utility animate-sheet {
+  animation: sheet-up 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@utility animate-fade {
+  animation: fade-in 140ms ease-out;
+}
+
+@utility animate-wipe {
+  animation: dish-wipe 320ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
