@@ -18,14 +18,21 @@ export class LoggingInterceptor implements NestInterceptor {
     const http = context.switchToHttp();
     const request = http.getRequest<Request>();
     const started = Date.now();
-    const log = (status: number) =>
-      this.logger.log({
+    const log = (status: number) => {
+      const entry = {
         method: request.method,
         path: request.originalUrl.split('?')[0],
         status,
         ms: Date.now() - started,
         memberId: request.auth?.memberId ?? null,
-      });
+      };
+      // Structured in production, where the host collects JSON. One line otherwise.
+      this.logger.log(
+        process.env.NODE_ENV === 'production'
+          ? entry
+          : `${entry.method} ${entry.path} ${entry.status} ${entry.ms}ms`,
+      );
+    };
     return next.handle().pipe(
       tap({
         next: () => log(http.getResponse<Response>().statusCode),

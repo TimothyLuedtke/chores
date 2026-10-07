@@ -19,8 +19,9 @@
     "test:e2e": "pnpm --filter @chores/e2e test",
     "db:migrate": "pnpm --filter @chores/api db:migrate",
     "db:deploy": "pnpm --filter @chores/api db:deploy",
-    "db:seed": "pnpm --filter @chores/api db:seed",
-    "start": "pnpm --filter @chores/api start:prod"
+    "start": "pnpm --filter @chores/api start:prod",
+    "owner:create": "pnpm --filter @chores/api owner:create",
+    "owner:reset-password": "pnpm --filter @chores/api owner:reset-password"
   },
   "devDependencies": {
     "oxlint": "^1.58.0",

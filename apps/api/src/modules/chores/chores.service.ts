@@ -46,11 +46,14 @@ export class ChoresService {
   // Reading
   // -------------------------------------------------------------------------
 
-  /** Every chore in the household with its derived state. Shared by the views. */
-  async loadAll(
+  /**
+   * Every chore in the household with its derived state and the engine input
+   * behind it. The calendar and reports use the input to project ahead.
+   */
+  async loadAllWithFacts(
     auth: Pick<AuthContext, 'householdId' | 'timezone'>,
-    options: { includeArchived?: boolean; withSuggestions?: boolean } = {},
-  ): Promise<ChoreDto[]> {
+    options: { includeArchived?: boolean; withSuggestions?: boolean; today?: string } = {},
+  ): Promise<{ chore: ChoreDto; facts: ChoreFacts }[]> {
     const rows = await this.prisma.chore.findMany({
       where: {
         householdId: auth.householdId,
@@ -58,10 +61,22 @@ export class ChoresService {
       },
       include: CHORE_INCLUDE,
     });
-    const facts = await this.state.forChores(auth.householdId, auth.timezone, rows, {
+    const factsById = await this.state.forChores(auth.householdId, auth.timezone, rows, {
       withSuggestions: options.withSuggestions,
+      today: options.today,
     });
-    return rows.map((row) => toChoreDto(row, (facts.get(row.id) as ChoreFacts).state));
+    return rows.map((row) => {
+      const facts = factsById.get(row.id) as ChoreFacts;
+      return { chore: toChoreDto(row, facts.state), facts };
+    });
+  }
+
+  /** Every chore in the household with its derived state. Shared by the views. */
+  async loadAll(
+    auth: Pick<AuthContext, 'householdId' | 'timezone'>,
+    options: { includeArchived?: boolean; withSuggestions?: boolean } = {},
+  ): Promise<ChoreDto[]> {
+    return (await this.loadAllWithFacts(auth, options)).map((entry) => entry.chore);
   }
 
   async list(auth: AuthContext, query: ChoreListQueryDto): Promise<ChoreDto[]> {

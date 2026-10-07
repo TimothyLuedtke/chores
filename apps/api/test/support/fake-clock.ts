@@ -24,6 +24,11 @@ export class FakeClock extends Clock {
     this.current = new Date(value.length === 10 ? `${value}T12:00:00.000Z` : value);
   }
 
+  /** Moves the time forward. */
+  advance(ms: number): void {
+    this.current = new Date(this.current.getTime() + ms);
+  }
+
   reset(): void {
     this.current = new Date(DEFAULT_NOW);
   }

@@ -17,8 +17,8 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "db:seed": "node --experimental-strip-types prisma/seed.ts",
-    "owner:reset-password": "node --experimental-strip-types scripts/reset-password.ts"
+    "owner:create": "node dist/cli/create-owner.js",
+    "owner:reset-password": "node dist/cli/reset-password.js"
   },
   "dependencies": {
     "@chores/shared": "workspace:*",

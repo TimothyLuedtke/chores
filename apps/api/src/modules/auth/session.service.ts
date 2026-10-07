@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { AuthContext } from '../../common/auth-context.js';
 import { Clock } from '../../common/clock.js';
 import { hashToken, newToken } from '../../common/crypto.js';
@@ -8,11 +9,24 @@ export const SESSION_COOKIE = 'sid';
 export const SESSION_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 const EXTEND_AFTER_MS = 24 * 60 * 60 * 1000;
 
+export const SESSION_ENDED = 'session.ended';
+
+/** Announces that sessions ended, so their live connections can be dropped. */
+export interface SessionEnded {
+  /** One session that ended. */
+  sessionId?: string;
+  /** Every session of this user ended... */
+  userId?: string;
+  /** ...except this one. */
+  exceptSessionId?: string;
+}
+
 @Injectable()
 export class SessionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly clock: Clock,
+    private readonly emitter: EventEmitter2,
   ) {}
 
   /** Starts a session and returns the token to place in the cookie. */
@@ -66,6 +80,7 @@ export class SessionService {
 
   async end(sessionId: string): Promise<void> {
     await this.prisma.session.deleteMany({ where: { id: sessionId } });
+    this.emitter.emit(SESSION_ENDED, { sessionId } satisfies SessionEnded);
   }
 
   /** Ends every session for a user, optionally keeping one. */
@@ -73,6 +88,7 @@ export class SessionService {
     await db.session.deleteMany({
       where: { userId, ...(exceptSessionId ? { id: { not: exceptSessionId } } : {}) },
     });
+    this.emitter.emit(SESSION_ENDED, { userId, exceptSessionId } satisfies SessionEnded);
   }
 
   async deleteExpired(): Promise<number> {
