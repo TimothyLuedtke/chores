@@ -8,7 +8,7 @@ import {
   scheduleOf,
   subtaskMinutes,
   type ChoreFormValues,
-} from './choreForm';
+} from './choreFormValues';
 
 const TODAY = '2026-10-07';
 const form = (changes: Partial<ChoreFormValues> = {}): ChoreFormValues => ({

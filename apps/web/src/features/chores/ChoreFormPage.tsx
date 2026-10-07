@@ -8,7 +8,7 @@ import { qk } from '@/lib/queryKeys';
 import { Loaded, Page, PageHeader } from '@/components/Page';
 import { useToast } from '@/components/Toast';
 import { ChoreForm } from './ChoreForm';
-import { changedFields, choreToForm, emptyChoreForm, formToBody } from './choreForm';
+import { changedFields, choreToForm, emptyChoreForm, formToBody } from './choreFormValues';
 import { useCreateChore, useUpdateChore } from './mutations';
 
 export function NewChorePage() {

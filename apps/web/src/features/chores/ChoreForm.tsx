@@ -23,7 +23,7 @@ import { Button, ButtonLink, IconButton } from '@/components/Button';
 import { Chip, Segmented, Toggle } from '@/components/Choice';
 import { FieldGroup, SelectField, TextArea, TextField } from '@/components/Field';
 import { ErrorNote } from '@/components/Page';
-import { choreFormSchema, scheduleOf, subtaskMinutes, type ChoreFormValues } from './choreForm';
+import { choreFormSchema, scheduleOf, subtaskMinutes, type ChoreFormValues } from './choreFormValues';
 import { REPEAT_HINTS, REPEAT_LABELS, RULE_LABELS, UNIT_LABELS } from './labels';
 
 const ASSIGNMENT_OPTIONS: { value: AssignmentKind; label: string }[] = [

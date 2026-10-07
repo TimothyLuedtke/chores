@@ -5,7 +5,7 @@ import { ApiError } from '@/lib/apiClient';
 import { qk } from '@/lib/queryKeys';
 import { AREAS, TIMBERLY, TIM, TODAY, renderApp } from '@/test/render';
 import { ChoreForm, type ChoreFormProps } from './ChoreForm';
-import { emptyChoreForm, formToBody, type ChoreFormValues } from './choreForm';
+import { emptyChoreForm, formToBody, type ChoreFormValues } from './choreFormValues';
 
 function open(props: Partial<ChoreFormProps> = {}) {
   const onSubmit = vi.fn<(values: ChoreFormValues) => void>();
