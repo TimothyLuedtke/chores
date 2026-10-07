@@ -18,7 +18,15 @@ export function splitVerdict(sharePct: number, targetPct: number): { text: strin
 }
 
 /** Each person's share of the household's time, beside the share they aim for. */
-export function SplitReport({ from, to, members }: { from: ISODate; to: ISODate; members: MemberDto[] }) {
+export function SplitReport({
+  from,
+  to,
+  members,
+}: {
+  from: ISODate;
+  to: ISODate;
+  members: MemberDto[];
+}) {
   const isAdmin = useIsAdmin();
   const report = useQuery({
     queryKey: qk.reports.split(from, to),
@@ -31,27 +39,43 @@ export function SplitReport({ from, to, members }: { from: ISODate; to: ISODate;
       {(data) => {
         const rows = data.members
           .map((row) => ({ row, member: members.find((m) => m.id === row.memberId) }))
-          .filter((entry): entry is { row: (typeof data.members)[number]; member: MemberDto } => Boolean(entry.member))
+          .filter((entry): entry is { row: (typeof data.members)[number]; member: MemberDto } =>
+            Boolean(entry.member),
+          )
           .filter(({ row, member }) => member.isActive || row.minutes > 0);
         const hasTargets = rows.some(({ row }) => row.targetSharePct !== null);
 
         if (data.totalMinutes === 0) {
-          return <EmptyState title="No time was logged in this period.">Pick a longer period, or check back after a few chores.</EmptyState>;
+          return (
+            <EmptyState title="No time was logged in this period.">
+              Pick a longer period, or check back after a few chores.
+            </EmptyState>
+          );
         }
 
         return (
-          <Section title="Share of the time" aside={<span className="tabular">{formatMinutes(data.totalMinutes)} in all</span>}>
+          <Section
+            title="Share of the time"
+            aside={<span className="tabular">{formatMinutes(data.totalMinutes)} in all</span>}
+          >
             <ul>
               {rows.map(({ row, member }) => {
                 const tone = TONE_CLASSES[toneFor(member.id, members)];
-                const verdict = row.targetSharePct !== null ? splitVerdict(row.sharePct, row.targetSharePct) : null;
+                const verdict =
+                  row.targetSharePct !== null
+                    ? splitVerdict(row.sharePct, row.targetSharePct)
+                    : null;
                 return (
                   <li key={member.id} className="border-b border-line py-4">
                     <div className="flex items-baseline justify-between gap-3">
                       <MemberName member={member} members={members} className="font-medium" />
                       <p className="tabular text-right">
-                        <span className="text-xl [font-stretch:88%] font-[650]">{Math.round(row.sharePct)}%</span>
-                        <span className="ml-3 text-sm text-ink-soft">{formatMinutes(row.minutes)}</span>
+                        <span className="text-xl [font-stretch:88%] font-[650]">
+                          {Math.round(row.sharePct)}%
+                        </span>
+                        <span className="ml-3 text-sm text-ink-soft">
+                          {formatMinutes(row.minutes)}
+                        </span>
                       </p>
                     </div>
                     <div
@@ -61,7 +85,10 @@ export function SplitReport({ from, to, members }: { from: ISODate; to: ISODate;
                       }`}
                       className="relative mt-2 h-4 rounded-full bg-sunken"
                     >
-                      <div className={cn('h-full rounded-full', tone.solid)} style={{ width: `${Math.min(row.sharePct, 100)}%` }} />
+                      <div
+                        className={cn('h-full rounded-full', tone.solid)}
+                        style={{ width: `${Math.min(row.sharePct, 100)}%` }}
+                      />
                       {row.targetSharePct !== null ? (
                         <div
                           className="absolute -top-1 -bottom-1 w-0.5 rounded bg-ink"
@@ -72,7 +99,13 @@ export function SplitReport({ from, to, members }: { from: ISODate; to: ISODate;
                     {verdict ? (
                       <p className="tabular mt-1.5 flex justify-between text-sm">
                         <span className="text-ink-soft">Target {row.targetSharePct}%</span>
-                        <span className={verdict.off ? 'font-medium text-ochre' : 'font-medium text-celadon'}>{verdict.text}</span>
+                        <span
+                          className={
+                            verdict.off ? 'font-medium text-ochre' : 'font-medium text-celadon'
+                          }
+                        >
+                          {verdict.text}
+                        </span>
                       </p>
                     ) : null}
                   </li>
@@ -81,13 +114,16 @@ export function SplitReport({ from, to, members }: { from: ISODate; to: ISODate;
             </ul>
             <p className="mt-3 max-w-prose text-sm text-ink-soft">
               {hasTargets ? 'The dark line on each bar marks that person’s target. ' : null}
-              Counts the minutes entered for each chore, and the estimate where none were. A chore done together is
-              split evenly.
+              Counts the minutes entered for each chore, and the estimate where none were. A chore
+              done together is split evenly.
               {!hasTargets ? (
                 <>
                   {' '}
                   {isAdmin ? (
-                    <Link to="/household#split" className="font-semibold text-cobalt underline underline-offset-4">
+                    <Link
+                      to="/household#split"
+                      className="font-semibold text-cobalt underline underline-offset-4"
+                    >
                       Set a target split
                     </Link>
                   ) : (

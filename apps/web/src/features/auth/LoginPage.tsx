@@ -36,7 +36,10 @@ export function LoginPage() {
   return (
     <AuthLayout title="Sign in">
       {state?.notice ? (
-        <p role="status" className="mb-5 rounded-md bg-celadon-wash px-3 py-2.5 font-medium text-celadon">
+        <p
+          role="status"
+          className="mb-5 rounded-md bg-celadon-wash px-3 py-2.5 font-medium text-celadon"
+        >
           {state.notice}
         </p>
       ) : null}
@@ -63,18 +66,23 @@ export function LoginPage() {
           error={wrongDetails ? 'That email and password do not match an account.' : undefined}
         />
         {login.error && !wrongDetails ? <ErrorNote error={login.error} /> : null}
-        <Button type="submit" variant="primary" pending={login.isPending} disabled={!email || !password}>
+        <Button
+          type="submit"
+          variant="primary"
+          pending={login.isPending}
+          disabled={!email || !password}
+        >
           Sign in
         </Button>
       </form>
       <div className="mt-8 space-y-3 text-sm text-ink-soft">
         <p>
-          <strong className="font-semibold text-ink">Forgot your password?</strong> Ask an admin of your household
-          for a reset link. They can make one under Household.
+          <strong className="font-semibold text-ink">Forgot your password?</strong> Ask an admin of
+          your household for a reset link. They can make one under Household.
         </p>
         <p>
-          <strong className="font-semibold text-ink">New here?</strong> Chores is invite-only. Open the invite link
-          you were sent to create your account.
+          <strong className="font-semibold text-ink">New here?</strong> Chores is invite-only. Open
+          the invite link you were sent to create your account.
         </p>
       </div>
     </AuthLayout>

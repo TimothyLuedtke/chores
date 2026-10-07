@@ -21,7 +21,10 @@ export function areaCondition(view: Pick<AreaViewDto, 'urgency' | 'overdueCount'
 
 export function AreasPage() {
   const { today } = useSession();
-  const areas = useQuery({ queryKey: qk.views.areas, queryFn: () => api.get<AreaViewDto[]>('/views/areas') });
+  const areas = useQuery({
+    queryKey: qk.views.areas,
+    queryFn: () => api.get<AreaViewDto[]>('/views/areas'),
+  });
 
   return (
     <Page>
@@ -37,7 +40,11 @@ export function AreasPage() {
               <EmptyState
                 title="No chores yet."
                 action={
-                  <ButtonLink to="/chores/new" variant="primary" icon={<Plus aria-hidden size={18} />}>
+                  <ButtonLink
+                    to="/chores/new"
+                    variant="primary"
+                    icon={<Plus aria-hidden size={18} />}
+                  >
                     New chore
                   </ButtonLink>
                 }
@@ -62,9 +69,20 @@ export function AreasPage() {
                       <div className="min-w-0 flex-1">
                         <h2 className="truncate text-lg">{view.area?.name ?? 'No area'}</h2>
                       </div>
-                      <p className={late ? 'text-sm font-semibold text-iron' : 'text-sm text-ink-soft'}>{areaCondition(view)}</p>
+                      <p
+                        className={
+                          late ? 'text-sm font-semibold text-iron' : 'text-sm text-ink-soft'
+                        }
+                      >
+                        {areaCondition(view)}
+                      </p>
                     </div>
-                    <ChoreList chores={view.chores} today={today} hideArea label={`Chores in ${view.area?.name ?? 'no area'}`} />
+                    <ChoreList
+                      chores={view.chores}
+                      today={today}
+                      hideArea
+                      label={`Chores in ${view.area?.name ?? 'no area'}`}
+                    />
                     {view.area ? (
                       <ButtonLink
                         to={`/chores/new?area=${view.area.id}`}

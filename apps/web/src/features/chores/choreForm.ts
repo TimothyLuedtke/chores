@@ -59,7 +59,8 @@ export const choreFormSchema = z
     subtasks: z.array(subtaskSchema),
   })
   .superRefine((values, ctx) => {
-    const issue = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path, message });
+    const issue = (path: (string | number)[], message: string) =>
+      ctx.addIssue({ code: 'custom', path, message });
 
     if (values.estimatedMinutes.trim() !== '') {
       const minutes = wholeNumber(values.estimatedMinutes);
@@ -69,13 +70,19 @@ export const choreFormSchema = z
     }
 
     if (values.repeatKind !== 'AS_NEEDED' && !isISODate(values.startDate)) {
-      issue(['startDate'], values.repeatKind === 'ONE_TIME' ? 'Pick the day it is due' : 'Pick the first day it is due');
+      issue(
+        ['startDate'],
+        values.repeatKind === 'ONE_TIME'
+          ? 'Pick the day it is due'
+          : 'Pick the first day it is due',
+      );
     }
 
     switch (values.repeatKind) {
       case 'INTERVAL': {
         const count = wholeNumber(values.intervalCount);
-        if (count === null || count < 1 || count > 999) issue(['intervalCount'], 'Enter a number from 1 to 999');
+        if (count === null || count < 1 || count > 999)
+          issue(['intervalCount'], 'Enter a number from 1 to 999');
         break;
       }
       case 'WEEKDAYS':
@@ -103,10 +110,12 @@ export const choreFormSchema = z
     }
 
     values.subtasks.forEach((subtask, index) => {
-      const blank = !subtask.name.trim() && !subtask.notes.trim() && !subtask.estimatedMinutes.trim();
+      const blank =
+        !subtask.name.trim() && !subtask.notes.trim() && !subtask.estimatedMinutes.trim();
       if (blank) return;
       if (!subtask.name.trim()) issue(['subtasks', index, 'name'], 'Enter a name for this part');
-      if (subtask.name.length > 120) issue(['subtasks', index, 'name'], 'Use 120 characters or fewer');
+      if (subtask.name.length > 120)
+        issue(['subtasks', index, 'name'], 'Use 120 characters or fewer');
       if (subtask.estimatedMinutes.trim() !== '') {
         const minutes = wholeNumber(subtask.estimatedMinutes);
         if (minutes === null || minutes > MAX_MINUTES) {
@@ -171,7 +180,9 @@ export function choreToForm(chore: ChoreDetailDto): ChoreFormValues {
     assignmentKind: chore.assignmentKind,
     ownerMemberId: chore.assignmentKind === 'FIXED' ? (chore.ownerMemberId ?? '') : '',
     rotationRule: chore.rotationRule ?? 'IN_TURN',
-    rotationMemberIds: [...chore.rotation].sort((a, b) => a.position - b.position).map((r) => r.memberId),
+    rotationMemberIds: [...chore.rotation]
+      .sort((a, b) => a.position - b.position)
+      .map((r) => r.memberId),
     // Parts are edited on the chore's own page, where each change saves at once.
     subtasks: [],
   };
@@ -183,7 +194,8 @@ export function scheduleOf(values: ChoreFormValues, today: ISODate): ChoreSchedu
   return {
     startDate: isISODate(values.startDate) ? values.startDate : today,
     repeatKind: values.repeatKind,
-    intervalCount: values.repeatKind === 'INTERVAL' ? (wholeNumber(values.intervalCount) ?? 1) : null,
+    intervalCount:
+      values.repeatKind === 'INTERVAL' ? (wholeNumber(values.intervalCount) ?? 1) : null,
     intervalUnit: values.repeatKind === 'INTERVAL' ? values.intervalUnit : null,
     recurrenceBasis: values.repeatKind === 'INTERVAL' ? values.recurrenceBasis : null,
     weekdays: values.repeatKind === 'WEEKDAYS' ? [...values.weekdays].sort((a, b) => a - b) : [],
@@ -195,9 +207,14 @@ export function scheduleOf(values: ChoreFormValues, today: ISODate): ChoreSchedu
 }
 
 /** What to send to the API. `today` is the start date for an as-needed chore. */
-export function formToBody(values: ChoreFormValues, today: ISODate, withSubtasks: boolean): CreateChoreBody {
+export function formToBody(
+  values: ChoreFormValues,
+  today: ISODate,
+  withSubtasks: boolean,
+): CreateChoreBody {
   const schedule = scheduleOf(values, today);
-  const minutes = values.estimatedMinutes.trim() === '' ? null : wholeNumber(values.estimatedMinutes);
+  const minutes =
+    values.estimatedMinutes.trim() === '' ? null : wholeNumber(values.estimatedMinutes);
   const body: CreateChoreBody = {
     name: values.name.trim(),
     notes: values.notes.trim() === '' ? null : values.notes.trim(),
@@ -210,7 +227,9 @@ export function formToBody(values: ChoreFormValues, today: ISODate, withSubtasks
     assignmentKind: values.assignmentKind,
     ownerMemberId: values.assignmentKind === 'FIXED' ? values.ownerMemberId : null,
     rotationRule: values.assignmentKind === 'ROTATING' ? values.rotationRule : null,
-    ...(values.assignmentKind === 'ROTATING' ? { rotationMemberIds: values.rotationMemberIds } : {}),
+    ...(values.assignmentKind === 'ROTATING'
+      ? { rotationMemberIds: values.rotationMemberIds }
+      : {}),
   };
   if (withSubtasks) {
     body.subtasks = values.subtasks
@@ -218,7 +237,8 @@ export function formToBody(values: ChoreFormValues, today: ISODate, withSubtasks
       .map((subtask) => ({
         name: subtask.name.trim(),
         notes: subtask.notes.trim() === '' ? null : subtask.notes.trim(),
-        estimatedMinutes: subtask.estimatedMinutes.trim() === '' ? null : wholeNumber(subtask.estimatedMinutes),
+        estimatedMinutes:
+          subtask.estimatedMinutes.trim() === '' ? null : wholeNumber(subtask.estimatedMinutes),
       }));
   }
   return body;
@@ -226,6 +246,8 @@ export function formToBody(values: ChoreFormValues, today: ISODate, withSubtasks
 
 /** The total of the parts' minutes, or null when no part has minutes. */
 export function subtaskMinutes(subtasks: ChoreFormValues['subtasks']): number | null {
-  const timed = subtasks.map((s) => wholeNumber(s.estimatedMinutes)).filter((m): m is number => m !== null);
+  const timed = subtasks
+    .map((s) => wholeNumber(s.estimatedMinutes))
+    .filter((m): m is number => m !== null);
   return timed.length > 0 ? timed.reduce((sum, m) => sum + m, 0) : null;
 }

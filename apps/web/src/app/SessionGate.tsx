@@ -8,7 +8,9 @@ import { ErrorNote } from '@/components/Page';
 import { LiveProvider } from './LiveProvider';
 
 function FullScreenNote({ children }: { children: React.ReactNode }) {
-  return <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-6">{children}</div>;
+  return (
+    <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-6">{children}</div>
+  );
 }
 
 /** Lets signed-in people through, and sends everyone else to sign in. */

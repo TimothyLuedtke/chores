@@ -23,12 +23,7 @@ import { Button, ButtonLink, IconButton } from '@/components/Button';
 import { Chip, Segmented, Toggle } from '@/components/Choice';
 import { FieldGroup, SelectField, TextArea, TextField } from '@/components/Field';
 import { ErrorNote } from '@/components/Page';
-import {
-  choreFormSchema,
-  scheduleOf,
-  subtaskMinutes,
-  type ChoreFormValues,
-} from './choreForm';
+import { choreFormSchema, scheduleOf, subtaskMinutes, type ChoreFormValues } from './choreForm';
 import { REPEAT_HINTS, REPEAT_LABELS, RULE_LABELS, UNIT_LABELS } from './labels';
 
 const ASSIGNMENT_OPTIONS: { value: AssignmentKind; label: string }[] = [
@@ -63,7 +58,15 @@ export interface ChoreFormProps {
   cancelTo: string;
 }
 
-export function ChoreForm({ initial, mode, today, onSubmit, pending, error, cancelTo }: ChoreFormProps) {
+export function ChoreForm({
+  initial,
+  mode,
+  today,
+  onSubmit,
+  pending,
+  error,
+  cancelTo,
+}: ChoreFormProps) {
   const lists = useHouseholdLists();
   const presets = usePresets().data ?? [];
   const queryClient = useQueryClient();
@@ -79,8 +82,10 @@ export function ChoreForm({ initial, mode, today, onSubmit, pending, error, canc
   const values = watch();
   const subtasks = useFieldArray({ control, name: 'subtasks' });
 
-  const set = <K extends FieldPath<ChoreFormValues>>(name: K, value: Parameters<typeof setValue<K>>[1]) =>
-    setValue(name, value, { shouldDirty: true, shouldValidate: formState.isSubmitted });
+  const set = <K extends FieldPath<ChoreFormValues>>(
+    name: K,
+    value: Parameters<typeof setValue<K>>[1],
+  ) => setValue(name, value, { shouldDirty: true, shouldValidate: formState.isSubmitted });
 
   // The server's field messages go beside the fields they are about.
   useEffect(() => {
@@ -146,7 +151,9 @@ export function ChoreForm({ initial, mode, today, onSubmit, pending, error, canc
   const partsTotal = subtaskMinutes(values.subtasks);
   const errorCount = Object.keys(errors).length;
   const unplaced =
-    error instanceof ApiError ? error.details.filter((d) => !(d.field in initial)).length > 0 || error.details.length === 0 : Boolean(error);
+    error instanceof ApiError
+      ? error.details.filter((d) => !(d.field in initial)).length > 0 || error.details.length === 0
+      : Boolean(error);
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="pb-24">
@@ -170,7 +177,11 @@ export function ChoreForm({ initial, mode, today, onSubmit, pending, error, canc
           </SelectField>
           <TextField
             label="Estimated minutes"
-            hint={partsTotal !== null ? `The parts below add up to ${formatMinutes(partsTotal)}, which is used instead.` : undefined}
+            hint={
+              partsTotal !== null
+                ? `The parts below add up to ${formatMinutes(partsTotal)}, which is used instead.`
+                : undefined
+            }
             type="number"
             inputMode="numeric"
             min={0}
@@ -179,7 +190,10 @@ export function ChoreForm({ initial, mode, today, onSubmit, pending, error, canc
             {...register('estimatedMinutes')}
           />
         </div>
-        <FieldGroup legend="Tags" hint="Group chores that go well together, such as everything that needs the vacuum.">
+        <FieldGroup
+          legend="Tags"
+          hint="Group chores that go well together, such as everything that needs the vacuum."
+        >
           <div className="flex flex-wrap gap-2">
             {lists.tags.map((tag) => (
               <Chip
@@ -188,7 +202,9 @@ export function ChoreForm({ initial, mode, today, onSubmit, pending, error, canc
                 onToggle={() =>
                   set(
                     'tagIds',
-                    values.tagIds.includes(tag.id) ? values.tagIds.filter((id) => id !== tag.id) : [...values.tagIds, tag.id],
+                    values.tagIds.includes(tag.id)
+                      ? values.tagIds.filter((id) => id !== tag.id)
+                      : [...values.tagIds, tag.id],
                   )
                 }
               >
@@ -337,7 +353,12 @@ export function ChoreForm({ initial, mode, today, onSubmit, pending, error, canc
                     selected={selected}
                     className="min-w-13 justify-center"
                     onToggle={() =>
-                      set('weekdays', selected ? values.weekdays.filter((d) => d !== day) : [...values.weekdays, day])
+                      set(
+                        'weekdays',
+                        selected
+                          ? values.weekdays.filter((d) => d !== day)
+                          : [...values.weekdays, day],
+                      )
                     }
                   >
                     <span aria-hidden>{name}</span>
@@ -402,7 +423,12 @@ export function ChoreForm({ initial, mode, today, onSubmit, pending, error, canc
                         selected={selected}
                         className="justify-center"
                         onToggle={() =>
-                          set('months', selected ? values.months.filter((m) => m !== month) : [...values.months, month])
+                          set(
+                            'months',
+                            selected
+                              ? values.months.filter((m) => m !== month)
+                              : [...values.months, month],
+                          )
                         }
                       >
                         {name}
@@ -456,12 +482,20 @@ export function ChoreForm({ initial, mode, today, onSubmit, pending, error, canc
                 );
               }
             }}
-            options={canRotate ? ASSIGNMENT_OPTIONS : ASSIGNMENT_OPTIONS.filter((o) => o.value !== 'ROTATING')}
+            options={
+              canRotate
+                ? ASSIGNMENT_OPTIONS
+                : ASSIGNMENT_OPTIONS.filter((o) => o.value !== 'ROTATING')
+            }
           />
         </FieldGroup>
 
         {values.assignmentKind === 'FIXED' ? (
-          <SelectField label="Person" error={errors.ownerMemberId?.message} {...register('ownerMemberId')}>
+          <SelectField
+            label="Person"
+            error={errors.ownerMemberId?.message}
+            {...register('ownerMemberId')}
+          >
             <option value="">Choose a person</option>
             {lists.members
               .filter((m) => m.isActive || m.id === values.ownerMemberId)
@@ -485,19 +519,36 @@ export function ChoreForm({ initial, mode, today, onSubmit, pending, error, canc
                   const index = rotation.indexOf(member.id);
                   const chosen = index !== -1;
                   return (
-                    <li key={member.id} className="flex min-h-12 items-center gap-2 border-b border-line">
+                    <li
+                      key={member.id}
+                      className="flex min-h-12 items-center gap-2 border-b border-line"
+                    >
                       <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-1 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-cobalt">
                         <input
                           type="checkbox"
                           className="size-5 shrink-0 accent-(--cobalt)"
                           checked={chosen}
                           onChange={() =>
-                            set('rotationMemberIds', chosen ? rotation.filter((id) => id !== member.id) : [...rotation, member.id])
+                            set(
+                              'rotationMemberIds',
+                              chosen
+                                ? rotation.filter((id) => id !== member.id)
+                                : [...rotation, member.id],
+                            )
                           }
                         />
-                        <span className={cn('tabular w-5 text-sm text-ink-faint', !chosen && 'invisible')}>{index + 1}</span>
+                        <span
+                          className={cn(
+                            'tabular w-5 text-sm text-ink-faint',
+                            !chosen && 'invisible',
+                          )}
+                        >
+                          {index + 1}
+                        </span>
                         <Avatar member={member} members={lists.members} />
-                        <span className={cn('truncate font-medium', !chosen && 'text-ink-soft')}>{member.displayName}</span>
+                        <span className={cn('truncate font-medium', !chosen && 'text-ink-soft')}>
+                          {member.displayName}
+                        </span>
                       </label>
                       {chosen ? (
                         <>
@@ -540,8 +591,8 @@ export function ChoreForm({ initial, mode, today, onSubmit, pending, error, canc
       {mode === 'create' ? (
         <FormSection title="Parts">
           <p className="-mt-1 text-ink-soft">
-            Break a big chore into steps to tick off as you go, such as “toilet”, “sink”, and “floor” for the bathroom.
-            The ticks clear each time the chore is done.
+            Break a big chore into steps to tick off as you go, such as “toilet”, “sink”, and
+            “floor” for the bathroom. The ticks clear each time the chore is done.
           </p>
           {subtasks.fields.length > 0 ? (
             <ul className="flex flex-col gap-4">
@@ -568,7 +619,10 @@ export function ChoreForm({ initial, mode, today, onSubmit, pending, error, canc
                       error={errors.subtasks?.[index]?.estimatedMinutes?.message}
                       {...register(`subtasks.${index}.estimatedMinutes`)}
                     />
-                    <IconButton label={`Remove part ${index + 1}`} onClick={() => subtasks.remove(index)}>
+                    <IconButton
+                      label={`Remove part ${index + 1}`}
+                      onClick={() => subtasks.remove(index)}
+                    >
                       <Trash2 aria-hidden size={18} />
                     </IconButton>
                   </div>
@@ -613,7 +667,9 @@ export function ChoreForm({ initial, mode, today, onSubmit, pending, error, canc
         <div className="mx-auto flex max-w-3xl items-center justify-end gap-2 px-4 py-2.5 sm:px-6 lg:px-10">
           {formState.isSubmitted && errorCount > 0 ? (
             <p role="alert" className="mr-auto text-sm font-medium text-iron">
-              {errorCount === 1 ? 'One thing needs fixing above.' : `${errorCount} things need fixing above.`}
+              {errorCount === 1
+                ? 'One thing needs fixing above.'
+                : `${errorCount} things need fixing above.`}
             </p>
           ) : null}
           <ButtonLink to={cancelTo}>Cancel</ButtonLink>

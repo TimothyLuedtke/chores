@@ -17,7 +17,8 @@ export function ResetPage() {
   const [touched, setTouched] = useState(false);
 
   const reset = useMutation({
-    mutationFn: () => api.post<void>(`/auth/reset/${encodeURIComponent(token ?? '')}`, { password }),
+    mutationFn: () =>
+      api.post<void>(`/auth/reset/${encodeURIComponent(token ?? '')}`, { password }),
     onSuccess: () =>
       void navigate('/login', {
         replace: true,
@@ -63,7 +64,9 @@ export function ResetPage() {
             apiError?.fieldMessage('password')
           }
         />
-        {reset.error && !apiError?.fieldMessage('password') ? <ErrorNote error={reset.error} /> : null}
+        {reset.error && !apiError?.fieldMessage('password') ? (
+          <ErrorNote error={reset.error} />
+        ) : null}
         <Button type="submit" variant="primary" pending={reset.isPending}>
           Change password
         </Button>

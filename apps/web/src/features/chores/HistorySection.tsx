@@ -27,16 +27,23 @@ function EditCompletionSheet({
 }) {
   const update = useUpdateCompletion();
   const [doneOn, setDoneOn] = useState(completion.doneOn);
-  const [minutes, setMinutes] = useState(completion.actualMinutes === null ? '' : String(completion.actualMinutes));
+  const [minutes, setMinutes] = useState(
+    completion.actualMinutes === null ? '' : String(completion.actualMinutes),
+  );
   const parsed = minutes.trim() === '' ? null : Number(minutes);
   const minutesError =
-    parsed !== null && (!Number.isInteger(parsed) || parsed < 0 || parsed > 1440) ? 'Enter whole minutes, up to 1440' : undefined;
+    parsed !== null && (!Number.isInteger(parsed) || parsed < 0 || parsed > 1440)
+      ? 'Enter whole minutes, up to 1440'
+      : undefined;
   const apiError = update.error instanceof ApiError ? update.error : null;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (minutesError || !doneOn) return;
-    update.mutate({ id: completion.id, body: { doneOn, actualMinutes: parsed } }, { onSuccess: onClose });
+    update.mutate(
+      { id: completion.id, body: { doneOn, actualMinutes: parsed } },
+      { onSuccess: onClose },
+    );
   };
 
   return (
@@ -66,7 +73,9 @@ function EditCompletionSheet({
           onChange={(event) => setMinutes(event.target.value)}
           error={minutesError ?? apiError?.fieldMessage('actualMinutes')}
         />
-        {update.error && (apiError?.details.length ?? 0) === 0 ? <ErrorNote error={update.error} /> : null}
+        {update.error && (apiError?.details.length ?? 0) === 0 ? (
+          <ErrorNote error={update.error} />
+        ) : null}
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
           <Button type="submit" variant="primary" pending={update.isPending}>
@@ -104,7 +113,9 @@ export function HistorySection({ chore, today }: { chore: ChoreDetailDto; today:
   return (
     <Section title="History">
       {completions.length === 0 ? (
-        <p className="py-4 text-ink-soft">Not done yet. Each time it is checked off, it is listed here.</p>
+        <p className="py-4 text-ink-soft">
+          Not done yet. Each time it is checked off, it is listed here.
+        </p>
       ) : (
         <ul>
           {completions.map((completion) => {
@@ -113,13 +124,21 @@ export function HistorySection({ chore, today }: { chore: ChoreDetailDto; today:
               <li key={completion.id} className="flex items-center gap-2 border-b border-line py-1">
                 <div className="min-w-0 flex-1 py-1.5">
                   <p className="flex items-baseline justify-between gap-3">
-                    <span className="font-medium">{namesOf(completion.participantIds, members)}</span>
+                    <span className="font-medium">
+                      {namesOf(completion.participantIds, members)}
+                    </span>
                     <span className="tabular shrink-0 text-sm text-ink-soft">
                       {agoLabel(completion.doneOn, today)}
                     </span>
                   </p>
                   <p className="tabular flex flex-wrap gap-x-3.5 text-sm text-ink-faint">
-                    <span>{formatDate(completion.doneOn, 'long', completion.doneOn.slice(0, 4) !== today.slice(0, 4))}</span>
+                    <span>
+                      {formatDate(
+                        completion.doneOn,
+                        'long',
+                        completion.doneOn.slice(0, 4) !== today.slice(0, 4),
+                      )}
+                    </span>
                     {took !== null ? (
                       <span>
                         {formatMinutes(took)}
@@ -147,7 +166,8 @@ export function HistorySection({ chore, today }: { chore: ChoreDetailDto; today:
                       onSelect: () =>
                         undo.mutate(completion.id, {
                           onSuccess: () => toast({ message: 'Entry removed' }),
-                          onError: (error) => toast({ message: errorMessage(error), tone: 'error' }),
+                          onError: (error) =>
+                            toast({ message: errorMessage(error), tone: 'error' }),
                         }),
                     },
                   ]}
@@ -157,7 +177,9 @@ export function HistorySection({ chore, today }: { chore: ChoreDetailDto; today:
           })}
         </ul>
       )}
-      {pages.isError ? <ErrorNote error={pages.error} onRetry={() => void pages.refetch()} /> : null}
+      {pages.isError ? (
+        <ErrorNote error={pages.error} onRetry={() => void pages.refetch()} />
+      ) : null}
       {mayHaveMore ? (
         <Button size="sm" variant="quiet" className="mt-2 -ml-3" onClick={() => setShowAll(true)}>
           Show earlier entries
@@ -174,7 +196,14 @@ export function HistorySection({ chore, today }: { chore: ChoreDetailDto; today:
           Show more
         </Button>
       ) : null}
-      {editing ? <EditCompletionSheet key={editing.id} completion={editing} today={today} onClose={() => setEditing(null)} /> : null}
+      {editing ? (
+        <EditCompletionSheet
+          key={editing.id}
+          completion={editing}
+          today={today}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
     </Section>
   );
 }

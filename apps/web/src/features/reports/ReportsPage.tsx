@@ -39,7 +39,9 @@ export function ReportsPage() {
     to: searchParams.get('to'),
   });
   const rawGroup = searchParams.get('by');
-  const groupBy: ReportGroup = (REPORT_GROUPS as readonly string[]).includes(rawGroup ?? '') ? (rawGroup as ReportGroup) : 'area';
+  const groupBy: ReportGroup = (REPORT_GROUPS as readonly string[]).includes(rawGroup ?? '')
+    ? (rawGroup as ReportGroup)
+    : 'area';
   const days = searchParams.get('days') === '30' ? 30 : 7;
 
   const set = (changes: Record<string, string | null>) => {
@@ -82,7 +84,11 @@ export function ReportsPage() {
               set(
                 event.target.value === 'custom'
                   ? { period: 'custom', from, to }
-                  : { period: event.target.value === 'this-month' ? null : event.target.value, from: null, to: null },
+                  : {
+                      period: event.target.value === 'this-month' ? null : event.target.value,
+                      from: null,
+                      to: null,
+                    },
               )
             }
           >
@@ -94,8 +100,20 @@ export function ReportsPage() {
           </SelectField>
           {period === 'custom' ? (
             <>
-              <TextField label="From" type="date" max={to} value={from} onChange={(event) => set({ from: event.target.value })} />
-              <TextField label="To" type="date" min={from} value={to} onChange={(event) => set({ to: event.target.value })} />
+              <TextField
+                label="From"
+                type="date"
+                max={to}
+                value={from}
+                onChange={(event) => set({ from: event.target.value })}
+              />
+              <TextField
+                label="To"
+                type="date"
+                min={from}
+                value={to}
+                onChange={(event) => set({ to: event.target.value })}
+              />
             </>
           ) : (
             <p className="tabular pb-2.5 text-ink-soft">

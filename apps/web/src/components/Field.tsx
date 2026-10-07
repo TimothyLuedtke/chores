@@ -56,16 +56,33 @@ function describedBy(id: string, hint: ReactNode, error?: string): string | unde
   return ids.length ? ids.join(' ') : undefined;
 }
 
-type TextFieldProps = Shared & Omit<InputHTMLAttributes<HTMLInputElement>, 'className'> & {
-  ref?: Ref<HTMLInputElement>;
-  inputClassName?: string;
-};
+type TextFieldProps = Shared &
+  Omit<InputHTMLAttributes<HTMLInputElement>, 'className'> & {
+    ref?: Ref<HTMLInputElement>;
+    inputClassName?: string;
+  };
 
-export function TextField({ label, hint, error, hideLabel, className, inputClassName, id, ...rest }: TextFieldProps) {
+export function TextField({
+  label,
+  hint,
+  error,
+  hideLabel,
+  className,
+  inputClassName,
+  id,
+  ...rest
+}: TextFieldProps) {
   const generated = useId();
   const fieldId = id ?? generated;
   return (
-    <Frame id={fieldId} label={label} hint={hint} error={error} hideLabel={hideLabel} className={className}>
+    <Frame
+      id={fieldId}
+      label={label}
+      hint={hint}
+      error={error}
+      hideLabel={hideLabel}
+      className={className}
+    >
       <input
         id={fieldId}
         className={cn(CONTROL, 'h-11', inputClassName)}
@@ -77,15 +94,32 @@ export function TextField({ label, hint, error, hideLabel, className, inputClass
   );
 }
 
-type TextAreaProps = Shared & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'className'> & {
-  ref?: Ref<HTMLTextAreaElement>;
-};
+type TextAreaProps = Shared &
+  Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'className'> & {
+    ref?: Ref<HTMLTextAreaElement>;
+  };
 
-export function TextArea({ label, hint, error, hideLabel, className, id, rows = 3, ...rest }: TextAreaProps) {
+export function TextArea({
+  label,
+  hint,
+  error,
+  hideLabel,
+  className,
+  id,
+  rows = 3,
+  ...rest
+}: TextAreaProps) {
   const generated = useId();
   const fieldId = id ?? generated;
   return (
-    <Frame id={fieldId} label={label} hint={hint} error={error} hideLabel={hideLabel} className={className}>
+    <Frame
+      id={fieldId}
+      label={label}
+      hint={hint}
+      error={error}
+      hideLabel={hideLabel}
+      className={className}
+    >
       <textarea
         id={fieldId}
         rows={rows}
@@ -98,16 +132,33 @@ export function TextArea({ label, hint, error, hideLabel, className, id, rows = 
   );
 }
 
-type SelectFieldProps = Shared & Omit<SelectHTMLAttributes<HTMLSelectElement>, 'className'> & {
-  ref?: Ref<HTMLSelectElement>;
-  children: ReactNode;
-};
+type SelectFieldProps = Shared &
+  Omit<SelectHTMLAttributes<HTMLSelectElement>, 'className'> & {
+    ref?: Ref<HTMLSelectElement>;
+    children: ReactNode;
+  };
 
-export function SelectField({ label, hint, error, hideLabel, className, id, children, ...rest }: SelectFieldProps) {
+export function SelectField({
+  label,
+  hint,
+  error,
+  hideLabel,
+  className,
+  id,
+  children,
+  ...rest
+}: SelectFieldProps) {
   const generated = useId();
   const fieldId = id ?? generated;
   return (
-    <Frame id={fieldId} label={label} hint={hint} error={error} hideLabel={hideLabel} className={className}>
+    <Frame
+      id={fieldId}
+      label={label}
+      hint={hint}
+      error={error}
+      hideLabel={hideLabel}
+      className={className}
+    >
       <select
         id={fieldId}
         className={cn(CONTROL, 'h-11 pr-8')}

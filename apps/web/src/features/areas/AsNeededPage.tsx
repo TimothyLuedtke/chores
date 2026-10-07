@@ -11,7 +11,10 @@ import { ChoreList } from '@/features/chores/ChoreList';
 /** Chores with no schedule. They wait here until someone does one. */
 export function AsNeededPage() {
   const { today } = useSession();
-  const chores = useQuery({ queryKey: qk.views.asNeeded, queryFn: () => api.get<ChoreDto[]>('/views/as-needed') });
+  const chores = useQuery({
+    queryKey: qk.views.asNeeded,
+    queryFn: () => api.get<ChoreDto[]>('/views/as-needed'),
+  });
 
   return (
     <Page>

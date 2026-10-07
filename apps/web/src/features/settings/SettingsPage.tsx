@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { LogOut } from 'lucide-react';
-import type { ChangePasswordBody, MeDto } from '@chores/shared';
+import type { ChangePasswordBody, MeDto, MemberDto } from '@chores/shared';
 import { ApiError, api } from '@/lib/apiClient';
 import { useSession } from '@/lib/data';
 import { qk } from '@/lib/queryKeys';
@@ -20,9 +20,9 @@ function ProfileSection() {
   const toast = useToast();
   const [name, setName] = useState(member.displayName);
   const save = useMutation({
-    mutationFn: (displayName: string) => api.patch<MeDto>('/auth/me', { displayName }),
-    onSuccess: (me) => {
-      queryClient.setQueryData(qk.me, me);
+    mutationFn: (displayName: string) => api.patch<MemberDto>('/auth/me', { displayName }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<MeDto>(qk.me, (me) => (me ? { ...me, member: updated } : me));
       void queryClient.invalidateQueries({ queryKey: qk.members });
       toast({ message: 'Name saved' });
     },
@@ -44,10 +44,22 @@ function ProfileSection() {
           onChange={(event) => setName(event.target.value)}
           error={!name.trim() ? 'Enter your name' : apiError?.fieldMessage('displayName')}
         />
-        <TextField label="Email" hint="You sign in with this." value={user.email} readOnly disabled />
-        {save.error && (apiError?.details.length ?? 0) === 0 ? <ErrorNote error={save.error} /> : null}
+        <TextField
+          label="Email"
+          hint="You sign in with this."
+          value={user.email}
+          readOnly
+          disabled
+        />
+        {save.error && (apiError?.details.length ?? 0) === 0 ? (
+          <ErrorNote error={save.error} />
+        ) : null}
         <div>
-          <Button type="submit" pending={save.isPending} disabled={!name.trim() || name.trim() === member.displayName}>
+          <Button
+            type="submit"
+            pending={save.isPending}
+            disabled={!name.trim() || name.trim() === member.displayName}
+          >
             Save name
           </Button>
         </div>
@@ -84,14 +96,24 @@ function PasswordSection() {
     <Section title="Password">
       <form onSubmit={submit} className="mt-4 flex max-w-md flex-col gap-4" noValidate>
         {/* Lets a password manager tie the new password to the right account. */}
-        <input type="text" name="username" autoComplete="username" className="hidden" readOnly value={user.email} />
+        <input
+          type="text"
+          name="username"
+          autoComplete="username"
+          className="hidden"
+          readOnly
+          value={user.email}
+        />
         <TextField
           label="Current password"
           type="password"
           autoComplete="current-password"
           value={currentPassword}
           onChange={(event) => setCurrent(event.target.value)}
-          error={(touched && !currentPassword ? 'Enter your current password' : undefined) ?? apiError?.fieldMessage('currentPassword')}
+          error={
+            (touched && !currentPassword ? 'Enter your current password' : undefined) ??
+            apiError?.fieldMessage('currentPassword')
+          }
         />
         <TextField
           label="New password"
@@ -100,9 +122,14 @@ function PasswordSection() {
           autoComplete="new-password"
           value={newPassword}
           onChange={(event) => setNew(event.target.value)}
-          error={(touched && tooShort ? `Use at least ${PASSWORD_MIN_LENGTH} characters` : undefined) ?? apiError?.fieldMessage('newPassword')}
+          error={
+            (touched && tooShort ? `Use at least ${PASSWORD_MIN_LENGTH} characters` : undefined) ??
+            apiError?.fieldMessage('newPassword')
+          }
         />
-        {change.error && (apiError?.details.length ?? 0) === 0 ? <ErrorNote error={change.error} /> : null}
+        {change.error && (apiError?.details.length ?? 0) === 0 ? (
+          <ErrorNote error={change.error} />
+        ) : null}
         <div>
           <Button type="submit" pending={change.isPending}>
             Change password
@@ -124,7 +151,11 @@ export function SettingsPage() {
       <GoogleSection />
       <PasswordSection />
       <div className="mt-10">
-        <Button icon={<LogOut aria-hidden size={18} />} pending={signOut.isPending} onClick={() => signOut.mutate()}>
+        <Button
+          icon={<LogOut aria-hidden size={18} />}
+          pending={signOut.isPending}
+          onClick={() => signOut.mutate()}
+        >
           Sign out
         </Button>
       </div>

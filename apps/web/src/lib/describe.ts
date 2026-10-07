@@ -1,4 +1,10 @@
-import type { ChoreDto, ChoreSchedule, IntervalUnit, MemberDto, RotationRule } from '@chores/shared';
+import type {
+  ChoreDto,
+  ChoreSchedule,
+  IntervalUnit,
+  MemberDto,
+  RotationRule,
+} from '@chores/shared';
 import { MONTH_SHORT, WEEKDAY_NAMES, formatDate } from './dates';
 
 const UNIT: Record<IntervalUnit, [string, string]> = {
@@ -58,7 +64,10 @@ export function describeSchedule(schedule: ChoreSchedule): string {
     case 'INTERVAL': {
       if (!schedule.intervalCount || !schedule.intervalUnit) return 'Repeats';
       const every = describeInterval(schedule.intervalCount, schedule.intervalUnit);
-      const basis = schedule.recurrenceBasis === 'DUE_DATE' ? ', on a fixed schedule' : ', after it was last done';
+      const basis =
+        schedule.recurrenceBasis === 'DUE_DATE'
+          ? ', on a fixed schedule'
+          : ', after it was last done';
       return `${every}${basis}${months}`;
     }
     case 'WEEKDAYS':
@@ -112,7 +121,9 @@ export function describeAssignment(
     case 'FIXED':
       return chore.ownerMemberId ? nameOf(chore.ownerMemberId) : 'One person';
     case 'ROTATING': {
-      const names = [...chore.rotation].sort((a, b) => a.position - b.position).map((r) => nameOf(r.memberId));
+      const names = [...chore.rotation]
+        .sort((a, b) => a.position - b.position)
+        .map((r) => nameOf(r.memberId));
       return `${joinList(names)}, ${RULE[chore.rotationRule ?? 'IN_TURN']}`;
     }
   }
@@ -132,7 +143,10 @@ export function plural(count: number, one: string, many = `${one}s`): string {
 }
 
 /** The names of the people who did something: "Tim", "Tim and Timberly". */
-export function namesOf(memberIds: string[], members: Pick<MemberDto, 'id' | 'displayName'>[]): string {
+export function namesOf(
+  memberIds: string[],
+  members: Pick<MemberDto, 'id' | 'displayName'>[],
+): string {
   const names = memberIds.map((id) => members.find((m) => m.id === id)?.displayName ?? 'Someone');
   return joinList(names);
 }

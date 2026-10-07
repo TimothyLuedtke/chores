@@ -36,7 +36,10 @@ export function SnoozeSheet({
   ].filter((option) => option.date >= earliest);
 
   const apiError = error instanceof ApiError ? error : null;
-  const fieldError = until < earliest ? `Pick ${formatDate(earliest, 'short')} or later` : apiError?.fieldMessage('until');
+  const fieldError =
+    until < earliest
+      ? `Pick ${formatDate(earliest, 'short')} or later`
+      : apiError?.fieldMessage('until');
 
   return (
     <Sheet
@@ -60,7 +63,12 @@ export function SnoozeSheet({
     >
       <div className="flex flex-wrap gap-2">
         {quick.map((option) => (
-          <Button key={option.label} size="sm" pending={pending} onClick={() => onSubmit(option.date)}>
+          <Button
+            key={option.label}
+            size="sm"
+            pending={pending}
+            onClick={() => onSubmit(option.date)}
+          >
             {option.label}
           </Button>
         ))}

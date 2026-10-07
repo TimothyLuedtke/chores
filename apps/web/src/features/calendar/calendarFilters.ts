@@ -19,7 +19,17 @@ import { addDays, addMonths, endOfMonth, startOfMonth, startOfWeek } from '@/lib
 export const CALENDAR_VIEWS = ['month', 'week', 'agenda'] as const;
 export type CalendarView = (typeof CALENDAR_VIEWS)[number];
 
-const FILTER_PARAMS = ['whose', 'done', 'proj', 'hide', 'when', 'areas', 'tags', 'projects', 'min'] as const;
+const FILTER_PARAMS = [
+  'whose',
+  'done',
+  'proj',
+  'hide',
+  'when',
+  'areas',
+  'tags',
+  'projects',
+  'min',
+] as const;
 
 const list = (value: string | null): string[] => (value ? value.split(',').filter(Boolean) : []);
 
@@ -37,7 +47,9 @@ export function parseFilters(params: URLSearchParams): CalendarFilters {
     hideFrequencies: list(params.get('hide')).filter((f): f is FrequencyClass =>
       (FREQUENCY_CLASSES as readonly string[]).includes(f),
     ),
-    timeframe: (CALENDAR_TIMEFRAMES as readonly string[]).includes(when ?? '') ? (when as CalendarTimeframe) : 'ALL',
+    timeframe: (CALENDAR_TIMEFRAMES as readonly string[]).includes(when ?? '')
+      ? (when as CalendarTimeframe)
+      : 'ALL',
     areaIds: list(params.get('areas')),
     tagIds: list(params.get('tags')),
     projectIds: list(params.get('projects')),
@@ -113,7 +125,12 @@ export const CALENDAR_PRESETS: CalendarPreset[] = [
     key: 'big-jobs',
     label: 'Big jobs',
     view: 'month',
-    filters: { ...DEFAULT_CALENDAR_FILTERS, minMinutes: 30, showProjected: true, hideFrequencies: ['DAILY'] },
+    filters: {
+      ...DEFAULT_CALENDAR_FILTERS,
+      minMinutes: 30,
+      showProjected: true,
+      hideFrequencies: ['DAILY'],
+    },
   },
   {
     key: 'everything',
@@ -125,7 +142,9 @@ export const CALENDAR_PRESETS: CalendarPreset[] = [
 
 export function parseView(params: URLSearchParams, fallback: CalendarView): CalendarView {
   const view = params.get('view');
-  return (CALENDAR_VIEWS as readonly string[]).includes(view ?? '') ? (view as CalendarView) : fallback;
+  return (CALENDAR_VIEWS as readonly string[]).includes(view ?? '')
+    ? (view as CalendarView)
+    : fallback;
 }
 
 export function parseAnchor(params: URLSearchParams, today: ISODate): ISODate {
@@ -136,7 +155,11 @@ export function parseAnchor(params: URLSearchParams, today: ISODate): ISODate {
 export const AGENDA_DAYS = 28;
 
 /** The dates a view shows around its anchor date. A month view shows whole weeks. */
-export function rangeFor(view: CalendarView, anchor: ISODate, weekStartsOn: number): { from: ISODate; to: ISODate } {
+export function rangeFor(
+  view: CalendarView,
+  anchor: ISODate,
+  weekStartsOn: number,
+): { from: ISODate; to: ISODate } {
   if (view === 'week') {
     const from = startOfWeek(anchor, weekStartsOn);
     return { from, to: addDays(from, 6) };

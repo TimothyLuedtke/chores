@@ -30,14 +30,20 @@ export function markClasses(entry: Pick<CalendarEntryDto, 'kind' | 'status'>): s
 
 /** A dot in each person's colour. Hollow when the chore is open to anyone. */
 function WhoDots({ entry, members }: { entry: CalendarEntryDto; members: MemberDto[] }) {
-  if (entry.kind === 'COMPLETED') return <Check aria-hidden size={12} strokeWidth={3.5} className="shrink-0" />;
+  if (entry.kind === 'COMPLETED')
+    return <Check aria-hidden size={12} strokeWidth={3.5} className="shrink-0" />;
   if (entry.memberIds.length === 0) {
-    return <span aria-hidden className="size-2 shrink-0 rounded-full border-[1.5px] border-current" />;
+    return (
+      <span aria-hidden className="size-2 shrink-0 rounded-full border-[1.5px] border-current" />
+    );
   }
   return (
     <span aria-hidden className="flex shrink-0 -space-x-0.5">
       {entry.memberIds.slice(0, 3).map((id) => (
-        <span key={id} className={cn('size-2 rounded-full', TONE_CLASSES[toneFor(id, members)].solid)} />
+        <span
+          key={id}
+          className={cn('size-2 rounded-full', TONE_CLASSES[toneFor(id, members)].solid)}
+        />
       ))}
     </span>
   );
@@ -87,7 +93,10 @@ export function EntryRow({ entry, members }: { entry: CalendarEntryDto; members:
     <li className="border-b border-line">
       <Link
         to={`/chores/${entry.choreId}`}
-        className={cn('group flex min-h-13 items-center gap-3 py-1.5', late ? 'text-iron' : ROW_TONE[entry.kind])}
+        className={cn(
+          'group flex min-h-13 items-center gap-3 py-1.5',
+          late ? 'text-iron' : ROW_TONE[entry.kind],
+        )}
       >
         <span className="flex w-4 shrink-0 justify-center">
           <WhoDots entry={entry} members={members} />
@@ -101,7 +110,9 @@ export function EntryRow({ entry, members }: { entry: CalendarEntryDto; members:
           </span>
         </span>
         {entry.estimatedMinutes ? (
-          <span className="tabular shrink-0 text-sm text-ink-faint">{formatMinutes(entry.estimatedMinutes)}</span>
+          <span className="tabular shrink-0 text-sm text-ink-faint">
+            {formatMinutes(entry.estimatedMinutes)}
+          </span>
         ) : null}
       </Link>
     </li>
@@ -117,7 +128,7 @@ export function EntryBlock({ entry, members }: { entry: CalendarEntryDto; member
         className={cn('block rounded-md px-2 py-1.5 hover:brightness-95', entryClasses(entry))}
       >
         <span className="line-clamp-2 text-sm leading-snug font-medium">{entry.choreName}</span>
-        <span className="mt-0.5 flex items-center gap-1.5 text-xs opacity-85">
+        <span className="mt-0.5 flex items-center gap-1.5 text-xs">
           <WhoDots entry={entry} members={members} />
           <span className="min-w-0 flex-1 truncate">{entryDetail(entry, members)}</span>
         </span>
@@ -126,7 +137,13 @@ export function EntryBlock({ entry, members }: { entry: CalendarEntryDto; member
   );
 }
 
-export function Legend({ showCompleted, showProjected }: { showCompleted: boolean; showProjected: boolean }) {
+export function Legend({
+  showCompleted,
+  showProjected,
+}: {
+  showCompleted: boolean;
+  showProjected: boolean;
+}) {
   const item = (mark: string, label: string) => (
     <li className="flex items-center gap-1.5">
       <span aria-hidden className={cn('h-2 w-4 rounded-full', mark)} />
@@ -138,7 +155,9 @@ export function Legend({ showCompleted, showProjected }: { showCompleted: boolea
       {item('bg-cobalt', 'Due')}
       {item('bg-iron', 'Late')}
       {showCompleted ? item('bg-celadon', 'Done') : null}
-      {showProjected ? item('border border-ink-faint', 'Expected later, if the schedule holds') : null}
+      {showProjected
+        ? item('border border-ink-faint', 'Expected later, if the schedule holds')
+        : null}
     </ul>
   );
 }

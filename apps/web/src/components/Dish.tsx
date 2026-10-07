@@ -95,7 +95,15 @@ interface CheckButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>,
 }
 
 /** The dish as a button. Pressing it checks the chore off. */
-export function CheckButton({ status, urgency, name, pending = false, className, disabled, ...rest }: CheckButtonProps) {
+export function CheckButton({
+  status,
+  urgency,
+  name,
+  pending = false,
+  className,
+  disabled,
+  ...rest
+}: CheckButtonProps) {
   return (
     <button
       type="button"

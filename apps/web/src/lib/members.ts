@@ -4,9 +4,17 @@ import type { MemberDto } from '@chores/shared';
 export const MEMBER_TONES = ['cobalt', 'celadon', 'plum', 'ochre', 'slate'] as const;
 export type MemberTone = (typeof MEMBER_TONES)[number];
 
-export const TONE_CLASSES: Record<MemberTone, { wash: string; text: string; solid: string; var: string }> = {
+export const TONE_CLASSES: Record<
+  MemberTone,
+  { wash: string; text: string; solid: string; var: string }
+> = {
   cobalt: { wash: 'bg-cobalt-wash', text: 'text-cobalt', solid: 'bg-cobalt', var: 'var(--cobalt)' },
-  celadon: { wash: 'bg-celadon-wash', text: 'text-celadon', solid: 'bg-celadon', var: 'var(--celadon)' },
+  celadon: {
+    wash: 'bg-celadon-wash',
+    text: 'text-celadon',
+    solid: 'bg-celadon',
+    var: 'var(--celadon)',
+  },
   plum: { wash: 'bg-plum-wash', text: 'text-plum', solid: 'bg-plum', var: 'var(--plum)' },
   ochre: { wash: 'bg-ochre-wash', text: 'text-ochre', solid: 'bg-ochre', var: 'var(--ochre)' },
   slate: { wash: 'bg-slate-wash', text: 'text-slate', solid: 'bg-slate', var: 'var(--slate)' },

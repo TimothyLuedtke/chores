@@ -14,7 +14,10 @@ import { useToast } from '@/components/Toast';
 
 const OUTCOME_MESSAGES: Record<string, { message: string; tone?: 'error' }> = {
   connected: { message: 'Google Calendar connected. Your chores will appear there shortly.' },
-  denied: { message: 'Google Calendar was not connected, because access was not given.', tone: 'error' },
+  denied: {
+    message: 'Google Calendar was not connected, because access was not given.',
+    tone: 'error',
+  },
   error: { message: 'Google Calendar could not be connected. Try again.', tone: 'error' },
 };
 
@@ -50,7 +53,8 @@ export function GoogleSection() {
   const setData = (data: GoogleConnectionDto) => queryClient.setQueryData(qk.google, data);
   const fail = (error: unknown) => toast({ message: errorMessage(error), tone: 'error' });
   const update = useMutation({
-    mutationFn: (body: UpdateGoogleConnectionBody) => api.patch<GoogleConnectionDto>('/google/connection', body),
+    mutationFn: (body: UpdateGoogleConnectionBody) =>
+      api.patch<GoogleConnectionDto>('/google/connection', body),
     onSuccess: setData,
     onError: fail,
   });
@@ -75,8 +79,8 @@ export function GoogleSection() {
           if (!data.available) {
             return (
               <p className="mt-3 max-w-prose text-ink-soft">
-                Google Calendar is not set up on this copy of Chores. Whoever runs it can add Google credentials to turn
-                it on. The calendar inside the app works either way.
+                Google Calendar is not set up on this copy of Chores. Whoever runs it can add Google
+                credentials to turn it on. The calendar inside the app works either way.
               </p>
             );
           }
@@ -84,11 +88,14 @@ export function GoogleSection() {
             return (
               <div className="mt-3">
                 <p className="max-w-prose text-ink-soft">
-                  See your chores beside everything else in Google Calendar. Chores adds one calendar, named “Chores”,
-                  to your Google account and keeps it up to date. It cannot see or change your other calendars, and
-                  changes made in Google do not come back here.
+                  See your chores beside everything else in Google Calendar. Chores adds one
+                  calendar, named “Chores”, to your Google account and keeps it up to date. It
+                  cannot see or change your other calendars, and changes made in Google do not come
+                  back here.
                 </p>
-                <p className="mt-2 max-w-prose text-ink-soft">This is optional, and only for you. Nothing else in Chores needs a Google account.</p>
+                <p className="mt-2 max-w-prose text-ink-soft">
+                  This is optional, and only for you. Nothing else in Chores needs a Google account.
+                </p>
                 <a href="/api/v1/google/connect" className={buttonClass('primary', 'md', 'mt-4')}>
                   Connect Google Calendar
                 </a>
@@ -98,7 +105,14 @@ export function GoogleSection() {
           return (
             <div className="mt-3 flex flex-col gap-4">
               <p>
-                Connected{data.googleEmail ? <> as <span className="font-semibold">{data.googleEmail}</span></> : null}.
+                Connected
+                {data.googleEmail ? (
+                  <>
+                    {' '}
+                    as <span className="font-semibold">{data.googleEmail}</span>
+                  </>
+                ) : null}
+                .
               </p>
               <Toggle
                 label="Daily summary"
@@ -138,7 +152,12 @@ export function GoogleSection() {
                 >
                   Update now
                 </Button>
-                <Button variant="danger" pending={disconnect.isPending} disabled={!online} onClick={() => disconnect.mutate()}>
+                <Button
+                  variant="danger"
+                  pending={disconnect.isPending}
+                  disabled={!online}
+                  onClick={() => disconnect.mutate()}
+                >
                   Disconnect
                 </Button>
               </div>

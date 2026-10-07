@@ -31,7 +31,10 @@ export function CopyLink({ label, url }: { label: string; url: string }) {
           onFocus={(event) => event.target.select()}
           className="tabular h-11 min-w-0 flex-1 rounded-md border border-line-strong bg-sunken px-3 text-sm text-ink-soft"
         />
-        <Button onClick={() => void copy()} icon={copied ? <Check aria-hidden size={16} /> : <Copy aria-hidden size={16} />}>
+        <Button
+          onClick={() => void copy()}
+          icon={copied ? <Check aria-hidden size={16} /> : <Copy aria-hidden size={16} />}
+        >
           <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
         </Button>
       </div>

@@ -33,7 +33,7 @@ export function AwaySection() {
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: qk.away });
-    invalidateChoreData(queryClient);
+    void invalidateChoreData(queryClient);
   };
   const add = useMutation({
     mutationFn: (body: CreateAwayPeriodBody) => api.post<AwayPeriodDto>('/away-periods', body),
@@ -58,25 +58,41 @@ export function AwaySection() {
   return (
     <Section title="Away dates">
       <p className="mt-3 max-w-prose text-ink-soft">
-        While someone is away, shared chores skip their turn, and chores that are theirs alone wait until the day
-        after they are back.
+        While someone is away, shared chores skip their turn, and chores that are theirs alone wait
+        until the day after they are back.
       </p>
       <Loaded query={away} rows={2}>
         {(periods) => {
-          const current = periods.filter((p) => p.endsOn >= today).sort((a, b) => a.startsOn.localeCompare(b.startsOn));
-          if (current.length === 0) return <p className="mt-3 text-ink-soft">Nobody has away dates coming up.</p>;
+          const current = periods
+            .filter((p) => p.endsOn >= today)
+            .sort((a, b) => a.startsOn.localeCompare(b.startsOn));
+          if (current.length === 0)
+            return <p className="mt-3 text-ink-soft">Nobody has away dates coming up.</p>;
           return (
             <ul className="mt-3 border-t border-line">
               {current.map((period) => {
                 const who = lists.members.find((m) => m.id === period.memberId);
                 const canRemove = allowed.some((m) => m.id === period.memberId);
                 return (
-                  <li key={period.id} className="flex min-h-12 items-center gap-3 border-b border-line">
-                    {who ? <MemberName member={who} members={lists.members} className="w-32 shrink-0 font-medium" /> : null}
+                  <li
+                    key={period.id}
+                    className="flex min-h-12 items-center gap-3 border-b border-line"
+                  >
+                    {who ? (
+                      <MemberName
+                        member={who}
+                        members={lists.members}
+                        className="w-32 shrink-0 font-medium"
+                      />
+                    ) : null}
                     <span className="tabular min-w-0 flex-1 text-ink-soft">
                       {formatDate(period.startsOn, 'long')}
-                      {period.endsOn !== period.startsOn ? ` to ${formatDate(period.endsOn, 'long')}` : null}
-                      {period.startsOn <= today ? <span className="ml-3 font-medium text-ochre">Away now</span> : null}
+                      {period.endsOn !== period.startsOn
+                        ? ` to ${formatDate(period.endsOn, 'long')}`
+                        : null}
+                      {period.startsOn <= today ? (
+                        <span className="ml-3 font-medium text-ochre">Away now</span>
+                      ) : null}
                     </span>
                     {canRemove ? (
                       <IconButton
@@ -95,9 +111,17 @@ export function AwaySection() {
         }}
       </Loaded>
 
-      <form onSubmit={submit} className="mt-4 grid items-end gap-3 sm:grid-cols-[1fr_auto_auto_auto]" noValidate>
+      <form
+        onSubmit={submit}
+        className="mt-4 grid items-end gap-3 sm:grid-cols-[1fr_auto_auto_auto]"
+        noValidate
+      >
         {allowed.length > 1 ? (
-          <SelectField label="Who" value={memberId} onChange={(event) => setMemberId(event.target.value)}>
+          <SelectField
+            label="Who"
+            value={memberId}
+            onChange={(event) => setMemberId(event.target.value)}
+          >
             {allowed.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.id === member.id ? `${m.displayName} (you)` : m.displayName}
@@ -123,7 +147,9 @@ export function AwaySection() {
           min={startsOn}
           value={endsOn}
           onChange={(event) => setEndsOn(event.target.value)}
-          error={endsOn < startsOn ? 'Pick the first day or later' : apiError?.fieldMessage('endsOn')}
+          error={
+            endsOn < startsOn ? 'Pick the first day or later' : apiError?.fieldMessage('endsOn')
+          }
         />
         <Button type="submit" pending={add.isPending}>
           Add away dates

@@ -21,7 +21,11 @@ const SIZES: Record<Size, string> = {
   sm: 'h-9 px-3 text-sm',
 };
 
-export function buttonClass(variant: Variant = 'secondary', size: Size = 'md', className?: string): string {
+export function buttonClass(
+  variant: Variant = 'secondary',
+  size: Size = 'md',
+  className?: string,
+): string {
   return cn(BASE, VARIANTS[variant], SIZES[size], className);
 }
 
@@ -64,7 +68,14 @@ interface ButtonLinkProps extends LinkProps {
   icon?: ReactNode;
 }
 
-export function ButtonLink({ variant = 'secondary', size = 'md', icon, className, children, ...rest }: ButtonLinkProps) {
+export function ButtonLink({
+  variant = 'secondary',
+  size = 'md',
+  icon,
+  className,
+  children,
+  ...rest
+}: ButtonLinkProps) {
   return (
     <Link className={buttonClass(variant, size, className)} {...rest}>
       {icon}
@@ -79,7 +90,13 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 /** A square button holding only an icon, with a full-size touch target. */
-export function IconButton({ label, className, children, type = 'button', ...rest }: IconButtonProps) {
+export function IconButton({
+  label,
+  className,
+  children,
+  type = 'button',
+  ...rest
+}: IconButtonProps) {
   return (
     <button
       type={type}

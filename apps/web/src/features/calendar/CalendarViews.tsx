@@ -1,6 +1,13 @@
 import type { CalendarEntryDto, ISODate, MemberDto } from '@chores/shared';
 import { cn } from '@/lib/cn';
-import { WEEKDAY_NAMES, WEEKDAY_SHORT, addDays, eachDay, formatDate, isoWeekday } from '@/lib/dates';
+import {
+  WEEKDAY_NAMES,
+  WEEKDAY_SHORT,
+  addDays,
+  eachDay,
+  formatDate,
+  isoWeekday,
+} from '@/lib/dates';
 import { plural } from '@/lib/describe';
 import { EntryBlock, EntryPill, EntryRow, entryKey, markClasses } from './CalendarEntry';
 
@@ -12,7 +19,9 @@ export function groupByDate(entries: CalendarEntryDto[]): EntriesByDate {
   const groups: EntriesByDate = new Map();
   for (const entry of entries) groups.set(entry.date, [...(groups.get(entry.date) ?? []), entry]);
   for (const list of groups.values()) {
-    list.sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.choreName.localeCompare(b.choreName));
+    list.sort(
+      (a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.choreName.localeCompare(b.choreName),
+    );
   }
   return groups;
 }
@@ -44,7 +53,10 @@ export function MonthGrid({
   const firstWeekday = isoWeekday(from);
   return (
     <div>
-      <div aria-hidden className="grid grid-cols-7 border-b border-line-strong pb-1.5 text-center text-xs font-semibold text-ink-soft">
+      <div
+        aria-hidden
+        className="grid grid-cols-7 border-b border-line-strong pb-1.5 text-center text-xs font-semibold text-ink-soft"
+      >
         {Array.from({ length: 7 }, (_, i) => (
           <div key={i}>{WEEKDAY_SHORT[(firstWeekday - 1 + i) % 7]}</div>
         ))}
@@ -75,7 +87,11 @@ export function MonthGrid({
                 <span
                   className={cn(
                     'tabular inline-flex size-7 items-center justify-center rounded-full text-sm',
-                    isToday ? 'bg-cobalt font-semibold text-on-cobalt' : outside ? 'text-ink-faint' : 'text-ink',
+                    isToday
+                      ? 'bg-cobalt font-semibold text-on-cobalt'
+                      : outside
+                        ? 'text-ink-faint'
+                        : 'text-ink',
                   )}
                 >
                   {formatDate(date, 'dayNumber')}
@@ -85,9 +101,14 @@ export function MonthGrid({
               {entries.length > 0 ? (
                 <div aria-hidden className="mt-1 flex flex-wrap justify-center gap-0.5 sm:hidden">
                   {entries.slice(0, 4).map((entry) => (
-                    <span key={entryKey(entry)} className={cn('h-1.5 w-2.5 rounded-full', markClasses(entry))} />
+                    <span
+                      key={entryKey(entry)}
+                      className={cn('h-1.5 w-2.5 rounded-full', markClasses(entry))}
+                    />
                   ))}
-                  {entries.length > 4 ? <span className="text-[0.625rem] leading-[0.4rem] text-ink-faint">+</span> : null}
+                  {entries.length > 4 ? (
+                    <span className="text-[0.625rem] leading-[0.4rem] text-ink-faint">+</span>
+                  ) : null}
                 </div>
               ) : null}
               {/* Wider screens: the chores themselves. */}
@@ -96,7 +117,9 @@ export function MonthGrid({
                   <EntryPill key={entryKey(entry)} entry={entry} members={members} />
                 ))}
                 {entries.length > MAX_PILLS ? (
-                  <span className="px-1.5 text-xs font-medium text-ink-soft">{entries.length - MAX_PILLS} more</span>
+                  <span className="px-1.5 text-xs font-medium text-ink-soft">
+                    {entries.length - MAX_PILLS} more
+                  </span>
                 ) : null}
               </div>
             </div>
@@ -119,12 +142,10 @@ export function DayList({
   entries: CalendarEntryDto[];
   members: MemberDto[];
 }) {
+  const title = `${date === today ? 'Today, ' : ''}${formatDate(date, 'full')}`;
   return (
-    <section aria-live="polite" className="mt-6">
-      <h2 className="border-b-2 border-ink pb-1.5 text-lg">
-        {date === today ? 'Today, ' : null}
-        {formatDate(date, 'full')}
-      </h2>
+    <section aria-label={title} aria-live="polite" className="mt-6">
+      <h2 className="border-b-2 border-ink pb-1.5 text-lg">{title}</h2>
       {entries.length === 0 ? (
         <p className="py-4 text-ink-soft">Nothing on this day with these filters.</p>
       ) : (
@@ -165,7 +186,9 @@ export function WeekView({
               )}
             >
               <span>{WEEKDAY_NAMES[isoWeekday(date) - 1]}</span>
-              <span className="tabular text-sm font-normal text-ink-soft">{formatDate(date, 'short')}</span>
+              <span className="tabular text-sm font-normal text-ink-soft">
+                {formatDate(date, 'short')}
+              </span>
             </h2>
             {entries.length === 0 ? (
               <p className="py-2 text-sm text-ink-faint">Nothing</p>
@@ -208,10 +231,21 @@ export function AgendaView({
   return (
     <div className="flex flex-col gap-6">
       {dates.map((date) => (
-        <section key={date} aria-label={formatDate(date, 'full')} className="grid gap-x-5 gap-y-2 sm:grid-cols-[9rem_1fr]">
-          <h2 className={cn('border-t-2 pt-1.5 text-base', date === today ? 'border-cobalt text-cobalt' : 'border-ink')}>
+        <section
+          key={date}
+          aria-label={formatDate(date, 'full')}
+          className="grid gap-x-5 gap-y-2 sm:grid-cols-[9rem_1fr]"
+        >
+          <h2
+            className={cn(
+              'border-t-2 pt-1.5 text-base',
+              date === today ? 'border-cobalt text-cobalt' : 'border-ink',
+            )}
+          >
             {date === today ? 'Today' : WEEKDAY_NAMES[isoWeekday(date) - 1]}
-            <span className="tabular ml-2 text-sm font-normal text-ink-soft sm:ml-0 sm:block">{formatDate(date, 'short')}</span>
+            <span className="tabular ml-2 text-sm font-normal text-ink-soft sm:ml-0 sm:block">
+              {formatDate(date, 'short')}
+            </span>
           </h2>
           <ul className="sm:border-t sm:border-line">
             {(byDate.get(date) ?? []).map((entry) => (

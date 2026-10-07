@@ -45,15 +45,27 @@ export function useIsAdmin(): boolean {
 const SLOW = 5 * 60_000;
 
 export function useMembers() {
-  return useQuery({ queryKey: qk.members, queryFn: () => api.get<MemberDto[]>('/members'), staleTime: SLOW });
+  return useQuery({
+    queryKey: qk.members,
+    queryFn: () => api.get<MemberDto[]>('/members'),
+    staleTime: SLOW,
+  });
 }
 
 export function useAreas() {
-  return useQuery({ queryKey: qk.areas, queryFn: () => api.get<AreaDto[]>('/areas'), staleTime: SLOW });
+  return useQuery({
+    queryKey: qk.areas,
+    queryFn: () => api.get<AreaDto[]>('/areas'),
+    staleTime: SLOW,
+  });
 }
 
 export function useTags() {
-  return useQuery({ queryKey: qk.tags, queryFn: () => api.get<TagDto[]>('/tags'), staleTime: SLOW });
+  return useQuery({
+    queryKey: qk.tags,
+    queryFn: () => api.get<TagDto[]>('/tags'),
+    staleTime: SLOW,
+  });
 }
 
 export function usePresets() {
@@ -65,11 +77,19 @@ export function usePresets() {
 }
 
 export function useProjects() {
-  return useQuery({ queryKey: qk.projects, queryFn: () => api.get<ProjectDto[]>('/projects'), staleTime: SLOW });
+  return useQuery({
+    queryKey: qk.projects,
+    queryFn: () => api.get<ProjectDto[]>('/projects'),
+    staleTime: SLOW,
+  });
 }
 
 export function useAwayPeriods() {
-  return useQuery({ queryKey: qk.away, queryFn: () => api.get<AwayPeriodDto[]>('/away-periods'), staleTime: SLOW });
+  return useQuery({
+    queryKey: qk.away,
+    queryFn: () => api.get<AwayPeriodDto[]>('/away-periods'),
+    staleTime: SLOW,
+  });
 }
 
 const NO_MEMBERS: MemberDto[] = [];
@@ -95,9 +115,13 @@ export function useHouseholdLists() {
     (areaId: string | null) => (areaId ? (areas.find((a) => a.id === areaId)?.name ?? null) : null),
     [areas],
   );
-  const tagName = useCallback((tagId: string) => tags.find((t) => t.id === tagId)?.name ?? null, [tags]);
+  const tagName = useCallback(
+    (tagId: string) => tags.find((t) => t.id === tagId)?.name ?? null,
+    [tags],
+  );
   const projectName = useCallback(
-    (projectId: string | null) => (projectId ? (projects.find((p) => p.id === projectId)?.name ?? null) : null),
+    (projectId: string | null) =>
+      projectId ? (projects.find((p) => p.id === projectId)?.name ?? null) : null,
     [projects],
   );
 

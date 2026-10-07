@@ -29,7 +29,10 @@ export function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className={cn('inline-flex max-w-full rounded-md border border-line-strong bg-sunken p-0.5', className)}
+      className={cn(
+        'inline-flex max-w-full rounded-md border border-line-strong bg-sunken p-0.5',
+        className,
+      )}
     >
       {options.map((option) => {
         const selected = option.value === value;
@@ -40,13 +43,15 @@ export function Segmented<T extends string>({
               'relative flex flex-1 cursor-pointer items-center justify-center rounded-[8px] px-3 text-center font-medium',
               'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-cobalt',
               size === 'md' ? 'min-h-10 text-sm' : 'min-h-8 text-xs',
-              selected ? 'bg-surface text-ink shadow-[0_0_0_1px_var(--line-strong)]' : 'text-ink-soft hover:text-ink',
+              selected
+                ? 'bg-surface text-ink shadow-[0_0_0_1px_var(--line-strong)]'
+                : 'text-ink-soft hover:text-ink',
             )}
           >
             <input
               type="radio"
               name={name}
-              className="sr-only"
+              className="absolute inset-0 cursor-pointer opacity-0"
               checked={selected}
               onChange={() => onChange(option.value)}
             />

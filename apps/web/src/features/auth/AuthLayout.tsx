@@ -3,7 +3,15 @@ import { Brand } from '@/components/Brand';
 import { Dish } from '@/components/Dish';
 
 /** The frame for the screens you see before signing in. */
-export function AuthLayout({ title, lead, children }: { title: string; lead?: ReactNode; children: ReactNode }) {
+export function AuthLayout({
+  title,
+  lead,
+  children,
+}: {
+  title: string;
+  lead?: ReactNode;
+  children: ReactNode;
+}) {
   useEffect(() => {
     document.title = `${title} – Chores`;
   }, [title]);

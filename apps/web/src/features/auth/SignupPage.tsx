@@ -25,7 +25,10 @@ export function useInvite(token: string | undefined) {
 
 export function DeadLink({ what }: { what: string }) {
   return (
-    <AuthLayout title="This link no longer works" lead={`${what} They stop working once used, replaced, or expired.`}>
+    <AuthLayout
+      title="This link no longer works"
+      lead={`${what} They stop working once used, replaced, or expired.`}
+    >
       <Link to="/login" className="font-semibold text-cobalt underline underline-offset-4">
         Go to sign in
       </Link>
@@ -81,11 +84,16 @@ export function SignupPage() {
   const local = {
     displayName: !displayName.trim() ? 'Enter your name' : undefined,
     email: !/^\S+@\S+\.\S+$/.test(email.trim()) ? 'Enter your email address' : undefined,
-    password: password.length < PASSWORD_MIN_LENGTH ? `Use at least ${PASSWORD_MIN_LENGTH} characters` : undefined,
-    householdName: startsHousehold && !householdName.trim() ? 'Enter a name for your household' : undefined,
+    password:
+      password.length < PASSWORD_MIN_LENGTH
+        ? `Use at least ${PASSWORD_MIN_LENGTH} characters`
+        : undefined,
+    householdName:
+      startsHousehold && !householdName.trim() ? 'Enter a name for your household' : undefined,
   };
   const invalid = Object.values(local).some(Boolean);
-  const errorFor = (field: keyof typeof local) => (touched ? local[field] : undefined) ?? apiError?.fieldMessage(field);
+  const errorFor = (field: keyof typeof local) =>
+    (touched ? local[field] : undefined) ?? apiError?.fieldMessage(field);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -104,7 +112,11 @@ export function SignupPage() {
 
   return (
     <AuthLayout
-      title={startsHousehold ? 'Set up your household' : `Join ${invite.data.householdName ?? 'the household'}`}
+      title={
+        startsHousehold
+          ? 'Set up your household'
+          : `Join ${invite.data.householdName ?? 'the household'}`
+      }
       lead={
         startsHousehold
           ? 'Create your account and name your household. You can invite the others next.'
@@ -131,7 +143,9 @@ export function SignupPage() {
           autoCapitalize="none"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
-          error={emailTaken ? 'That email already has an account. Sign in instead.' : errorFor('email')}
+          error={
+            emailTaken ? 'That email already has an account. Sign in instead.' : errorFor('email')
+          }
         />
         <TextField
           label="Password"
@@ -153,10 +167,16 @@ export function SignupPage() {
               onChange={(event) => setHouseholdName(event.target.value)}
               error={errorFor('householdName')}
             />
-            <TimezoneField value={timezone} onChange={setTimezone} error={apiError?.fieldMessage('timezone')} />
+            <TimezoneField
+              value={timezone}
+              onChange={setTimezone}
+              error={apiError?.fieldMessage('timezone')}
+            />
           </>
         ) : null}
-        {signup.error && !emailTaken && (apiError?.details.length ?? 0) === 0 ? <ErrorNote error={signup.error} /> : null}
+        {signup.error && !emailTaken && (apiError?.details.length ?? 0) === 0 ? (
+          <ErrorNote error={signup.error} />
+        ) : null}
         <Button type="submit" variant="primary" pending={signup.isPending}>
           {startsHousehold ? 'Create account and household' : 'Create account and join'}
         </Button>

@@ -1,4 +1,10 @@
-import type { ChoreSort, ChoreStatus, IntervalUnit, RepeatKind, RotationRule } from '@chores/shared';
+import type {
+  ChoreSort,
+  ChoreStatus,
+  IntervalUnit,
+  RepeatKind,
+  RotationRule,
+} from '@chores/shared';
 
 export const STATUS_LABELS: Record<ChoreStatus, string> = {
   OVERDUE: 'Late',

@@ -40,7 +40,9 @@ export function Sheet({
             <div className="min-w-0">
               <Dialog.Title className="text-lg [font-stretch:88%] font-[650]">{title}</Dialog.Title>
               {description ? (
-                <Dialog.Description className="mt-0.5 text-sm text-ink-soft">{description}</Dialog.Description>
+                <Dialog.Description className="mt-0.5 text-sm text-ink-soft">
+                  {description}
+                </Dialog.Description>
               ) : (
                 <Dialog.Description className="sr-only">{title}</Dialog.Description>
               )}
@@ -55,7 +57,9 @@ export function Sheet({
           <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-2 pb-5">{children}</div>
           {footer ? (
             <div className="pb-safe border-t border-line">
-              <div className="flex flex-wrap items-center justify-end gap-2 px-5 py-3">{footer}</div>
+              <div className="flex flex-wrap items-center justify-end gap-2 px-5 py-3">
+                {footer}
+              </div>
             </div>
           ) : (
             <div className="pb-safe" />

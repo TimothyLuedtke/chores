@@ -1,8 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { AlarmClock, ListChecks, Pencil, SkipForward, Users } from 'lucide-react';
 import type { ChoreDto, ISODate } from '@chores/shared';
-import { errorMessage } from '@/lib/apiClient';
 import { cn } from '@/lib/cn';
 import { useHouseholdLists, useSession, type HouseholdLists } from '@/lib/data';
 import { agoLabel, dueLabel, formatDate } from '@/lib/dates';
@@ -11,22 +10,29 @@ import { useOnline } from '@/lib/useOnline';
 import { MemberName } from '@/components/Avatar';
 import { CheckButton } from '@/components/Dish';
 import { Menu, type MenuItem } from '@/components/Menu';
-import { useToast } from '@/components/Toast';
-import { CheckOffSheet } from './CheckOffSheet';
-import { SnoozeSheet } from './SnoozeSheet';
-import { useCheckOff, useSkipMutation, useSnoozeMutation, useUndoSkip, useUnsnooze } from './mutations';
+import { useChoreActions } from './ChoreActions';
 
 /** What stands at the right of a chore row: when it is due, in a few words. */
-export function dueText(chore: Pick<ChoreDto, 'state'>, today: ISODate): { text: string; tone: 'plain' | 'due' | 'late' | 'wait' } {
+export function dueText(
+  chore: Pick<ChoreDto, 'state'>,
+  today: ISODate,
+): { text: string; tone: 'plain' | 'due' | 'late' | 'wait' } {
   const { state } = chore;
   switch (state.status) {
     case 'FINISHED':
       return { text: 'Finished', tone: 'plain' };
     case 'NO_DATE':
-      return { text: state.lastDoneOn ? `Done ${agoLabel(state.lastDoneOn, today).toLowerCase()}` : 'Not done yet', tone: 'plain' };
+      return {
+        text: state.lastDoneOn
+          ? `Done ${agoLabel(state.lastDoneOn, today).toLowerCase()}`
+          : 'Not done yet',
+        tone: 'plain',
+      };
     case 'PAUSED':
       return {
-        text: state.effectiveDueOn ? `Paused until ${formatDate(state.effectiveDueOn, 'short')}` : 'Paused',
+        text: state.effectiveDueOn
+          ? `Paused until ${formatDate(state.effectiveDueOn, 'short')}`
+          : 'Paused',
         tone: 'wait',
       };
     case 'OVERDUE':
@@ -34,8 +40,12 @@ export function dueText(chore: Pick<ChoreDto, 'state'>, today: ISODate): { text:
     case 'DUE_TODAY':
       return { text: 'Today', tone: 'due' };
     case 'UPCOMING':
-      if (state.snoozedUntil) return { text: `Snoozed to ${dueLabel(state.snoozedUntil, today)}`, tone: 'wait' };
-      return { text: state.effectiveDueOn ? dueLabel(state.effectiveDueOn, today) : '', tone: 'plain' };
+      if (state.snoozedUntil)
+        return { text: `Snoozed to ${dueLabel(state.snoozedUntil, today)}`, tone: 'wait' };
+      return {
+        text: state.effectiveDueOn ? dueLabel(state.effectiveDueOn, today) : '',
+        tone: 'plain',
+      };
   }
 }
 
@@ -59,14 +69,31 @@ export interface ChoreRowProps {
   hideArea?: boolean;
 }
 
-export function ChoreRow({ chore, today, lists, meId, onCheck, checking, menuItems, canAct, hideArea }: ChoreRowProps) {
+export function ChoreRow({
+  chore,
+  today,
+  lists,
+  meId,
+  onCheck,
+  checking,
+  menuItems,
+  canAct,
+  hideArea,
+}: ChoreRowProps) {
   const due = dueText(chore, today);
   const area = hideArea ? null : lists.areaName(chore.areaId);
-  const turn = chore.state.turnMemberId ? lists.members.find((m) => m.id === chore.state.turnMemberId) : null;
+  const turn = chore.state.turnMemberId
+    ? lists.members.find((m) => m.id === chore.state.turnMemberId)
+    : null;
   const archived = Boolean(chore.archivedAt);
 
   return (
-    <li className={cn('flex items-center gap-1 border-b border-line py-1.5', archived && 'opacity-60')}>
+    <li
+      className={cn(
+        'flex items-center gap-1 border-b border-line py-1.5',
+        archived && 'opacity-60',
+      )}
+    >
       <CheckButton
         status={chore.state.status}
         urgency={chore.state.urgency}
@@ -99,7 +126,9 @@ export function ChoreRow({ chore, today, lists, meId, onCheck, checking, menuIte
             />
           ) : null}
           {area ? <span>{area}</span> : null}
-          {chore.estimatedMinutes ? <span className="tabular">{formatMinutes(chore.estimatedMinutes)}</span> : null}
+          {chore.estimatedMinutes ? (
+            <span className="tabular">{formatMinutes(chore.estimatedMinutes)}</span>
+          ) : null}
           {chore.subtaskCount > 0 ? (
             <span className="tabular inline-flex items-center gap-1">
               <ListChecks aria-hidden size={14} />
@@ -135,64 +164,36 @@ export function ChoreList({
   const lists = useHouseholdLists();
   const online = useOnline();
   const navigate = useNavigate();
-  const toast = useToast();
-
-  const checkOff = useCheckOff();
-  const skip = useSkipMutation();
-  const undoSkip = useUndoSkip();
-  const snooze = useSnoozeMutation();
-  const unsnooze = useUnsnooze();
-
-  const [sheet, setSheet] = useState<{ kind: 'check' | 'snooze'; chore: ChoreDto } | null>(null);
-  const fail = (error: unknown) => toast({ message: errorMessage(error), tone: 'error' });
+  const actions = useChoreActions();
 
   const menuFor = (chore: ChoreDto): MenuItem[] => {
-    const { status } = chore.state;
     const hasDate = Boolean(chore.state.dueOn);
-    const live = !chore.archivedAt && status !== 'FINISHED';
+    const live = !chore.archivedAt && chore.state.status !== 'FINISHED';
     return [
       {
         label: 'Check off another way',
         icon: <Users aria-hidden size={16} />,
         disabled: !online || !live,
-        onSelect: () => {
-          checkOff.reset();
-          setSheet({ kind: 'check', chore });
-        },
+        onSelect: () => actions.openCheckOff(chore),
       },
-      ...(chore.state.snoozedUntil
-        ? [
-            {
-              label: 'Stop snoozing',
-              icon: <AlarmClock aria-hidden size={16} />,
-              disabled: !online,
-              onSelect: () => unsnooze.mutate(chore.id, { onError: fail }),
-            },
-          ]
-        : [
-            {
-              label: 'Snooze',
-              icon: <AlarmClock aria-hidden size={16} />,
-              disabled: !online || !live || !hasDate,
-              onSelect: () => {
-                snooze.reset();
-                setSheet({ kind: 'snooze', chore });
-              },
-            },
-          ]),
+      chore.state.snoozedUntil
+        ? {
+            label: 'Stop snoozing',
+            icon: <AlarmClock aria-hidden size={16} />,
+            disabled: !online,
+            onSelect: () => actions.stopSnoozing(chore),
+          }
+        : {
+            label: 'Snooze',
+            icon: <AlarmClock aria-hidden size={16} />,
+            disabled: !online || !live || !hasDate,
+            onSelect: () => actions.openSnooze(chore),
+          },
       {
         label: 'Skip this time',
         icon: <SkipForward aria-hidden size={16} />,
         disabled: !online || !live || !hasDate || chore.repeatKind === 'ONE_TIME',
-        onSelect: () =>
-          skip.mutate(chore.id, {
-            onSuccess: () =>
-              toast({
-                message: `Skipped: ${chore.name}`,
-                action: { label: 'Undo', onClick: () => undoSkip.mutate(chore.id, { onError: fail }) },
-              }),
-            onError: fail,
-          }),
+        onSelect: () => actions.skip(chore),
       },
       {
         label: 'Edit',
@@ -214,54 +215,13 @@ export function ChoreList({
             meId={member.id}
             hideArea={hideArea}
             canAct={online}
-            checking={checkOff.pendingId === chore.id}
-            onCheck={() => checkOff.run(chore)}
+            checking={actions.isBusy(chore.id)}
+            onCheck={() => actions.checkOff(chore)}
             menuItems={menuFor(chore)}
           />
         ))}
       </ul>
       {footer}
-      {sheet?.kind === 'check' ? (
-        <CheckOffSheet
-          key={sheet.chore.id}
-          open
-          onOpenChange={(open) => !open && setSheet(null)}
-          chore={sheet.chore}
-          members={lists.activeMembers}
-          meId={member.id}
-          today={today}
-          pending={checkOff.isPending}
-          error={checkOff.error}
-          onSubmit={(body) =>
-            checkOff.run(sheet.chore, { body, onDone: () => setSheet(null), toastError: false })
-          }
-        />
-      ) : null}
-      {sheet?.kind === 'snooze' ? (
-        <SnoozeSheet
-          key={sheet.chore.id}
-          open
-          onOpenChange={(open) => !open && setSheet(null)}
-          chore={sheet.chore}
-          today={today}
-          pending={snooze.isPending}
-          error={snooze.error}
-          onSubmit={(until) =>
-            snooze.mutate(
-              { choreId: sheet.chore.id, until },
-              {
-                onSuccess: () => {
-                  setSheet(null);
-                  toast({
-                    message: `Snoozed until ${formatDate(until, 'long')}`,
-                    action: { label: 'Undo', onClick: () => unsnooze.mutate(sheet.chore.id, { onError: fail }) },
-                  });
-                },
-              },
-            )
-          }
-        />
-      ) : null}
     </>
   );
 }

@@ -33,10 +33,11 @@ export function StarterChores() {
   }, [starters.data]);
 
   const importChores = useMutation({
-    mutationFn: () => api.post<{ created: number }>('/starter-chores/import', { keys: [...selected] }),
+    mutationFn: () =>
+      api.post<{ created: number }>('/starter-chores/import', { keys: [...selected] }),
     onSuccess: ({ created }) => {
       toast({ message: `Added ${plural(created, 'chore')}` });
-      invalidateChoreData(queryClient);
+      void invalidateChoreData(queryClient);
       void queryClient.invalidateQueries({ queryKey: qk.areas });
       void queryClient.invalidateQueries({ queryKey: qk.tags });
     },
@@ -53,15 +54,17 @@ export function StarterChores() {
     <div>
       <h2 className="text-xl">Start with some common chores</h2>
       <p className="mt-1 max-w-prose text-ink-soft">
-        Untick any you do not want. Each one starts today, open to anyone, and you can change the schedule and who
-        does it afterwards.
+        Untick any you do not want. Each one starts today, open to anyone, and you can change the
+        schedule and who does it afterwards.
       </p>
       <Loaded query={starters}>
         {() => (
           <div className="mt-4">
             {byArea.map(([area, items]) => (
               <fieldset key={area} className="mt-5 first:mt-0">
-                <legend className="w-full border-b-2 border-ink pb-1 font-semibold [font-stretch:88%]">{area}</legend>
+                <legend className="w-full border-b-2 border-ink pb-1 font-semibold [font-stretch:88%]">
+                  {area}
+                </legend>
                 {items.map((starter) => (
                   <label
                     key={starter.key}

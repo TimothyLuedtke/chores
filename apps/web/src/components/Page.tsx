@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useId, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ChevronLeft, CircleAlert } from 'lucide-react';
 import type { UseQueryResult } from '@tanstack/react-query';
@@ -17,7 +17,13 @@ export function Page({
   className?: string;
 }) {
   return (
-    <div className={cn('mx-auto w-full px-4 pt-5 pb-10 sm:px-6 lg:px-10 lg:pt-9', wide ? 'max-w-6xl' : 'max-w-3xl', className)}>
+    <div
+      className={cn(
+        'mx-auto w-full px-4 pt-5 pb-10 sm:px-6 lg:px-10 lg:pt-9',
+        wide ? 'max-w-6xl' : 'max-w-3xl',
+        className,
+      )}
+    >
       {children}
     </div>
   );
@@ -79,10 +85,13 @@ export function Section({
   children: ReactNode;
   className?: string;
 }) {
+  const headingId = useId();
   return (
-    <section className={cn('mt-8 first:mt-0', className)}>
+    <section aria-labelledby={headingId} className={cn('mt-8 first:mt-0', className)}>
       <div className="flex items-baseline justify-between gap-3 border-b-2 border-ink pb-1.5">
-        <h2 className="text-lg">{title}</h2>
+        <h2 id={headingId} className="text-lg">
+          {title}
+        </h2>
         {aside ? <div className="shrink-0 text-sm text-ink-soft">{aside}</div> : null}
       </div>
       {children}
@@ -91,7 +100,15 @@ export function Section({
 }
 
 /** What a list shows when it has nothing in it: what that means, and what to do. */
-export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+export function EmptyState({
+  title,
+  children,
+  action,
+}: {
+  title: string;
+  children?: ReactNode;
+  action?: ReactNode;
+}) {
   return (
     <div className="py-8">
       <p className="font-semibold">{title}</p>
@@ -103,12 +120,20 @@ export function EmptyState({ title, children, action }: { title: string; childre
 
 export function ErrorNote({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   return (
-    <div role="alert" className="my-4 flex items-start gap-3 rounded-md border border-iron/40 bg-iron-wash p-3 text-iron">
+    <div
+      role="alert"
+      className="my-4 flex items-start gap-3 rounded-md border border-iron/40 bg-iron-wash p-3 text-iron"
+    >
       <CircleAlert aria-hidden size={20} className="mt-0.5 shrink-0" />
       <div className="min-w-0 flex-1">
         <p className="font-medium">{errorMessage(error)}</p>
         {onRetry ? (
-          <Button variant="quiet" size="sm" className="mt-1 -ml-3 text-iron hover:bg-iron/10" onClick={onRetry}>
+          <Button
+            variant="quiet"
+            size="sm"
+            className="mt-1 -ml-3 text-iron hover:bg-iron/10"
+            onClick={onRetry}
+          >
             Try again
           </Button>
         ) : null}

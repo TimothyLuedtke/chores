@@ -32,7 +32,8 @@ export const qk = {
   },
   reports: {
     all: ['reports'] as const,
-    history: (from: string, to: string, groupBy: string) => ['reports', 'history', from, to, groupBy] as const,
+    history: (from: string, to: string, groupBy: string) =>
+      ['reports', 'history', from, to, groupBy] as const,
     split: (from: string, to: string) => ['reports', 'split', from, to] as const,
     workload: (days: number) => ['reports', 'workload', days] as const,
   },

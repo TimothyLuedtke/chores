@@ -8,7 +8,12 @@ export class ApiError extends Error {
   readonly code: ErrorCode;
   readonly details: NonNullable<ApiErrorBody['details']>;
 
-  constructor(status: number, code: ErrorCode, message: string, details: ApiErrorBody['details'] = []) {
+  constructor(
+    status: number,
+    code: ErrorCode,
+    message: string,
+    details: ApiErrorBody['details'] = [],
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
@@ -61,7 +66,11 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(0, 'INTERNAL_ERROR', 'You appear to be offline. Check your connection and try again.');
+    throw new ApiError(
+      0,
+      'INTERNAL_ERROR',
+      'You appear to be offline. Check your connection and try again.',
+    );
   }
 
   if (response.status === 204) return undefined as T;

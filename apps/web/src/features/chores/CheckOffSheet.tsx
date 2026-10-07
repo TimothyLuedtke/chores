@@ -53,10 +53,12 @@ export function CheckOffSheet({
 
   const minutesNumber = minutes.trim() === '' ? null : Number(minutes);
   const minutesError =
-    minutesNumber !== null && (!Number.isInteger(minutesNumber) || minutesNumber < 0 || minutesNumber > 1440)
+    minutesNumber !== null &&
+    (!Number.isInteger(minutesNumber) || minutesNumber < 0 || minutesNumber > 1440)
       ? 'Enter a whole number of minutes, up to 1440'
       : undefined;
-  const dateError = doneOn > today ? 'The date cannot be in the future' : !doneOn ? 'Pick a date' : undefined;
+  const dateError =
+    doneOn > today ? 'The date cannot be in the future' : !doneOn ? 'Pick a date' : undefined;
   const apiError = error instanceof ApiError ? error : null;
   const whoError = doneBy.length === 0 ? 'Pick at least one person' : undefined;
 
@@ -111,7 +113,9 @@ export function CheckOffSheet({
                   onChange={() => toggle(member.id)}
                 />
                 <Avatar member={member} members={members} />
-                <span className="font-medium">{member.id === meId ? `${member.displayName} (you)` : member.displayName}</span>
+                <span className="font-medium">
+                  {member.id === meId ? `${member.displayName} (you)` : member.displayName}
+                </span>
               </label>
             );
           })}
@@ -137,7 +141,11 @@ export function CheckOffSheet({
           className="-ml-2 inline-flex h-10 items-center gap-1 rounded-md px-2 text-sm font-semibold text-cobalt hover:bg-cobalt-wash"
         >
           More options
-          <ChevronDown aria-hidden size={16} className={cn('transition-transform', showMore && 'rotate-180')} />
+          <ChevronDown
+            aria-hidden
+            size={16}
+            className={cn('transition-transform', showMore && 'rotate-180')}
+          />
         </button>
         {showMore ? (
           <div id="check-off-more" className="mt-2 grid gap-4 sm:grid-cols-2">

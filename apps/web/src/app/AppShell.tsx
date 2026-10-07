@@ -23,6 +23,7 @@ import { useOnline } from '@/lib/useOnline';
 import { Avatar } from '@/components/Avatar';
 import { Brand } from '@/components/Brand';
 import { Button } from '@/components/Button';
+import { ChoreActionsProvider } from '@/features/chores/ChoreActions';
 import { useAppUpdate } from './pwa';
 
 interface NavItem {
@@ -127,19 +128,29 @@ function SideRail() {
 
 function TabBar() {
   const location = useLocation();
-  const moreActive = MORE_PATHS.some((path) => location.pathname === path || location.pathname.startsWith(`${path}/`));
+  const moreActive = MORE_PATHS.some(
+    (path) => location.pathname === path || location.pathname.startsWith(`${path}/`),
+  );
   const tab = (active: boolean) =>
     cn(
       'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-semibold',
       active ? 'text-cobalt' : 'text-ink-faint',
     );
   return (
-    <nav aria-label="Main" className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface lg:hidden">
+    <nav
+      aria-label="Main"
+      className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface lg:hidden"
+    >
       <div className="mx-auto flex max-w-xl">
         {MAIN_NAV.map((item) => {
           const Icon = item.icon;
           return (
-            <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => tab(isActive)}>
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) => tab(isActive)}
+            >
               {({ isActive }) => (
                 <>
                   <Icon aria-hidden size={22} strokeWidth={isActive ? 2.4 : 1.9} />
@@ -149,7 +160,11 @@ function TabBar() {
             </NavLink>
           );
         })}
-        <NavLink to="/more" className={tab(moreActive)} aria-current={moreActive ? 'page' : undefined}>
+        <NavLink
+          to="/more"
+          className={tab(moreActive)}
+          aria-current={moreActive ? 'page' : undefined}
+        >
           <Ellipsis aria-hidden size={22} strokeWidth={moreActive ? 2.4 : 1.9} />
           More
         </NavLink>
@@ -165,13 +180,19 @@ function Banners() {
   return (
     <div className="sticky top-0 z-20">
       {!online ? (
-        <div role="status" className="flex items-center justify-center gap-2 bg-ochre-wash px-4 py-2 text-sm font-medium text-ochre">
+        <div
+          role="status"
+          className="flex items-center justify-center gap-2 bg-ochre-wash px-4 py-2 text-sm font-medium text-ochre"
+        >
           <WifiOff aria-hidden size={16} />
           You are offline. Checking off and editing will work again when you reconnect.
         </div>
       ) : null}
       {applyUpdate ? (
-        <div role="status" className="flex items-center justify-center gap-3 bg-cobalt-wash px-4 py-1.5 text-sm font-medium text-cobalt">
+        <div
+          role="status"
+          className="flex items-center justify-center gap-3 bg-cobalt-wash px-4 py-1.5 text-sm font-medium text-cobalt"
+        >
           A new version of Chores is ready.
           <Button variant="quiet" size="sm" onClick={applyUpdate}>
             Reload
@@ -185,20 +206,22 @@ function Banners() {
 /** The frame around every signed-in screen: navigation, banners, and the page itself. */
 export function AppShell() {
   return (
-    <div className="min-h-dvh lg:pl-60">
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:shadow-sheet"
-      >
-        Skip to content
-      </a>
-      <SideRail />
-      <Banners />
-      <main id="main" className="pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
-        <Outlet />
-      </main>
-      <TabBar />
-      <ScrollRestoration />
-    </div>
+    <ChoreActionsProvider>
+      <div className="min-h-dvh lg:pl-60">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:shadow-sheet"
+        >
+          Skip to content
+        </a>
+        <SideRail />
+        <Banners />
+        <main id="main" className="pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
+          <Outlet />
+        </main>
+        <TabBar />
+        <ScrollRestoration />
+      </div>
+    </ChoreActionsProvider>
   );
 }

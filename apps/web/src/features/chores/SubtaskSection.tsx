@@ -60,7 +60,11 @@ function SubtaskSheet({
     event.preventDefault();
     setTouched(true);
     if (!draft.name.trim() || minutes === 'invalid') return;
-    onSave({ name: draft.name.trim(), estimatedMinutes: minutes, notes: draft.notes.trim() || null });
+    onSave({
+      name: draft.name.trim(),
+      estimatedMinutes: minutes,
+      notes: draft.notes.trim() || null,
+    });
   };
 
   return (
@@ -156,22 +160,42 @@ export function SubtaskSection({ chore }: { chore: ChoreDetailDto }) {
                   type="checkbox"
                   className="mt-0.5 size-5 shrink-0 accent-(--celadon)"
                   checked={subtask.ticked}
-                  disabled={locked || (tick.isPending && tick.variables?.id === subtask.id)}
-                  onChange={(event) => tick.mutate({ id: subtask.id, ticked: event.target.checked }, { onError: fail })}
+                  disabled={locked}
+                  onChange={(event) =>
+                    tick.mutate(
+                      { id: subtask.id, choreId: chore.id, ticked: event.target.checked },
+                      { onError: fail },
+                    )
+                  }
                 />
                 <span className="min-w-0 flex-1">
-                  <span className={cn('block font-medium', subtask.ticked && 'text-ink-faint line-through decoration-line-strong')}>
+                  <span
+                    className={cn(
+                      'block font-medium',
+                      subtask.ticked && 'text-ink-faint line-through decoration-line-strong',
+                    )}
+                  >
                     {subtask.name}
                   </span>
-                  {subtask.notes ? <span className="block text-sm whitespace-pre-line text-ink-soft">{subtask.notes}</span> : null}
+                  {subtask.notes ? (
+                    <span className="block text-sm whitespace-pre-line text-ink-soft">
+                      {subtask.notes}
+                    </span>
+                  ) : null}
                 </span>
                 {subtask.estimatedMinutes !== null ? (
-                  <span className="tabular shrink-0 text-sm text-ink-faint">{formatMinutes(subtask.estimatedMinutes)}</span>
+                  <span className="tabular shrink-0 text-sm text-ink-faint">
+                    {formatMinutes(subtask.estimatedMinutes)}
+                  </span>
                 ) : null}
               </label>
               {editing ? (
                 <div className="flex shrink-0">
-                  <IconButton label={`Move ${subtask.name} up`} disabled={index === 0 || reorder.isPending} onClick={() => move(index, -1)}>
+                  <IconButton
+                    label={`Move ${subtask.name} up`}
+                    disabled={index === 0 || reorder.isPending}
+                    onClick={() => move(index, -1)}
+                  >
                     <ArrowUp aria-hidden size={18} />
                   </IconButton>
                   <IconButton
@@ -222,7 +246,13 @@ export function SubtaskSection({ chore }: { chore: ChoreDetailDto }) {
           Add a part
         </Button>
         {subtasks.length > 0 ? (
-          <Button size="sm" variant="quiet" disabled={locked} aria-pressed={editing} onClick={() => setEditing((value) => !value)}>
+          <Button
+            size="sm"
+            variant="quiet"
+            disabled={locked}
+            aria-pressed={editing}
+            onClick={() => setEditing((value) => !value)}
+          >
             {editing ? 'Finish editing parts' : 'Edit parts'}
           </Button>
         ) : null}

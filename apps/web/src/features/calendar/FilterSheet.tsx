@@ -50,9 +50,9 @@ export function FilterSheet({
   meId: string;
 }) {
   const patch = (changes: Partial<CalendarFilters>) => onChange({ ...filters, ...changes });
-  const minuteOptions = [...new Set([...MINUTE_OPTIONS, ...(filters.minMinutes ? [filters.minMinutes] : [])])].sort(
-    (a, b) => a - b,
-  );
+  const minuteOptions = [
+    ...new Set([...MINUTE_OPTIONS, ...(filters.minMinutes ? [filters.minMinutes] : [])]),
+  ].sort((a, b) => a - b);
 
   return (
     <Sheet
@@ -70,7 +70,11 @@ export function FilterSheet({
       }
     >
       <div className="flex flex-col gap-5">
-        <SelectField label="Whose chores" value={filters.whose} onChange={(event) => patch({ whose: event.target.value })}>
+        <SelectField
+          label="Whose chores"
+          value={filters.whose}
+          onChange={(event) => patch({ whose: event.target.value })}
+        >
           <option value="everyone">Everyone’s</option>
           <option value="me">Mine</option>
           {lists.activeMembers
@@ -108,13 +112,18 @@ export function FilterSheet({
           ))}
         </SelectField>
 
-        <FieldGroup legend="How often they repeat" hint="Turn one off to hide those chores. Hiding daily chores clears the most clutter.">
+        <FieldGroup
+          legend="How often they repeat"
+          hint="Turn one off to hide those chores. Hiding daily chores clears the most clutter."
+        >
           <div className="flex flex-wrap gap-2">
             {FREQUENCY_CLASSES.map((frequency) => (
               <Chip
                 key={frequency}
                 selected={!filters.hideFrequencies.includes(frequency)}
-                onToggle={() => patch({ hideFrequencies: toggleIn(filters.hideFrequencies, frequency) })}
+                onToggle={() =>
+                  patch({ hideFrequencies: toggleIn(filters.hideFrequencies, frequency) })
+                }
               >
                 {FREQUENCY_LABELS[frequency]}
               </Chip>
@@ -125,7 +134,9 @@ export function FilterSheet({
         <SelectField
           label="Shortest chore to show"
           value={filters.minMinutes ?? ''}
-          onChange={(event) => patch({ minMinutes: event.target.value === '' ? null : Number(event.target.value) })}
+          onChange={(event) =>
+            patch({ minMinutes: event.target.value === '' ? null : Number(event.target.value) })
+          }
         >
           <option value="">Any length</option>
           {minuteOptions.map((minutes) => (
@@ -136,7 +147,10 @@ export function FilterSheet({
         </SelectField>
 
         {lists.areas.length > 0 ? (
-          <FieldGroup legend="Areas" hint="Pick some to show only those. With none picked, every area shows.">
+          <FieldGroup
+            legend="Areas"
+            hint="Pick some to show only those. With none picked, every area shows."
+          >
             <div className="flex flex-wrap gap-2">
               {lists.areas.map((area) => (
                 <Chip

@@ -34,12 +34,17 @@ export function TagsPage() {
 
   return (
     <Page>
-      <PageHeader title="By tag" lead="Chores that share a tag, to do in one go while the supplies are out." />
+      <PageHeader
+        title="By tag"
+        lead="Chores that share a tag, to do in one go while the supplies are out."
+      />
       <Segmented
         label="How far ahead to look"
         options={WINDOWS}
         value={days}
-        onChange={(value) => setSearchParams(value === '7' ? {} : { days: value }, { replace: true })}
+        onChange={(value) =>
+          setSearchParams(value === '7' ? {} : { days: value }, { replace: true })
+        }
         className="mb-6 w-full sm:w-auto"
       />
       <Loaded query={tags}>
@@ -47,13 +52,18 @@ export function TagsPage() {
           const groups = data.filter((group) => group.chores.length > 0);
           if (groups.length === 0) {
             return (
-              <EmptyState title={days === '0' ? 'Nothing is due right now.' : 'Nothing is due in that time.'}>
+              <EmptyState
+                title={days === '0' ? 'Nothing is due right now.' : 'Nothing is due in that time.'}
+              >
                 Look further ahead, or check the chore list.
               </EmptyState>
             );
           }
           return groups.map((group) => {
-            const minutes = group.chores.reduce((sum, chore) => sum + (chore.estimatedMinutes ?? 0), 0);
+            const minutes = group.chores.reduce(
+              (sum, chore) => sum + (chore.estimatedMinutes ?? 0),
+              0,
+            );
             return (
               <Section
                 key={group.tag?.id ?? 'none'}
@@ -61,11 +71,17 @@ export function TagsPage() {
                 aside={
                   <span className="tabular">
                     {group.chores.length}
-                    {minutes > 0 ? <span className="ml-3">about {formatMinutes(minutes)}</span> : null}
+                    {minutes > 0 ? (
+                      <span className="ml-3">about {formatMinutes(minutes)}</span>
+                    ) : null}
                   </span>
                 }
               >
-                <ChoreList chores={group.chores} today={today} label={`Chores tagged ${group.tag?.name ?? 'with no tag'}`} />
+                <ChoreList
+                  chores={group.chores}
+                  today={today}
+                  label={`Chores tagged ${group.tag?.name ?? 'with no tag'}`}
+                />
               </Section>
             );
           });

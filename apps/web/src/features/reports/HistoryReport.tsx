@@ -42,7 +42,15 @@ export function pivotGroups(report: HistoryReportDto): GroupRow[] {
 
 const CHART_ROWS = 8;
 
-function GroupChart({ rows, members, allMembers }: { rows: GroupRow[]; members: MemberDto[]; allMembers: MemberDto[] }) {
+function GroupChart({
+  rows,
+  members,
+  allMembers,
+}: {
+  rows: GroupRow[];
+  members: MemberDto[];
+  allMembers: MemberDto[];
+}) {
   const data = rows.slice(0, CHART_ROWS).map((row) => ({
     label: row.label,
     ...Object.fromEntries(members.map((m) => [m.id, Math.round(row.minutes[m.id] ?? 0)])),
@@ -52,7 +60,14 @@ function GroupChart({ rows, members, allMembers }: { rows: GroupRow[]; members: 
     // The table under the chart carries the same figures for anyone who cannot see it.
     <div aria-hidden className="mt-4" style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} layout="vertical" margin={{ top: 0, right: 16, bottom: 0, left: 0 }} barCategoryGap="22%" barGap={2}>
+        <BarChart
+          accessibilityLayer={false}
+          data={data}
+          layout="vertical"
+          margin={{ top: 0, right: 16, bottom: 0, left: 0 }}
+          barCategoryGap="22%"
+          barGap={2}
+        >
           <CartesianGrid horizontal={false} stroke="var(--line)" />
           <XAxis
             type="number"
@@ -79,7 +94,10 @@ function GroupChart({ rows, members, allMembers }: { rows: GroupRow[]; members: 
               color: 'var(--ink)',
               fontSize: 13,
             }}
-            formatter={(value, name) => [formatMinutes(Number(value)), members.find((m) => m.id === name)?.displayName ?? String(name)]}
+            formatter={(value, name) => [
+              formatMinutes(Number(value)),
+              members.find((m) => m.id === name)?.displayName ?? String(name),
+            ]}
           />
           {members.map((member) => (
             <Bar
@@ -123,12 +141,18 @@ export function HistoryReport({
       {(data) => {
         const people = data.members
           .map((row) => ({ row, member: members.find((m) => m.id === row.memberId) }))
-          .filter((entry): entry is { row: (typeof data.members)[number]; member: MemberDto } => Boolean(entry.member))
+          .filter((entry): entry is { row: (typeof data.members)[number]; member: MemberDto } =>
+            Boolean(entry.member),
+          )
           // Someone who has left still shows if they did something in the period.
           .filter(({ row, member }) => member.isActive || row.choresDone > 0);
         const totalDone = people.reduce((sum, { row }) => sum + row.choresDone, 0);
         if (totalDone === 0) {
-          return <EmptyState title="Nothing was checked off in this period.">Pick a longer period, or check back after a few chores.</EmptyState>;
+          return (
+            <EmptyState title="Nothing was checked off in this period.">
+              Pick a longer period, or check back after a few chores.
+            </EmptyState>
+          );
         }
         const anyEstimate = people.some(({ row }) => row.usesEstimate);
         const rows = pivotGroups(data);
@@ -142,10 +166,18 @@ export function HistoryReport({
                   <caption className="sr-only">Chores done and minutes, by person</caption>
                   <thead>
                     <tr className="border-b border-line text-sm text-ink-soft">
-                      <th scope="col" className="py-2 pr-3 font-medium">Person</th>
-                      <th scope="col" className="px-2 py-2 text-right font-medium sm:px-3">Done</th>
-                      <th scope="col" className="px-2 py-2 text-right font-medium sm:px-3">Estimated</th>
-                      <th scope="col" className="py-2 pl-2 text-right font-medium sm:pl-3">Spent</th>
+                      <th scope="col" className="py-2 pr-3 font-medium">
+                        Person
+                      </th>
+                      <th scope="col" className="px-2 py-2 text-right font-medium sm:px-3">
+                        Done
+                      </th>
+                      <th scope="col" className="px-2 py-2 text-right font-medium sm:px-3">
+                        Estimated
+                      </th>
+                      <th scope="col" className="py-2 pl-2 text-right font-medium sm:pl-3">
+                        Spent
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -155,10 +187,14 @@ export function HistoryReport({
                           <MemberName member={member} members={members} />
                         </th>
                         <td className="px-2 py-3 text-right sm:px-3">{row.choresDone}</td>
-                        <td className="px-2 py-3 text-right text-ink-soft sm:px-3">{formatMinutes(row.estimatedMinutes)}</td>
+                        <td className="px-2 py-3 text-right text-ink-soft sm:px-3">
+                          {formatMinutes(row.estimatedMinutes)}
+                        </td>
                         <td className="py-3 pl-2 text-right font-semibold sm:pl-3">
                           {formatMinutes(row.actualMinutes)}
-                          {row.usesEstimate ? <span className="font-normal text-ink-faint">*</span> : null}
+                          {row.usesEstimate ? (
+                            <span className="font-normal text-ink-faint">*</span>
+                          ) : null}
                         </td>
                       </tr>
                     ))}
@@ -167,32 +203,50 @@ export function HistoryReport({
               </div>
               <p className="mt-2 max-w-prose text-sm text-ink-soft">
                 “Spent” is the minutes entered when each chore was checked off.
-                {anyEstimate ? ' * Includes the estimate for chores nobody timed.' : null} A chore done together is
-                split evenly.
+                {anyEstimate ? ' * Includes the estimate for chores nobody timed.' : null} A chore
+                done together is split evenly.
               </p>
             </Section>
 
             <Section
               title={`Time spent by ${GROUP_NOUN[groupBy]}`}
-              aside={<Segmented label="Break down by" size="sm" options={GROUP_OPTIONS} value={groupBy} onChange={onGroupBy} />}
+              aside={
+                <Segmented
+                  label="Break down by"
+                  size="sm"
+                  options={GROUP_OPTIONS}
+                  value={groupBy}
+                  onChange={onGroupBy}
+                />
+              }
             >
               <GroupChart rows={rows} members={shown} allMembers={members} />
               <ul aria-hidden className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-soft">
                 {shown.map((member) => (
                   <li key={member.id} className="flex items-center gap-1.5">
-                    <span className={`size-2.5 rounded-sm ${TONE_CLASSES[toneFor(member.id, members)].solid}`} />
+                    <span
+                      className={`size-2.5 rounded-sm ${TONE_CLASSES[toneFor(member.id, members)].solid}`}
+                    />
                     {member.displayName}
                   </li>
                 ))}
               </ul>
               <div className="mt-4 overflow-x-auto">
                 <table className="tabular w-full text-left text-sm">
-                  <caption className="sr-only">Minutes spent by {GROUP_NOUN[groupBy]} and person</caption>
+                  <caption className="sr-only">
+                    Minutes spent by {GROUP_NOUN[groupBy]} and person
+                  </caption>
                   <thead>
                     <tr className="border-b border-line text-ink-soft">
-                      <th scope="col" className="py-2 pr-3 font-medium capitalize">{GROUP_NOUN[groupBy]}</th>
+                      <th scope="col" className="py-2 pr-3 font-medium capitalize">
+                        {GROUP_NOUN[groupBy]}
+                      </th>
                       {shown.map((member) => (
-                        <th key={member.id} scope="col" className="px-3 py-2 text-right font-medium last:pr-0">
+                        <th
+                          key={member.id}
+                          scope="col"
+                          className="px-3 py-2 text-right font-medium last:pr-0"
+                        >
                           {member.displayName}
                         </th>
                       ))}
@@ -201,10 +255,16 @@ export function HistoryReport({
                   <tbody>
                     {rows.map((row) => (
                       <tr key={row.key} className="border-b border-line">
-                        <th scope="row" className="max-w-48 truncate py-2 pr-3 font-medium">{row.label}</th>
+                        <th scope="row" className="max-w-48 truncate py-2 pr-3 font-medium">
+                          {row.label}
+                        </th>
                         {shown.map((member) => (
                           <td key={member.id} className="px-3 py-2 text-right last:pr-0">
-                            {row.minutes[member.id] ? formatMinutes(row.minutes[member.id] ?? 0) : <span className="text-ink-faint">0</span>}
+                            {row.minutes[member.id] ? (
+                              formatMinutes(row.minutes[member.id] ?? 0)
+                            ) : (
+                              <span className="text-ink-faint">0</span>
+                            )}
                           </td>
                         ))}
                       </tr>

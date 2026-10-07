@@ -25,20 +25,29 @@ import { UNIT_LABELS } from '@/features/chores/labels';
 type Key = readonly unknown[];
 
 /** Saves a list change, then refetches the list and everything that shows its names. */
-function useListMutation<TInput, TResult>(queryKey: Key, mutationFn: (input: TInput) => Promise<TResult>) {
+function useListMutation<TInput, TResult>(
+  queryKey: Key,
+  mutationFn: (input: TInput) => Promise<TResult>,
+) {
   const queryClient = useQueryClient();
   const toast = useToast();
   return useMutation({
     mutationFn,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey });
-      invalidateChoreData(queryClient);
+      void invalidateChoreData(queryClient);
     },
     onError: (error) => toast({ message: errorMessage(error), tone: 'error' }),
   });
 }
 
-function AddByName({ label, placeholder, button, onAdd, pending }: {
+function AddByName({
+  label,
+  placeholder,
+  button,
+  onAdd,
+  pending,
+}: {
   label: string;
   placeholder: string;
   button: string;
@@ -68,7 +77,14 @@ function AddByName({ label, placeholder, button, onAdd, pending }: {
   );
 }
 
-function RenameSheet({ title, initial, onSave, onClose, pending, error }: {
+function RenameSheet({
+  title,
+  initial,
+  onSave,
+  onClose,
+  pending,
+  error,
+}: {
   title: string;
   initial: string;
   onSave: (name: string) => void;
@@ -87,7 +103,13 @@ function RenameSheet({ title, initial, onSave, onClose, pending, error }: {
           if (name.trim()) onSave(name.trim());
         }}
       >
-        <TextField label="Name" autoFocus maxLength={60} value={name} onChange={(event) => setName(event.target.value)} />
+        <TextField
+          label="Name"
+          autoFocus
+          maxLength={60}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
         {error ? <ErrorNote error={error} /> : null}
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
@@ -125,7 +147,9 @@ function AreasSection() {
 
   return (
     <Section title="Areas">
-      <p className="mt-3 max-w-prose text-ink-soft">The parts of the home. The order here is the order on the By area page.</p>
+      <p className="mt-3 max-w-prose text-ink-soft">
+        The parts of the home. The order here is the order on the By area page.
+      </p>
       <Loaded query={areas} rows={3}>
         {(data) => (
           <ul className="mt-2 border-t border-line">
@@ -137,10 +161,18 @@ function AreasSection() {
                   key={area.id}
                   actions={
                     <>
-                      <IconButton label={`Move ${area.name} up`} disabled={!previous || swap.isPending} onClick={() => previous && swap.mutate([area, previous])}>
+                      <IconButton
+                        label={`Move ${area.name} up`}
+                        disabled={!previous || swap.isPending}
+                        onClick={() => previous && swap.mutate([area, previous])}
+                      >
                         <ArrowUp aria-hidden size={18} />
                       </IconButton>
-                      <IconButton label={`Move ${area.name} down`} disabled={!next || swap.isPending} onClick={() => next && swap.mutate([area, next])}>
+                      <IconButton
+                        label={`Move ${area.name} down`}
+                        disabled={!next || swap.isPending}
+                        onClick={() => next && swap.mutate([area, next])}
+                      >
                         <ArrowDown aria-hidden size={18} />
                       </IconButton>
                       <IconButton
@@ -152,7 +184,11 @@ function AreasSection() {
                       >
                         <Pencil aria-hidden size={18} />
                       </IconButton>
-                      <IconButton label={`Delete ${area.name}`} disabled={remove.isPending} onClick={() => remove.mutate(area.id)}>
+                      <IconButton
+                        label={`Delete ${area.name}`}
+                        disabled={remove.isPending}
+                        onClick={() => remove.mutate(area.id)}
+                      >
                         <Trash2 aria-hidden size={18} />
                       </IconButton>
                     </>
@@ -165,7 +201,9 @@ function AreasSection() {
           </ul>
         )}
       </Loaded>
-      <p className="mt-2 text-sm text-ink-soft">Deleting an area keeps its chores. They move to “No area”.</p>
+      <p className="mt-2 text-sm text-ink-soft">
+        Deleting an area keeps its chores. They move to “No area”.
+      </p>
       <AddByName
         label="New area"
         placeholder="New area, such as Garden"
@@ -181,7 +219,9 @@ function AreasSection() {
           pending={rename.isPending}
           error={rename.error}
           onClose={() => setRenaming(null)}
-          onSave={(name) => rename.mutate({ id: renaming.id, name }, { onSuccess: () => setRenaming(null) })}
+          onSave={(name) =>
+            rename.mutate({ id: renaming.id, name }, { onSuccess: () => setRenaming(null) })
+          }
         />
       ) : null}
     </Section>
@@ -222,7 +262,11 @@ function TagsSection() {
                       >
                         <Pencil aria-hidden size={18} />
                       </IconButton>
-                      <IconButton label={`Delete ${tag.name}`} disabled={remove.isPending} onClick={() => remove.mutate(tag.id)}>
+                      <IconButton
+                        label={`Delete ${tag.name}`}
+                        disabled={remove.isPending}
+                        onClick={() => remove.mutate(tag.id)}
+                      >
                         <Trash2 aria-hidden size={18} />
                       </IconButton>
                     </>
@@ -250,14 +294,22 @@ function TagsSection() {
           pending={rename.isPending}
           error={rename.error}
           onClose={() => setRenaming(null)}
-          onSave={(name) => rename.mutate({ id: renaming.id, name }, { onSuccess: () => setRenaming(null) })}
+          onSave={(name) =>
+            rename.mutate({ id: renaming.id, name }, { onSuccess: () => setRenaming(null) })
+          }
         />
       ) : null}
     </Section>
   );
 }
 
-function PresetSheet({ preset, onSave, onClose, pending, error }: {
+function PresetSheet({
+  preset,
+  onSave,
+  onClose,
+  pending,
+  error,
+}: {
   preset: CadencePresetDto | null;
   onSave: (body: CadencePresetBody) => void;
   onClose: () => void;
@@ -272,14 +324,22 @@ function PresetSheet({ preset, onSave, onClose, pending, error }: {
   const suggested = countValid ? describeInterval(countNumber, unit) : '';
 
   return (
-    <Sheet open onOpenChange={(open) => !open && onClose()} title={preset ? 'Edit preset' : 'Add a preset'}>
+    <Sheet
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={preset ? 'Edit preset' : 'Add a preset'}
+    >
       <form
         className="flex flex-col gap-4"
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
           if (!countValid) return;
-          onSave({ name: name.trim() || suggested, intervalCount: countNumber, intervalUnit: unit });
+          onSave({
+            name: name.trim() || suggested,
+            intervalCount: countNumber,
+            intervalUnit: unit,
+          });
         }}
       >
         <div className="grid grid-cols-2 gap-3">
@@ -293,7 +353,11 @@ function PresetSheet({ preset, onSave, onClose, pending, error }: {
             onChange={(event) => setCount(event.target.value)}
             error={countValid ? undefined : 'Enter a number from 1 to 999'}
           />
-          <SelectField label="Unit" value={unit} onChange={(event) => setUnit(event.target.value as IntervalUnit)}>
+          <SelectField
+            label="Unit"
+            value={unit}
+            onChange={(event) => setUnit(event.target.value as IntervalUnit)}
+          >
             {INTERVAL_UNITS.map((option) => (
               <option key={option} value={option}>
                 {UNIT_LABELS[option]}
@@ -324,16 +388,21 @@ function PresetSheet({ preset, onSave, onClose, pending, error }: {
 function PresetsSection() {
   const presets = usePresets();
   const [sheet, setSheet] = useState<{ preset: CadencePresetDto | null } | null>(null);
-  const add = useListMutation(qk.presets, (body: CadencePresetBody) => api.post<CadencePresetDto>('/cadence-presets', body));
-  const update = useListMutation(qk.presets, ({ id, body }: { id: string; body: CadencePresetBody }) =>
-    api.patch<CadencePresetDto>(`/cadence-presets/${id}`, body),
+  const add = useListMutation(qk.presets, (body: CadencePresetBody) =>
+    api.post<CadencePresetDto>('/cadence-presets', body),
+  );
+  const update = useListMutation(
+    qk.presets,
+    ({ id, body }: { id: string; body: CadencePresetBody }) =>
+      api.patch<CadencePresetDto>(`/cadence-presets/${id}`, body),
   );
   const remove = useListMutation(qk.presets, (id: string) => api.delete(`/cadence-presets/${id}`));
 
   return (
     <Section title="Repeat presets">
       <p className="mt-3 max-w-prose text-ink-soft">
-        One-press choices for “how often” when adding a chore. Changing one here does not change chores already made.
+        One-press choices for “how often” when adding a chore. Changing one here does not change
+        chores already made.
       </p>
       <Loaded query={presets} rows={3}>
         {(data) => (
@@ -352,7 +421,11 @@ function PresetsSection() {
                     >
                       <Pencil aria-hidden size={18} />
                     </IconButton>
-                    <IconButton label={`Delete ${preset.name}`} disabled={remove.isPending} onClick={() => remove.mutate(preset.id)}>
+                    <IconButton
+                      label={`Delete ${preset.name}`}
+                      disabled={remove.isPending}
+                      onClick={() => remove.mutate(preset.id)}
+                    >
                       <Trash2 aria-hidden size={18} />
                     </IconButton>
                   </>
@@ -399,17 +472,21 @@ function PresetsSection() {
 function ProjectsSection() {
   const projects = useProjects();
   const [renaming, setRenaming] = useState<ProjectDto | null>(null);
-  const add = useListMutation(qk.projects, (name: string) => api.post<ProjectDto>('/projects', { name }));
-  const update = useListMutation(qk.projects, ({ id, body }: { id: string; body: { name?: string; archived?: boolean } }) =>
-    api.patch<ProjectDto>(`/projects/${id}`, body),
+  const add = useListMutation(qk.projects, (name: string) =>
+    api.post<ProjectDto>('/projects', { name }),
+  );
+  const update = useListMutation(
+    qk.projects,
+    ({ id, body }: { id: string; body: { name?: string; archived?: boolean } }) =>
+      api.patch<ProjectDto>(`/projects/${id}`, body),
   );
   const archive = useListMutation(qk.projects, (id: string) => api.delete(`/projects/${id}`));
 
   return (
     <Section title="Projects">
       <p className="mt-3 max-w-prose text-ink-soft">
-        A label for tasks that belong to one bigger job, such as “Spring clean” or “Guest room”. Filter the chore list
-        or the calendar by project to see them together.
+        A label for tasks that belong to one bigger job, such as “Spring clean” or “Guest room”.
+        Filter the chore list or the calendar by project to see them together.
       </p>
       <Loaded query={projects} rows={1}>
         {(data) =>
@@ -441,15 +518,23 @@ function ProjectsSection() {
                         >
                           <Pencil aria-hidden size={18} />
                         </IconButton>
-                        <IconButton label={`Archive ${project.name}`} disabled={archive.isPending} onClick={() => archive.mutate(project.id)}>
+                        <IconButton
+                          label={`Archive ${project.name}`}
+                          disabled={archive.isPending}
+                          onClick={() => archive.mutate(project.id)}
+                        >
                           <Trash2 aria-hidden size={18} />
                         </IconButton>
                       </>
                     )
                   }
                 >
-                  <span className={project.archivedAt ? 'text-ink-soft' : 'font-medium'}>{project.name}</span>
-                  {project.archivedAt ? <span className="ml-3 text-sm text-ink-faint">Archived</span> : null}
+                  <span className={project.archivedAt ? 'text-ink-soft' : 'font-medium'}>
+                    {project.name}
+                  </span>
+                  {project.archivedAt ? (
+                    <span className="ml-3 text-sm text-ink-faint">Archived</span>
+                  ) : null}
                 </Row>
               ))}
             </ul>
@@ -471,7 +556,12 @@ function ProjectsSection() {
           pending={update.isPending}
           error={update.error}
           onClose={() => setRenaming(null)}
-          onSave={(name) => update.mutate({ id: renaming.id, body: { name } }, { onSuccess: () => setRenaming(null) })}
+          onSave={(name) =>
+            update.mutate(
+              { id: renaming.id, body: { name } },
+              { onSuccess: () => setRenaming(null) },
+            )
+          }
         />
       ) : null}
     </Section>

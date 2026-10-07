@@ -61,7 +61,9 @@ function HouseholdSection() {
             <dd>{household.timezone.replaceAll('_', ' ')}</dd>
           </div>
         </dl>
-        <p className="mt-3 text-sm text-ink-soft">An admin can change these, add members, and set the target split.</p>
+        <p className="mt-3 text-sm text-ink-soft">
+          An admin can change these, add members, and set the target split.
+        </p>
       </Section>
     );
   }
@@ -76,8 +78,14 @@ function HouseholdSection() {
           onChange={(event) => setName(event.target.value)}
           error={!name.trim() ? 'Enter a name' : apiError?.fieldMessage('name')}
         />
-        <TimezoneField value={timezone} onChange={setTimezone} error={apiError?.fieldMessage('timezone')} />
-        {save.error && (apiError?.details.length ?? 0) === 0 ? <ErrorNote error={save.error} /> : null}
+        <TimezoneField
+          value={timezone}
+          onChange={setTimezone}
+          error={apiError?.fieldMessage('timezone')}
+        />
+        {save.error && (apiError?.details.length ?? 0) === 0 ? (
+          <ErrorNote error={save.error} />
+        ) : null}
         <div>
           <Button type="submit" pending={save.isPending} disabled={!changed || !name.trim()}>
             Save household
@@ -156,7 +164,8 @@ function IssuedLinkSheet({
     >
       <CopyLink label={label} url={link.url} />
       <p className="mt-3 text-sm text-ink-soft">
-        It works once, until {formatTimestamp(link.expiresAt)}. It is shown only now, so copy it before closing.
+        It works once, until {formatTimestamp(link.expiresAt)}. It is shown only now, so copy it
+        before closing.
       </p>
     </Sheet>
   );
@@ -171,13 +180,17 @@ function MembersSection() {
   const fail = (error: unknown) => toast({ message: errorMessage(error), tone: 'error' });
 
   const [renaming, setRenaming] = useState<MemberDto | null>(null);
-  const [resetLink, setResetLink] = useState<{ member: MemberDto; url: string; expiresAt: string } | null>(null);
+  const [resetLink, setResetLink] = useState<{
+    member: MemberDto;
+    url: string;
+    expiresAt: string;
+  } | null>(null);
   const [newName, setNewName] = useState('');
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: qk.members });
     void queryClient.invalidateQueries({ queryKey: qk.me });
-    invalidateChoreData(queryClient);
+    void invalidateChoreData(queryClient);
   };
   const update = useMutation({
     mutationFn: ({ id, body }: { id: string; body: UpdateMemberBody & { isActive?: boolean } }) =>
@@ -191,13 +204,17 @@ function MembersSection() {
       refresh();
       toast({
         message: `${member.displayName} was removed from the household`,
-        action: { label: 'Undo', onClick: () => update.mutate({ id: member.id, body: { isActive: true } }) },
+        action: {
+          label: 'Undo',
+          onClick: () => update.mutate({ id: member.id, body: { isActive: true } }),
+        },
       });
     },
     onError: fail,
   });
   const issueReset = useMutation({
-    mutationFn: (member: MemberDto) => api.post<IssuedLinkDto>(`/members/${member.id}/password-reset`),
+    mutationFn: (member: MemberDto) =>
+      api.post<IssuedLinkDto>(`/members/${member.id}/password-reset`),
     onSuccess: (link, member) =>
       setResetLink({ member, url: linkTo(`/reset/${link.token}`), expiresAt: link.expiresAt }),
     onError: fail,
@@ -212,7 +229,11 @@ function MembersSection() {
   });
 
   const menuFor = (member: MemberDto): MenuItem[] => [
-    { label: 'Rename', icon: <Pencil aria-hidden size={16} />, onSelect: () => setRenaming(member) },
+    {
+      label: 'Rename',
+      icon: <Pencil aria-hidden size={16} />,
+      onSelect: () => setRenaming(member),
+    },
     ...(member.hasLogin
       ? [
           member.role === 'ADMIN'
@@ -255,18 +276,33 @@ function MembersSection() {
             <>
               <ul>
                 {active.map((member) => (
-                  <li key={member.id} className="flex min-h-14 items-center gap-3 border-b border-line">
+                  <li
+                    key={member.id}
+                    className="flex min-h-14 items-center gap-3 border-b border-line"
+                  >
                     <Avatar member={member} members={all} size="lg" className="size-9" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium">
                         {member.displayName}
-                        {member.id === me.id ? <span className="font-normal text-ink-soft"> (you)</span> : null}
+                        {member.id === me.id ? (
+                          <span className="font-normal text-ink-soft"> (you)</span>
+                        ) : null}
                       </p>
                       <p className="text-sm text-ink-soft">
-                        {member.role === 'ADMIN' ? 'Admin' : member.hasLogin ? 'Member' : 'Does not sign in'}
+                        {member.role === 'ADMIN'
+                          ? 'Admin'
+                          : member.hasLogin
+                            ? 'Member'
+                            : 'Does not sign in'}
                       </p>
                     </div>
-                    {isAdmin ? <Menu label={`More for ${member.displayName}`} items={menuFor(member)} className="-mr-2" /> : null}
+                    {isAdmin ? (
+                      <Menu
+                        label={`More for ${member.displayName}`}
+                        items={menuFor(member)}
+                        className="-mr-2"
+                      />
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -275,7 +311,10 @@ function MembersSection() {
                   <h3 className="text-sm font-semibold text-ink-soft">Removed</h3>
                   <ul className="mt-1">
                     {former.map((member) => (
-                      <li key={member.id} className="flex min-h-12 items-center gap-3 border-b border-line text-ink-soft">
+                      <li
+                        key={member.id}
+                        className="flex min-h-12 items-center gap-3 border-b border-line text-ink-soft"
+                      >
                         <span className="min-w-0 flex-1 truncate">{member.displayName}</span>
                         {isAdmin ? (
                           <Button
@@ -283,7 +322,9 @@ function MembersSection() {
                             variant="quiet"
                             icon={<UserPlus aria-hidden size={16} />}
                             pending={update.isPending && update.variables?.id === member.id}
-                            onClick={() => update.mutate({ id: member.id, body: { isActive: true } })}
+                            onClick={() =>
+                              update.mutate({ id: member.id, body: { isActive: true } })
+                            }
                           >
                             Bring back
                           </Button>
@@ -323,7 +364,9 @@ function MembersSection() {
         </form>
       ) : null}
 
-      {renaming ? <RenameSheet key={renaming.id} member={renaming} onClose={() => setRenaming(null)} /> : null}
+      {renaming ? (
+        <RenameSheet key={renaming.id} member={renaming} onClose={() => setRenaming(null)} />
+      ) : null}
       {resetLink ? (
         <IssuedLinkSheet
           title={`Reset link for ${resetLink.member.displayName}`}
@@ -357,14 +400,19 @@ function InviteSection() {
   return (
     <Section title="Invite link">
       <p className="mt-3 max-w-prose text-ink-soft">
-        Send this to someone to let them create an account and join this household. Anyone with the link can join, so
-        replace it once everyone is in.
+        Send this to someone to let them create an account and join this household. Anyone with the
+        link can join, so replace it once everyone is in.
       </p>
       <Loaded query={invite} rows={1}>
         {(data) => (
           <div className="mt-4 max-w-xl">
             <CopyLink label="Link to join this household" url={linkTo(`/join/${data.token}`)} />
-            <Button className="mt-3" size="sm" pending={replace.isPending} onClick={() => replace.mutate()}>
+            <Button
+              className="mt-3"
+              size="sm"
+              pending={replace.isPending}
+              onClick={() => replace.mutate()}
+            >
               Replace with a new link
             </Button>
           </div>
@@ -381,7 +429,9 @@ function SplitSection() {
   const toast = useToast();
   const [draft, setDraft] = useState<Record<string, string> | null>(null);
 
-  const stored = Object.fromEntries(activeMembers.map((m) => [m.id, m.targetSharePct === null ? '' : String(m.targetSharePct)]));
+  const stored = Object.fromEntries(
+    activeMembers.map((m) => [m.id, m.targetSharePct === null ? '' : String(m.targetSharePct)]),
+  );
   const shares = draft ?? stored;
   const hasStored = activeMembers.some((m) => m.targetSharePct !== null);
   const numbers = activeMembers.map((m) => Number(shares[m.id] || 0));
@@ -402,7 +452,9 @@ function SplitSection() {
   const even = () => {
     const base = Math.floor(100 / activeMembers.length);
     const extra = 100 - base * activeMembers.length;
-    setDraft(Object.fromEntries(activeMembers.map((m, i) => [m.id, String(base + (i < extra ? 1 : 0))])));
+    setDraft(
+      Object.fromEntries(activeMembers.map((m, i) => [m.id, String(base + (i < extra ? 1 : 0))])),
+    );
   };
 
   if (!isAdmin) {
@@ -427,15 +479,22 @@ function SplitSection() {
   return (
     <Section title="Target split">
       <p className="mt-3 max-w-prose text-ink-soft">
-        The share of the household’s chore time each person aims to do. The Fair share report compares it with what
-        happened. It is a yardstick only: it does not change who is given what.
+        The share of the household’s chore time each person aims to do. The Fair share report
+        compares it with what happened. It is a yardstick only: it does not change who is given
+        what.
       </p>
       <form
         className="mt-4 max-w-md"
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          if (valid) save.mutate(activeMembers.map((m) => ({ memberId: m.id, targetSharePct: Number(shares[m.id] || 0) })));
+          if (valid)
+            save.mutate(
+              activeMembers.map((m) => ({
+                memberId: m.id,
+                targetSharePct: Number(shares[m.id] || 0),
+              })),
+            );
         }}
       >
         <ul className="border-t border-line">
@@ -461,19 +520,30 @@ function SplitSection() {
             </li>
           ))}
         </ul>
-        <p aria-live="polite" className={`tabular mt-2 text-sm ${total === 100 ? 'text-ink-soft' : 'font-medium text-iron'}`}>
+        <p
+          aria-live="polite"
+          className={`tabular mt-2 text-sm ${total === 100 ? 'text-ink-soft' : 'font-medium text-iron'}`}
+        >
           {total === 100 ? 'Adds up to 100%.' : `Adds up to ${total}%. It needs to be 100%.`}
         </p>
         {save.error ? <ErrorNote error={save.error} /> : null}
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button type="submit" pending={save.isPending && (save.variables?.length ?? 0) > 0} disabled={!valid || draft === null}>
+          <Button
+            type="submit"
+            pending={save.isPending && (save.variables?.length ?? 0) > 0}
+            disabled={!valid || draft === null}
+          >
             Save target split
           </Button>
           <Button variant="quiet" onClick={even}>
             Split evenly
           </Button>
           {hasStored ? (
-            <Button variant="quiet" pending={save.isPending && save.variables?.length === 0} onClick={() => save.mutate([])}>
+            <Button
+              variant="quiet"
+              pending={save.isPending && save.variables?.length === 0}
+              onClick={() => save.mutate([])}
+            >
               Clear targets
             </Button>
           ) : null}
@@ -488,14 +558,15 @@ function OwnerSection() {
   const [link, setLink] = useState<{ url: string; expiresAt: string } | null>(null);
   const issue = useMutation({
     mutationFn: () => api.post<IssuedLinkDto>('/admin/signup-invites'),
-    onSuccess: (data) => setLink({ url: linkTo(`/signup/${data.token}`), expiresAt: data.expiresAt }),
+    onSuccess: (data) =>
+      setLink({ url: linkTo(`/signup/${data.token}`), expiresAt: data.expiresAt }),
     onError: (error) => toast({ message: errorMessage(error), tone: 'error' }),
   });
   return (
     <Section title="Invite another household">
       <p className="mt-3 max-w-prose text-ink-soft">
-        You run this copy of Chores, so you can let another household use it. They get their own chores, members, and
-        reports, kept apart from yours.
+        You run this copy of Chores, so you can let another household use it. They get their own
+        chores, members, and reports, kept apart from yours.
       </p>
       <Button className="mt-4" pending={issue.isPending} onClick={() => issue.mutate()}>
         Make a sign-up link

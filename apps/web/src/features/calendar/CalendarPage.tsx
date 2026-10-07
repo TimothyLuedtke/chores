@@ -2,7 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, SlidersHorizontal } from 'lucide-react';
-import { DEFAULT_CALENDAR_FILTERS, type CalendarFeedDto, type CalendarFilters, type ISODate } from '@chores/shared';
+import {
+  DEFAULT_CALENDAR_FILTERS,
+  type CalendarFeedDto,
+  type CalendarFilters,
+  type ISODate,
+} from '@chores/shared';
 import { api } from '@/lib/apiClient';
 import { cn } from '@/lib/cn';
 import { useHouseholdLists, useSession } from '@/lib/data';
@@ -51,7 +56,9 @@ export function CalendarPage() {
 
   // A phone opens on the list of days, which reads better than a tiny grid.
   const defaultView: CalendarView =
-    typeof window !== 'undefined' && window.matchMedia?.('(max-width: 639px)').matches ? 'agenda' : 'month';
+    typeof window !== 'undefined' && window.matchMedia?.('(max-width: 639px)').matches
+      ? 'agenda'
+      : 'month';
   const view = parseView(searchParams, defaultView);
   const anchor = parseAnchor(searchParams, today);
   const { from, to } = rangeFor(view, anchor, weekStartsOn);
@@ -77,7 +84,11 @@ export function CalendarPage() {
     [],
   );
 
-  const navigate = (changes: { view?: CalendarView; date?: ISODate | null; filters?: CalendarFilters }) => {
+  const navigate = (changes: {
+    view?: CalendarView;
+    date?: ISODate | null;
+    filters?: CalendarFilters;
+  }) => {
     let next = new URLSearchParams(searchParams);
     if (changes.view) next.set('view', changes.view);
     if (changes.date === null) next.delete('date');
@@ -104,7 +115,12 @@ export function CalendarPage() {
   const byDate = useMemo(() => groupByDate(feed.data?.entries ?? []), [feed.data]);
   const [selected, setSelected] = useState<ISODate | null>(null);
   const month = anchor.slice(0, 7);
-  const selectedDay = selected && selected >= from && selected <= to ? selected : today >= from && today <= to ? today : null;
+  const selectedDay =
+    selected && selected >= from && selected <= to
+      ? selected
+      : today >= from && today <= to
+        ? today
+        : null;
 
   const narrowing = activeFilterCount(filters);
   const feedToday = feed.data?.today ?? today;
@@ -115,21 +131,40 @@ export function CalendarPage() {
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
         <div className="flex items-center">
-          <IconButton label={view === 'month' ? 'Earlier month' : view === 'week' ? 'Earlier week' : 'Earlier'} onClick={() => navigate({ date: stepAnchor(view, anchor, -1) })}>
+          <IconButton
+            label={
+              view === 'month' ? 'Earlier month' : view === 'week' ? 'Earlier week' : 'Earlier'
+            }
+            onClick={() => navigate({ date: stepAnchor(view, anchor, -1) })}
+          >
             <ChevronLeft aria-hidden size={20} />
           </IconButton>
-          <IconButton label={view === 'month' ? 'Later month' : view === 'week' ? 'Later week' : 'Later'} onClick={() => navigate({ date: stepAnchor(view, anchor, 1) })}>
+          <IconButton
+            label={view === 'month' ? 'Later month' : view === 'week' ? 'Later week' : 'Later'}
+            onClick={() => navigate({ date: stepAnchor(view, anchor, 1) })}
+          >
             <ChevronRight aria-hidden size={20} />
           </IconButton>
           <p aria-live="polite" className="tabular ml-1.5 text-lg [font-stretch:88%] font-[650]">
-            {rangeTitle(view, anchor, view === 'agenda' ? anchor : from, view === 'agenda' ? addDays(anchor, AGENDA_DAYS - 1) : to)}
+            {rangeTitle(
+              view,
+              anchor,
+              view === 'agenda' ? anchor : from,
+              view === 'agenda' ? addDays(anchor, AGENDA_DAYS - 1) : to,
+            )}
           </p>
         </div>
         <Button size="sm" disabled={anchor === today} onClick={() => navigate({ date: null })}>
           Today
         </Button>
         <div className="ml-auto flex items-center gap-2">
-          <Segmented label="Calendar layout" size="sm" options={VIEW_OPTIONS} value={view} onChange={(value) => navigate({ view: value })} />
+          <Segmented
+            label="Calendar layout"
+            size="sm"
+            options={VIEW_OPTIONS}
+            value={view}
+            onChange={(value) => navigate({ view: value })}
+          />
           <Button
             size="sm"
             icon={<SlidersHorizontal aria-hidden size={16} />}
@@ -150,13 +185,19 @@ export function CalendarPage() {
             onToggle={() =>
               sameFilters(filters, preset.filters)
                 ? navigate({ filters: DEFAULT_CALENDAR_FILTERS })
-                : navigate({ filters: preset.filters, view: preset.view, date: preset.key === 'my-week' ? null : undefined })
+                : navigate({
+                    filters: preset.filters,
+                    view: preset.view,
+                    date: preset.key === 'my-week' ? null : undefined,
+                  })
             }
           >
             {preset.label}
           </Chip>
         ))}
-        {save.isError ? <span className="text-sm text-iron">These filters could not be saved for next time.</span> : null}
+        {save.isError ? (
+          <span className="text-sm text-iron">These filters could not be saved for next time.</span>
+        ) : null}
       </div>
 
       <div className={cn('mt-5 transition-opacity', feed.isPlaceholderData && 'opacity-60')}>
@@ -178,7 +219,12 @@ export function CalendarPage() {
             />
             <Legend showCompleted={filters.showCompleted} showProjected={filters.showProjected} />
             {selectedDay ? (
-              <DayList date={selectedDay} today={feedToday} entries={byDate.get(selectedDay) ?? []} members={lists.members} />
+              <DayList
+                date={selectedDay}
+                today={feedToday}
+                entries={byDate.get(selectedDay) ?? []}
+                members={lists.members}
+              />
             ) : null}
           </>
         ) : view === 'week' ? (

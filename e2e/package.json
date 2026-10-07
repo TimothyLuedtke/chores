@@ -9,10 +9,11 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.10.0",
     "@playwright/test": "1.56.1",
     "@types/node": "^22.0.0",
-    "pg": "^8.16.0",
     "@types/pg": "^8.15.0",
+    "pg": "^8.16.0",
     "typescript": "~6.0.3"
   }
 }

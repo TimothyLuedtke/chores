@@ -1,4 +1,10 @@
-import { createBrowserRouter, isRouteErrorResponse, Link, useRouteError, type RouteObject } from 'react-router';
+import {
+  createBrowserRouter,
+  isRouteErrorResponse,
+  Link,
+  useRouteError,
+  type RouteObject,
+} from 'react-router';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { ResetPage } from '@/features/auth/ResetPage';
 import { SignupPage } from '@/features/auth/SignupPage';
@@ -11,7 +17,9 @@ function RouteError() {
   const missing = isRouteErrorResponse(error) && error.status === 404;
   return (
     <div className="mx-auto flex min-h-[60dvh] max-w-md flex-col justify-center px-6 py-16">
-      <h1 className="text-2xl">{missing ? 'There is no page at this address' : 'This screen hit a problem'}</h1>
+      <h1 className="text-2xl">
+        {missing ? 'There is no page at this address' : 'This screen hit a problem'}
+      </h1>
       <p className="mt-2 text-ink-soft">
         {missing
           ? 'The link may be old, or the chore may have been removed.'
@@ -22,7 +30,11 @@ function RouteError() {
           Go to Today
         </Link>
         {!missing ? (
-          <button type="button" className="underline underline-offset-4" onClick={() => window.location.reload()}>
+          <button
+            type="button"
+            className="underline underline-offset-4"
+            onClick={() => window.location.reload()}
+          >
             Reload
           </button>
         ) : null}
@@ -64,19 +76,89 @@ export const routes: RouteObject[] = [
             errorElement: <RouteError />,
             children: [
               { path: '/', element: <TodayPage /> },
-              { path: '/chores', lazy: () => import('@/features/chores/ChoreListPage').then((m) => ({ Component: m.ChoreListPage })) },
-              { path: '/chores/new', lazy: () => import('@/features/chores/ChoreFormPage').then((m) => ({ Component: m.NewChorePage })) },
-              { path: '/chores/:id', lazy: () => import('@/features/chores/ChoreDetailPage').then((m) => ({ Component: m.ChoreDetailPage })) },
-              { path: '/chores/:id/edit', lazy: () => import('@/features/chores/ChoreFormPage').then((m) => ({ Component: m.EditChorePage })) },
-              { path: '/areas', lazy: () => import('@/features/areas/AreasPage').then((m) => ({ Component: m.AreasPage })) },
-              { path: '/tags', lazy: () => import('@/features/areas/TagsPage').then((m) => ({ Component: m.TagsPage })) },
-              { path: '/as-needed', lazy: () => import('@/features/areas/AsNeededPage').then((m) => ({ Component: m.AsNeededPage })) },
-              { path: '/calendar', lazy: () => import('@/features/calendar/CalendarPage').then((m) => ({ Component: m.CalendarPage })) },
-              { path: '/reports', lazy: () => import('@/features/reports/ReportsPage').then((m) => ({ Component: m.ReportsPage })) },
-              { path: '/more', lazy: () => import('@/features/settings/MorePage').then((m) => ({ Component: m.MorePage })) },
-              { path: '/settings', lazy: () => import('@/features/settings/SettingsPage').then((m) => ({ Component: m.SettingsPage })) },
-              { path: '/household', lazy: () => import('@/features/settings/HouseholdPage').then((m) => ({ Component: m.HouseholdPage })) },
-              { path: '/lists', lazy: () => import('@/features/settings/ListsPage').then((m) => ({ Component: m.ListsPage })) },
+              {
+                path: '/chores',
+                lazy: () =>
+                  import('@/features/chores/ChoreListPage').then((m) => ({
+                    Component: m.ChoreListPage,
+                  })),
+              },
+              {
+                path: '/chores/new',
+                lazy: () =>
+                  import('@/features/chores/ChoreFormPage').then((m) => ({
+                    Component: m.NewChorePage,
+                  })),
+              },
+              {
+                path: '/chores/:id',
+                lazy: () =>
+                  import('@/features/chores/ChoreDetailPage').then((m) => ({
+                    Component: m.ChoreDetailPage,
+                  })),
+              },
+              {
+                path: '/chores/:id/edit',
+                lazy: () =>
+                  import('@/features/chores/ChoreFormPage').then((m) => ({
+                    Component: m.EditChorePage,
+                  })),
+              },
+              {
+                path: '/areas',
+                lazy: () =>
+                  import('@/features/areas/AreasPage').then((m) => ({ Component: m.AreasPage })),
+              },
+              {
+                path: '/tags',
+                lazy: () =>
+                  import('@/features/areas/TagsPage').then((m) => ({ Component: m.TagsPage })),
+              },
+              {
+                path: '/as-needed',
+                lazy: () =>
+                  import('@/features/areas/AsNeededPage').then((m) => ({
+                    Component: m.AsNeededPage,
+                  })),
+              },
+              {
+                path: '/calendar',
+                lazy: () =>
+                  import('@/features/calendar/CalendarPage').then((m) => ({
+                    Component: m.CalendarPage,
+                  })),
+              },
+              {
+                path: '/reports',
+                lazy: () =>
+                  import('@/features/reports/ReportsPage').then((m) => ({
+                    Component: m.ReportsPage,
+                  })),
+              },
+              {
+                path: '/more',
+                lazy: () =>
+                  import('@/features/settings/MorePage').then((m) => ({ Component: m.MorePage })),
+              },
+              {
+                path: '/settings',
+                lazy: () =>
+                  import('@/features/settings/SettingsPage').then((m) => ({
+                    Component: m.SettingsPage,
+                  })),
+              },
+              {
+                path: '/household',
+                lazy: () =>
+                  import('@/features/settings/HouseholdPage').then((m) => ({
+                    Component: m.HouseholdPage,
+                  })),
+              },
+              {
+                path: '/lists',
+                lazy: () =>
+                  import('@/features/settings/ListsPage').then((m) => ({ Component: m.ListsPage })),
+              },
               { path: '*', element: <NotFound /> },
             ],
           },

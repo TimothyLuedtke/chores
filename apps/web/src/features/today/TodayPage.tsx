@@ -9,7 +9,7 @@ import { formatMinutes, namesOf, plural } from '@/lib/describe';
 import { qk } from '@/lib/queryKeys';
 import { ButtonLink, IconButton } from '@/components/Button';
 import { Dish } from '@/components/Dish';
-import { EmptyState, Loaded, Page, PageHeader, Section } from '@/components/Page';
+import { EmptyState, Loaded, LoadingRows, Page, PageHeader, Section } from '@/components/Page';
 import { useToast } from '@/components/Toast';
 import { ChoreList } from '@/features/chores/ChoreList';
 import { StarterChores } from '@/features/chores/StarterChores';
@@ -46,7 +46,10 @@ function DoneToday({ today }: { today: string }) {
     <Section title="Done today" aside={<span className="tabular">{done.length}</span>}>
       <ul>
         {done.map((entry) => (
-          <li key={entry.completionId} className="flex items-center gap-1 border-b border-line py-1.5">
+          <li
+            key={entry.completionId}
+            className="flex items-center gap-1 border-b border-line py-1.5"
+          >
             <span className="relative -ml-1.5 inline-flex size-11 shrink-0 items-center justify-center">
               <Dish status="FINISHED" urgency={null} />
               <Check aria-hidden size={16} strokeWidth={3} className="absolute text-celadon" />
@@ -55,7 +58,9 @@ function DoneToday({ today }: { today: string }) {
               <span className="block truncate font-medium text-ink-soft line-through decoration-line-strong">
                 {entry.choreName}
               </span>
-              <span className="block text-sm text-ink-faint">{namesOf(entry.memberIds, members)}</span>
+              <span className="block text-sm text-ink-faint">
+                {namesOf(entry.memberIds, members)}
+              </span>
             </Link>
             {entry.completionId ? (
               <IconButton
@@ -81,7 +86,10 @@ function DoneToday({ today }: { today: string }) {
 
 export function TodayPage() {
   const { today, member } = useSession();
-  const view = useQuery({ queryKey: qk.views.today, queryFn: () => api.get<TodayViewDto>('/views/today') });
+  const view = useQuery({
+    queryKey: qk.views.today,
+    queryFn: () => api.get<TodayViewDto>('/views/today'),
+  });
   // Only asked to learn whether the household has any chores at all.
   const all = useQuery({
     queryKey: qk.chores.list({}),
@@ -96,7 +104,12 @@ export function TodayPage() {
         actions={
           <>
             <span className="sm:hidden">
-              <ButtonLink to="/chores/new" aria-label="New chore" title="New chore" className="w-11 px-0!">
+              <ButtonLink
+                to="/chores/new"
+                aria-label="New chore"
+                title="New chore"
+                className="w-11 px-0!"
+              >
                 <Plus aria-hidden size={20} />
               </ButtonLink>
             </span>
@@ -111,6 +124,8 @@ export function TodayPage() {
       <Loaded query={view}>
         {(data) => {
           const nothingDue = data.mine.length + data.anyone.length === 0;
+          // With nothing due, wait to learn whether the household has any chores at all.
+          if (nothingDue && all.isPending) return <LoadingRows rows={3} />;
           if (nothingDue && all.data?.length === 0) return <StarterChores />;
           return (
             <>
@@ -127,13 +142,20 @@ export function TodayPage() {
               </Section>
               {data.anyone.length > 0 ? (
                 <Section title="For anyone" aside={<Tally chores={data.anyone} />}>
-                  <ChoreList chores={data.anyone} today={data.today} label="Chores anyone can do today" />
+                  <ChoreList
+                    chores={data.anyone}
+                    today={data.today}
+                    label="Chores anyone can do today"
+                  />
                 </Section>
               ) : null}
               <DoneToday today={data.today} />
               {nothingDue ? (
                 <p className="mt-6 text-ink-soft">
-                  <Link to="/chores" className="font-semibold text-cobalt underline underline-offset-4">
+                  <Link
+                    to="/chores"
+                    className="font-semibold text-cobalt underline underline-offset-4"
+                  >
                     See all {all.data ? plural(all.data.length, 'chore') : 'chores'}
                   </Link>
                 </p>

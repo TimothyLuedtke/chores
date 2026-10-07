@@ -26,7 +26,10 @@ export function MorePage() {
         const Icon = item.icon;
         return (
           <li key={item.to}>
-            <Link to={item.to} className="flex min-h-16 items-center gap-3.5 border-b border-line py-2 hover:bg-sunken">
+            <Link
+              to={item.to}
+              className="flex min-h-16 items-center gap-3.5 border-b border-line py-2 hover:bg-sunken"
+            >
               <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-cobalt-wash text-cobalt">
                 <Icon aria-hidden size={18} />
               </span>

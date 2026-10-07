@@ -13,15 +13,29 @@ function Items({ items, today }: { items: WorkloadItem[]; today: ISODate }) {
   return (
     <ul>
       {items.map((item) => (
-        <li key={`${item.choreId}:${item.date}`} className="flex items-baseline gap-3 border-b border-line py-2.5">
-          <span className={item.overdue ? 'tabular w-28 shrink-0 text-sm font-semibold text-iron' : 'tabular w-28 shrink-0 text-sm text-ink-soft'}>
+        <li
+          key={`${item.choreId}:${item.date}`}
+          className="flex items-baseline gap-3 border-b border-line py-2.5"
+        >
+          <span
+            className={
+              item.overdue
+                ? 'tabular w-28 shrink-0 text-sm font-semibold text-iron'
+                : 'tabular w-28 shrink-0 text-sm text-ink-soft'
+            }
+          >
             {dueLabel(item.date, today)}
           </span>
-          <Link to={`/chores/${item.choreId}`} className="min-w-0 flex-1 truncate font-medium hover:underline hover:underline-offset-4">
+          <Link
+            to={`/chores/${item.choreId}`}
+            className="min-w-0 flex-1 truncate font-medium hover:underline hover:underline-offset-4"
+          >
             {item.choreName}
           </Link>
           {item.estimatedMinutes ? (
-            <span className="tabular shrink-0 text-sm text-ink-faint">{formatMinutes(item.estimatedMinutes)}</span>
+            <span className="tabular shrink-0 text-sm text-ink-faint">
+              {formatMinutes(item.estimatedMinutes)}
+            </span>
           ) : null}
         </li>
       ))}
@@ -68,7 +82,10 @@ export function WorkloadReport({ days, members }: { days: 7 | 30; members: Membe
             );
           })}
           {data.anyone.count > 0 ? (
-            <Section title="For anyone" aside={<Tally count={data.anyone.count} minutes={data.anyone.totalMinutes} />}>
+            <Section
+              title="For anyone"
+              aside={<Tally count={data.anyone.count} minutes={data.anyone.totalMinutes} />}
+            >
               <Items items={data.anyone.items} today={data.from} />
             </Section>
           ) : null}

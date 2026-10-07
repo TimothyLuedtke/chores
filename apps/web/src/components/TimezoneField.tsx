@@ -11,7 +11,8 @@ export function deviceTimezone(): string {
 }
 
 function allTimezones(): string[] {
-  const supported = (Intl as typeof Intl & { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf;
+  const supported = (Intl as typeof Intl & { supportedValuesOf?: (key: string) => string[] })
+    .supportedValuesOf;
   try {
     return supported ? supported('timeZone') : [];
   } catch {
