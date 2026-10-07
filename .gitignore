@@ -1,0 +1,11 @@
+node_modules
+dist
+dev-dist
+coverage
+.env
+.env.local
+*.tsbuildinfo
+apps/api/src/generated
+playwright-report
+test-results
+.DS_Store

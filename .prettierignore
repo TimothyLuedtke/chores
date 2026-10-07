@@ -1,0 +1,9 @@
+node_modules
+dist
+dev-dist
+coverage
+pnpm-lock.yaml
+apps/api/src/generated
+apps/api/prisma/migrations
+playwright-report
+test-results

@@ -1,0 +1,30 @@
+{
+  "name": "chores",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Household chores app: NestJS API, React web app",
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @chores/shared build && pnpm --parallel --filter \"./apps/*\" --filter @chores/shared dev",
+    "build": "pnpm -r --filter \"./packages/*\" --filter \"./apps/*\" build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "oxlint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "pnpm --filter @chores/shared build && pnpm -r --filter \"./apps/*\" test",
+    "test:e2e": "pnpm --filter @chores/e2e test",
+    "db:migrate": "pnpm --filter @chores/api db:migrate",
+    "db:deploy": "pnpm --filter @chores/api db:deploy",
+    "db:seed": "pnpm --filter @chores/api db:seed",
+    "start": "pnpm --filter @chores/api start:prod"
+  },
+  "devDependencies": {
+    "oxlint": "^1.58.0",
+    "prettier": "^3.9.9",
+    "typescript": "~6.0.3"
+  }
+}

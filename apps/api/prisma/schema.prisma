@@ -1,0 +1,534 @@
+// Household chores app: database schema.
+//
+// Every table belongs to one household, directly through `householdId` or
+// through its parent. Schedule dates are calendar dates (`@db.Date`) with no
+// time of day. Audit fields such as `createdAt` are UTC timestamps.
+//
+// Nothing derived is stored: next due date, whose turn, and urgency are
+// computed from a chore and its history by the scheduling engine.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  runtime             = "nodejs"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum MemberRole {
+  ADMIN
+  MEMBER
+}
+
+enum RepeatKind {
+  INTERVAL
+  WEEKDAYS
+  DAY_OF_MONTH
+  NTH_WEEKDAY
+  AS_NEEDED
+  ONE_TIME
+}
+
+enum IntervalUnit {
+  DAY
+  WEEK
+  MONTH
+  YEAR
+}
+
+enum RecurrenceBasis {
+  COMPLETION_DATE
+  DUE_DATE
+}
+
+enum AssignmentKind {
+  FIXED
+  ROTATING
+  ANYONE
+}
+
+enum RotationRule {
+  IN_TURN
+  FEWEST_DONE
+}
+
+enum CalendarEventKind {
+  SUMMARY
+  CHORE
+}
+
+enum SyncJobStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+}
+
+enum SyncStatus {
+  OK
+  ERROR
+}
+
+// ---------------------------------------------------------------------------
+// Accounts and households
+// ---------------------------------------------------------------------------
+
+model Household {
+  id        String   @id @default(uuid(7))
+  name      String
+  /// IANA time zone name. Decides what counts as "today" for this household.
+  timezone  String
+  createdAt DateTime @default(now())
+
+  members        Member[]
+  invites        HouseholdInvite[]
+  areas          Area[]
+  tags           Tag[]
+  cadencePresets CadencePreset[]
+  projects       Project[]
+  chores         Chore[]
+  completions    Completion[]
+  awayPeriods    AwayPeriod[]
+}
+
+/// A login. A user belongs to at most one household, through `Member`.
+model User {
+  id           String   @id @default(uuid(7))
+  /// Stored in lower case.
+  email        String   @unique
+  passwordHash String
+  /// The one user who can issue signup invites for new households.
+  isAppOwner   Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  member         Member?
+  sessions       Session[]
+  passwordResets PasswordReset[]
+}
+
+/// A person in a household. Chores, completions, and reports refer to members,
+/// so a name-only member (no `userId`) works everywhere.
+model Member {
+  id             String     @id @default(uuid(7))
+  householdId    String
+  userId         String?    @unique
+  displayName    String
+  role           MemberRole @default(MEMBER)
+  /// Share of household minutes this member aims for, 0 to 100.
+  targetSharePct Int?
+  isActive       Boolean    @default(true)
+  createdAt      DateTime   @default(now())
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  user      User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  ownedChores       Chore[]
+  rotations         ChoreRotationMember[]
+  participations    CompletionParticipant[]
+  loggedCompletions Completion[]            @relation("CompletionLoggedBy")
+  turnCompletions   Completion[]            @relation("CompletionTurn")
+  tickedSubtasks    Subtask[]
+  skips             ChoreSkip[]
+  snoozes           ChoreSnooze[]
+  awayPeriods       AwayPeriod[]
+  createdInvites    HouseholdInvite[]
+  issuedResets      PasswordReset[]
+  googleConnection  GoogleConnection?
+  calendarFilter    CalendarFilter?
+
+  @@index([householdId])
+}
+
+/// One row per signed-in browser. Only the token's hash is stored.
+model Session {
+  id         String   @id @default(uuid(7))
+  userId     String
+  tokenHash  String   @unique
+  expiresAt  DateTime
+  lastSeenAt DateTime @default(now())
+  /// A one-time value that ties a Google sign-in round trip to this session.
+  oauthState String?
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// The household's join link. Resetting revokes the row and creates another.
+model HouseholdInvite {
+  id                String    @id @default(uuid(7))
+  householdId       String
+  tokenHash         String    @unique
+  /// The token, encrypted, so the admin can view the link again later.
+  tokenEnc          String
+  createdByMemberId String
+  createdAt         DateTime  @default(now())
+  revokedAt         DateTime?
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdBy Member    @relation(fields: [createdByMemberId], references: [id], onDelete: NoAction)
+
+  @@index([householdId])
+}
+
+/// Lets one person create a new household. Issued by the app owner.
+model SignupInvite {
+  id           String    @id @default(uuid(7))
+  tokenHash    String    @unique
+  createdAt    DateTime  @default(now())
+  expiresAt    DateTime
+  usedAt       DateTime?
+  usedByUserId String?
+}
+
+/// A one-time password reset link issued by a household admin.
+model PasswordReset {
+  id                String    @id @default(uuid(7))
+  userId            String
+  tokenHash         String    @unique
+  /// Null when issued from the server command line.
+  createdByMemberId String?
+  createdAt         DateTime  @default(now())
+  expiresAt         DateTime
+  usedAt            DateTime?
+
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdBy Member? @relation(fields: [createdByMemberId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Lists
+// ---------------------------------------------------------------------------
+
+/// A room or zone.
+model Area {
+  id          String @id @default(uuid(7))
+  householdId String
+  name        String
+  sortOrder   Int    @default(0)
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  chores    Chore[]
+
+  @@unique([householdId, name])
+}
+
+/// What a chore involves, such as "vacuum".
+model Tag {
+  id          String @id @default(uuid(7))
+  householdId String
+  name        String
+
+  household Household  @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  chores    ChoreTag[]
+
+  @@unique([householdId, name])
+}
+
+model ChoreTag {
+  choreId String
+  tagId   String
+
+  chore Chore @relation(fields: [choreId], references: [id], onDelete: Cascade)
+  tag   Tag   @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([choreId, tagId])
+  @@index([tagId])
+}
+
+/// A named interval offered in the chore form, such as "Weekly".
+model CadencePreset {
+  id            String       @id @default(uuid(7))
+  householdId   String
+  name          String
+  intervalCount Int
+  intervalUnit  IntervalUnit
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@unique([householdId, name])
+}
+
+/// A label that groups one-time tasks.
+model Project {
+  id          String    @id @default(uuid(7))
+  householdId String
+  name        String
+  archivedAt  DateTime?
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  chores    Chore[]
+
+  @@index([householdId])
+}
+
+// ---------------------------------------------------------------------------
+// Chores
+// ---------------------------------------------------------------------------
+
+/// A chore, also called a task. Which schedule fields are filled depends on
+/// `repeatKind`, and which assignment fields on `assignmentKind`.
+model Chore {
+  id               String    @id @default(uuid(7))
+  householdId      String
+  name             String
+  notes            String?
+  estimatedMinutes Int?
+  areaId           String?
+  projectId        String?
+  /// Whether the chore gets its own Google Calendar event.
+  onCalendar       Boolean   @default(false)
+  archivedAt       DateTime?
+  createdAt        DateTime  @default(now())
+
+  /// The first due date. For a one-time task, its due date.
+  startDate       DateTime         @db.Date
+  repeatKind      RepeatKind
+  /// INTERVAL only.
+  intervalCount   Int?
+  /// INTERVAL only.
+  intervalUnit    IntervalUnit?
+  /// INTERVAL only.
+  recurrenceBasis RecurrenceBasis?
+  /// WEEKDAYS only. 1 is Monday, 7 is Sunday.
+  weekdays        Int[]
+  /// DAY_OF_MONTH only. A shorter month uses its last day.
+  dayOfMonth      Int?
+  /// NTH_WEEKDAY only. 1 to 4, or -1 for the last.
+  nthWeek         Int?
+  /// NTH_WEEKDAY only. 1 is Monday, 7 is Sunday.
+  nthWeekday      Int?
+  /// Months the chore runs in, 1 to 12. Empty means every month.
+  months          Int[]
+
+  assignmentKind AssignmentKind
+  /// FIXED: the owner. ROTATING: who goes first.
+  ownerMemberId  String?
+  /// ROTATING only.
+  rotationRule   RotationRule?
+
+  /// Set when someone dismisses a schedule suggestion.
+  suggestionDismissedAt DateTime?
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  area      Area?     @relation(fields: [areaId], references: [id], onDelete: SetNull)
+  project   Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  owner     Member?   @relation(fields: [ownerMemberId], references: [id], onDelete: SetNull)
+
+  tags        ChoreTag[]
+  rotation    ChoreRotationMember[]
+  subtasks    Subtask[]
+  completions Completion[]
+  skips       ChoreSkip[]
+  snoozes     ChoreSnooze[]
+  eventLinks  CalendarEventLink[]
+
+  @@index([householdId, archivedAt])
+}
+
+/// The ordered list of members who take turns at a rotating chore.
+model ChoreRotationMember {
+  choreId  String
+  memberId String
+  position Int
+  addedAt  DateTime @default(now())
+
+  chore  Chore  @relation(fields: [choreId], references: [id], onDelete: Cascade)
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([choreId, memberId])
+  @@unique([choreId, position])
+}
+
+/// One step of a chore. Tick state lives on the row and is cleared when the
+/// chore is completed.
+model Subtask {
+  id               String    @id @default(uuid(7))
+  choreId          String
+  name             String
+  notes            String?
+  estimatedMinutes Int?
+  position         Int
+  tickedAt         DateTime?
+  tickedByMemberId String?
+
+  chore    Chore   @relation(fields: [choreId], references: [id], onDelete: Cascade)
+  tickedBy Member? @relation(fields: [tickedByMemberId], references: [id], onDelete: SetNull)
+
+  @@index([choreId])
+}
+
+// ---------------------------------------------------------------------------
+// Activity: the history all derived state is computed from
+// ---------------------------------------------------------------------------
+
+/// One check-off.
+model Completion {
+  id               String    @id @default(uuid(7))
+  householdId      String
+  choreId          String
+  doneOn           DateTime  @db.Date
+  /// The due date this completion settled. Null for as-needed chores.
+  occurrenceDueOn  DateTime? @db.Date
+  /// The chore's estimate at the moment it was done.
+  estimatedMinutes Int?
+  /// Entered by a person, when they choose to.
+  actualMinutes    Int?
+  loggedByMemberId String
+  /// Whose turn it was. Internal: the rotation rules need it.
+  turnMemberId     String?
+  createdAt        DateTime  @default(now())
+
+  household    Household               @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  chore        Chore                   @relation(fields: [choreId], references: [id], onDelete: Cascade)
+  loggedBy     Member                  @relation("CompletionLoggedBy", fields: [loggedByMemberId], references: [id], onDelete: NoAction)
+  turnMember   Member?                 @relation("CompletionTurn", fields: [turnMemberId], references: [id], onDelete: SetNull)
+  participants CompletionParticipant[]
+
+  @@index([choreId, doneOn])
+  @@index([choreId, createdAt])
+  @@index([householdId, doneOn])
+}
+
+/// Who did a completion. One row normally, several for "done together".
+model CompletionParticipant {
+  completionId String
+  memberId     String
+
+  completion Completion @relation(fields: [completionId], references: [id], onDelete: Cascade)
+  member     Member     @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([completionId, memberId])
+  @@index([memberId])
+}
+
+/// Settles an occurrence without a completion.
+model ChoreSkip {
+  id              String   @id @default(uuid(7))
+  choreId         String
+  occurrenceDueOn DateTime @db.Date
+  /// The household-local date the skip was made.
+  skippedOn       DateTime @db.Date
+  byMemberId      String
+  createdAt       DateTime @default(now())
+
+  chore Chore  @relation(fields: [choreId], references: [id], onDelete: Cascade)
+  by    Member @relation(fields: [byMemberId], references: [id], onDelete: NoAction)
+
+  @@unique([choreId, occurrenceDueOn])
+}
+
+/// Moves one occurrence to a later date.
+model ChoreSnooze {
+  id              String   @id @default(uuid(7))
+  choreId         String
+  occurrenceDueOn DateTime @db.Date
+  snoozedUntil    DateTime @db.Date
+  byMemberId      String
+  createdAt       DateTime @default(now())
+
+  chore Chore  @relation(fields: [choreId], references: [id], onDelete: Cascade)
+  by    Member @relation(fields: [byMemberId], references: [id], onDelete: NoAction)
+
+  @@unique([choreId, occurrenceDueOn])
+}
+
+/// Dates a member is away. Both dates are inclusive.
+model AwayPeriod {
+  id          String   @id @default(uuid(7))
+  householdId String
+  memberId    String
+  startsOn    DateTime @db.Date
+  endsOn      DateTime @db.Date
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  member    Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([householdId])
+  @@index([memberId])
+}
+
+// ---------------------------------------------------------------------------
+// Google Calendar and preferences
+// ---------------------------------------------------------------------------
+
+/// One member's connection to their Google account.
+model GoogleConnection {
+  id              String      @id @default(uuid(7))
+  memberId        String      @unique
+  googleEmail     String?
+  /// AES-256-GCM encrypted. The key lives only in the environment.
+  refreshTokenEnc String
+  /// The dedicated "Chores" calendar the app created in that account.
+  calendarId      String?
+  summaryEnabled  Boolean     @default(true)
+  eventsEnabled   Boolean     @default(true)
+  lastSyncAt      DateTime?
+  lastSyncStatus  SyncStatus?
+  lastSyncDetail  String?
+  createdAt       DateTime    @default(now())
+
+  member Member              @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  links  CalendarEventLink[]
+  jobs   CalendarSyncJob[]
+}
+
+/// Maps each Google event to what it shows, so a sync never creates duplicates.
+model CalendarEventLink {
+  id            String            @id @default(uuid(7))
+  connectionId  String
+  kind          CalendarEventKind
+  /// `SUMMARY:<date>` or `CHORE:<choreId>`.
+  key           String
+  choreId       String?
+  eventDate     DateTime          @db.Date
+  googleEventId String
+  /// Hash of the event's date, title, and description.
+  contentHash   String
+
+  connection GoogleConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  chore      Chore?           @relation(fields: [choreId], references: [id], onDelete: Cascade)
+
+  @@unique([connectionId, key])
+}
+
+/// A queued Google Calendar sync. At most one pending job per connection.
+model CalendarSyncJob {
+  id           String        @id @default(uuid(7))
+  connectionId String
+  runAfter     DateTime
+  attempts     Int           @default(0)
+  status       SyncJobStatus @default(PENDING)
+  /// A full sync rewrites every wanted event, whatever its stored hash.
+  full         Boolean       @default(false)
+  lastError    String?
+  createdAt    DateTime      @default(now())
+  startedAt    DateTime?
+  finishedAt   DateTime?
+
+  connection GoogleConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@index([status, runAfter])
+  @@index([connectionId, status])
+}
+
+/// The in-app calendar's saved filters for one member.
+model CalendarFilter {
+  memberId  String   @id
+  filters   Json
+  updatedAt DateTime @updatedAt
+
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+}

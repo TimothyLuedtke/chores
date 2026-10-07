@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  - packages/*
+  - e2e
+
+onlyBuiltDependencies:
+  - argon2
+  - '@prisma/engines'
+  - prisma
+  - esbuild
+  - '@swc/core'
