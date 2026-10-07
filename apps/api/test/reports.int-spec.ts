@@ -54,7 +54,10 @@ describe('reports', () => {
       tim,
       daily({ name: 'Vacuum', estimatedMinutes: 20, areaId: areas[3].id, tagIds: [vacuumTag.id] }),
     );
-    const bathroom = await createChore(tim, daily({ name: 'Bathroom', estimatedMinutes: 40, areaId: areas[1].id }));
+    const bathroom = await createChore(
+      tim,
+      daily({ name: 'Bathroom', estimatedMinutes: 40, areaId: areas[1].id }),
+    );
 
     t.clock.set('2026-10-05');
     await done(tim, vacuum.id);
@@ -71,7 +74,8 @@ describe('reports', () => {
   describe('history', () => {
     it('adds up chores done, estimated minutes, and actual minutes per person', async () => {
       await aWeek();
-      const report = (await tim.client.get(`/reports/history?${week}&groupBy=chore`).expect(200)).body;
+      const report = (await tim.client.get(`/reports/history?${week}&groupBy=chore`).expect(200))
+        .body;
       expect(report).toMatchObject({ from: '2026-10-05', to: '2026-10-11', groupBy: 'chore' });
       const members = byMember<{ memberId: string; [k: string]: unknown }>(report.members);
 
@@ -92,16 +96,31 @@ describe('reports', () => {
     it('breaks the figures down by chore, area, or tag', async () => {
       const { areas } = await aWeek();
       const groupsOf = async (groupBy: string, memberId: string) => {
-        const report = (await tim.client.get(`/reports/history?${week}&groupBy=${groupBy}`).expect(200)).body;
-        return byMember<{ memberId: string; groups: { label: string; key: string | null; [k: string]: unknown }[] }>(
-          report.members,
-        )[memberId]?.groups;
+        const report = (
+          await tim.client.get(`/reports/history?${week}&groupBy=${groupBy}`).expect(200)
+        ).body;
+        return byMember<{
+          memberId: string;
+          groups: { label: string; key: string | null; [k: string]: unknown }[];
+        }>(report.members)[memberId]?.groups;
       };
 
       const byChore = await groupsOf('chore', tim.id);
       expect(byChore).toEqual([
-        expect.objectContaining({ label: 'Bathroom', choresDone: 2, estimatedMinutes: 60, actualMinutes: 70, usesEstimate: true }),
-        expect.objectContaining({ label: 'Vacuum', choresDone: 1, estimatedMinutes: 20, actualMinutes: 20, usesEstimate: true }),
+        expect.objectContaining({
+          label: 'Bathroom',
+          choresDone: 2,
+          estimatedMinutes: 60,
+          actualMinutes: 70,
+          usesEstimate: true,
+        }),
+        expect.objectContaining({
+          label: 'Vacuum',
+          choresDone: 1,
+          estimatedMinutes: 20,
+          actualMinutes: 20,
+          usesEstimate: true,
+        }),
       ]);
 
       const byArea = await groupsOf('area', timberly.id);
@@ -133,8 +152,12 @@ describe('reports', () => {
       const { vacuum } = await aWeek();
       await tim.client.patch(`/chores/${vacuum.id}`, { estimatedMinutes: 99 }).expect(200);
 
-      const oneDay = (await tim.client.get('/reports/history?from=2026-10-05&to=2026-10-05').expect(200)).body;
-      const members = byMember<{ memberId: string; choresDone: number; estimatedMinutes: number }>(oneDay.members);
+      const oneDay = (
+        await tim.client.get('/reports/history?from=2026-10-05&to=2026-10-05').expect(200)
+      ).body;
+      const members = byMember<{ memberId: string; choresDone: number; estimatedMinutes: number }>(
+        oneDay.members,
+      );
       expect(members[tim.id]).toMatchObject({ choresDone: 1, estimatedMinutes: 20 });
       expect(members[timberly.id]).toMatchObject({ choresDone: 0, estimatedMinutes: 0 });
     });
@@ -178,8 +201,18 @@ describe('reports', () => {
       expect(report.totalMinutes).toBe(140);
       const members = byMember<{ memberId: string; [k: string]: unknown }>(report.members);
       // 90 of 140 and 50 of 140.
-      expect(members[tim.id]).toEqual({ memberId: tim.id, minutes: 90, sharePct: 64.3, targetSharePct: 50 });
-      expect(members[timberly.id]).toEqual({ memberId: timberly.id, minutes: 50, sharePct: 35.7, targetSharePct: 50 });
+      expect(members[tim.id]).toEqual({
+        memberId: tim.id,
+        minutes: 90,
+        sharePct: 64.3,
+        targetSharePct: 50,
+      });
+      expect(members[timberly.id]).toEqual({
+        memberId: timberly.id,
+        minutes: 50,
+        sharePct: 35.7,
+        targetSharePct: 50,
+      });
     });
 
     it('reports zeros when nothing was done', async () => {
@@ -190,7 +223,7 @@ describe('reports', () => {
   });
 
   describe('workload', () => {
-    it("lists each person's upcoming chores with total minutes, and \"anyone\" chores separately", async () => {
+    it('lists each person\'s upcoming chores with total minutes, and "anyone" chores separately', async () => {
       await createChore(tim, {
         name: 'Weekly rotating',
         estimatedMinutes: 20,
@@ -207,17 +240,29 @@ describe('reports', () => {
         assignmentKind: 'FIXED',
         ownerMemberId: tim.id,
       });
-      await createChore(tim, { name: 'Anyone', estimatedMinutes: 5, startDate: '2026-10-10', intervalUnit: 'MONTH' });
+      await createChore(tim, {
+        name: 'Anyone',
+        estimatedMinutes: 5,
+        startDate: '2026-10-10',
+        intervalUnit: 'MONTH',
+      });
       await createChore(tim, { name: 'Later', estimatedMinutes: 60, startDate: '2026-12-01' });
 
       const week7 = (await tim.client.get('/reports/workload').expect(200)).body;
       expect(week7).toMatchObject({ from: '2026-10-07', to: '2026-10-13', days: 7 });
-      const members7 = byMember<{ memberId: string; count: number; totalMinutes: number; items: { choreName: string; date: string; overdue: boolean }[] }>(
-        week7.members,
-      );
+      const members7 = byMember<{
+        memberId: string;
+        count: number;
+        totalMinutes: number;
+        items: { choreName: string; date: string; overdue: boolean }[];
+      }>(week7.members);
       expect(members7[tim.id]?.items).toEqual([
         expect.objectContaining({ choreName: 'Tim overdue', date: '2026-10-01', overdue: true }),
-        expect.objectContaining({ choreName: 'Weekly rotating', date: '2026-10-08', overdue: false }),
+        expect.objectContaining({
+          choreName: 'Weekly rotating',
+          date: '2026-10-08',
+          overdue: false,
+        }),
       ]);
       expect(members7[tim.id]).toMatchObject({ count: 2, totalMinutes: 35 });
       expect(members7[timberly.id]).toMatchObject({ count: 0, totalMinutes: 0 });
@@ -226,9 +271,12 @@ describe('reports', () => {
       // Over 30 days the rotating chore comes round four times, alternating.
       const month = (await tim.client.get('/reports/workload?days=30').expect(200)).body;
       expect(month.to).toBe('2026-11-05');
-      const members30 = byMember<{ memberId: string; count: number; totalMinutes: number; items: { choreName: string; date: string }[] }>(
-        month.members,
-      );
+      const members30 = byMember<{
+        memberId: string;
+        count: number;
+        totalMinutes: number;
+        items: { choreName: string; date: string }[];
+      }>(month.members);
       const rotating = (id: string) =>
         members30[id]?.items.filter((i) => i.choreName === 'Weekly rotating').map((i) => i.date);
       expect(rotating(tim.id)).toEqual(['2026-10-08', '2026-10-22', '2026-11-05']);

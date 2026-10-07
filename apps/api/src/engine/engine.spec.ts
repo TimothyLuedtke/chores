@@ -45,7 +45,11 @@ function skipped(dueOn: ISODate, settledOn: ISODate): SettledEvent {
   return { kind: 'SKIP', occurrenceDueOn: dueOn, settledOn };
 }
 
-function by(doneOn: ISODate, participantIds: string[], turnMemberId: string | null): CompletionFact {
+function by(
+  doneOn: ISODate,
+  participantIds: string[],
+  turnMemberId: string | null,
+): CompletionFact {
   return { doneOn, participantIds, turnMemberId };
 }
 
@@ -441,21 +445,31 @@ describe('status', () => {
 
   it('reports who did it last', () => {
     const state = computeState(
-      input({ chore: chore(), lastSettled: settled, lastCompletion: by('2026-10-05', ['A', 'B'], null) }),
+      input({
+        chore: chore(),
+        lastSettled: settled,
+        lastCompletion: by('2026-10-05', ['A', 'B'], null),
+      }),
     );
     expect(state.lastDoneOn).toBe('2026-10-05');
     expect(state.lastDoneBy).toEqual(['A', 'B']);
   });
 
   it('a new chore starts with urgency measured from one interval before its first date', () => {
-    const state = computeState(input({ chore: chore({ startDate: '2026-10-12' }), today: '2026-10-05' }));
+    const state = computeState(
+      input({ chore: chore({ startDate: '2026-10-12' }), today: '2026-10-05' }),
+    );
     expect(state.urgency).toBe(0);
-    const later = computeState(input({ chore: chore({ startDate: '2026-10-12' }), today: '2026-10-09' }));
+    const later = computeState(
+      input({ chore: chore({ startDate: '2026-10-12' }), today: '2026-10-09' }),
+    );
     expect(later.urgency).toBeCloseTo(4 / 7, 3);
   });
 
   it('never reports negative urgency', () => {
-    const state = computeState(input({ chore: chore({ startDate: '2026-12-01' }), today: '2026-10-05' }));
+    const state = computeState(
+      input({ chore: chore({ startDate: '2026-12-01' }), today: '2026-10-05' }),
+    );
     expect(state.urgency).toBe(0);
   });
 });

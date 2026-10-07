@@ -90,7 +90,10 @@ export class ActivityController {
 
   @Post('chores/:id/suggestion/dismiss')
   @HttpCode(200)
-  dismissSuggestion(@CurrentMember() auth: AuthContext, @Param('id') id: string): Promise<ChoreDto> {
+  dismissSuggestion(
+    @CurrentMember() auth: AuthContext,
+    @Param('id') id: string,
+  ): Promise<ChoreDto> {
     return this.activity.dismissSuggestion(auth, id);
   }
 }

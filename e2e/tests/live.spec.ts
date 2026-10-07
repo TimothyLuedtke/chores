@@ -65,14 +65,11 @@ test.describe('live updates', () => {
   });
 
   test('a new chore appears on the other person’s chore list', async ({
-    page,
     household,
-    signIn,
     secondPage,
   }) => {
     const timberly = await household.addMember('Timberly');
     await household.addChore({ name: 'Sweep the porch' });
-    await signIn(household.admin);
     const timberlyPage = await secondPage(timberly);
     await timberlyPage.goto('/chores');
     await expect(timberlyPage.getByText('1 chore', { exact: true })).toBeVisible();

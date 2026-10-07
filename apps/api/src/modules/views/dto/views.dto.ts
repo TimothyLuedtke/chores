@@ -30,7 +30,11 @@ const toList = ({ value }: { value: unknown }) => {
 const toBoolean = ({ value }: { value: unknown }) =>
   value === 'true' || value === true ? true : value === 'false' || value === false ? false : value;
 const toNumberOrNull = ({ value }: { value: unknown }) =>
-  value === '' || value === null || value === 'null' ? null : typeof value === 'string' ? Number(value) : value;
+  value === '' || value === null || value === 'null'
+    ? null
+    : typeof value === 'string'
+      ? Number(value)
+      : value;
 
 class CalendarFilterFields implements Partial<CalendarFilters> {
   @IsOptional()
@@ -63,6 +67,7 @@ class CalendarFilterFields implements Partial<CalendarFilters> {
   @IsArray()
   @ArrayMaxSize(100)
   @IsString({ each: true })
+  @MaxLength(64, { each: true })
   areaIds?: string[];
 
   @IsOptional()
@@ -70,6 +75,7 @@ class CalendarFilterFields implements Partial<CalendarFilters> {
   @IsArray()
   @ArrayMaxSize(100)
   @IsString({ each: true })
+  @MaxLength(64, { each: true })
   tagIds?: string[];
 
   @IsOptional()
@@ -77,6 +83,7 @@ class CalendarFilterFields implements Partial<CalendarFilters> {
   @IsArray()
   @ArrayMaxSize(100)
   @IsString({ each: true })
+  @MaxLength(64, { each: true })
   projectIds?: string[];
 
   @IsOptional()

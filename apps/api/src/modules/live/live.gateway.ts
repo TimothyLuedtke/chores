@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
+import { Interval } from '@nestjs/schedule';
 import { type OnGatewayInit, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import type { Namespace, Socket } from 'socket.io';
 import type { LiveChange } from '@chores/shared';
@@ -7,14 +8,10 @@ import type { AuthContext } from '../../common/auth-context.js';
 import { Clock } from '../../common/clock.js';
 import { DOMAIN_CHANGED, type DomainChange } from '../../common/events/domain-events.js';
 import { AppConfig } from '../../config/app-config.service.js';
-import {
-  SESSION_COOKIE,
-  SESSION_ENDED,
-  SessionService,
-  type SessionEnded,
-} from '../auth/session.service.js';
+import { SESSION_ENDED, SessionService, type SessionEnded } from '../auth/session.service.js';
 
 export const LIVE_NAMESPACE = 'live';
+const SESSION_RECHECK_MS = 60_000;
 const roomFor = (householdId: string) => `household:${householdId}`;
 
 function readCookie(header: string | undefined, name: string): string | null {
@@ -34,7 +31,14 @@ function readCookie(header: string | undefined, name: string): string | null {
  * Each socket is authenticated by the session cookie on its handshake and
  * joins the room for its own household. Clients send nothing.
  */
-@WebSocketGateway({ namespace: LIVE_NAMESPACE, cors: false, serveClient: false })
+@WebSocketGateway({
+  namespace: LIVE_NAMESPACE,
+  cors: false,
+  serveClient: false,
+  // WebSocket only. The older polling transport can be driven from a plain
+  // script tag, which sends no Origin header to check.
+  transports: ['websocket'],
+})
 export class LiveGateway implements OnGatewayInit {
   private readonly logger = new Logger('Live');
 
@@ -73,9 +77,35 @@ export class LiveGateway implements OnGatewayInit {
     // must be this app, which stops another site opening a socket with the
     // visitor's cookie.
     const origin = socket.handshake.headers.origin;
-    if (this.config.isProduction && origin && origin !== allowedOrigin) return null;
-    const token = readCookie(socket.handshake.headers.cookie, SESSION_COOKIE);
+    if (this.config.isProduction && origin !== allowedOrigin) return null;
+    const token = readCookie(socket.handshake.headers.cookie, this.config.sessionCookieName);
     return this.sessions.resolve(token);
+  }
+
+  /**
+   * Drops sockets whose session is no longer good: it expired, or it ended
+   * in a way the event below did not catch.
+   */
+  @Interval(SESSION_RECHECK_MS)
+  async recheckSessions(): Promise<void> {
+    if (!this.config.backgroundJobs) return;
+    await this.dropEndedSessions();
+  }
+
+  async dropEndedSessions(): Promise<number> {
+    let dropped = 0;
+    for (const socket of await this.server.fetchSockets()) {
+      const token = readCookie(socket.handshake.headers.cookie, this.config.sessionCookieName);
+      const auth = await this.sessions.resolve(token);
+      if (
+        !auth ||
+        auth.householdId !== (socket.data.auth as AuthContext | undefined)?.householdId
+      ) {
+        socket.disconnect(true);
+        dropped += 1;
+      }
+    }
+    return dropped;
   }
 
   /** Forwards each committed change to the household it happened in. */

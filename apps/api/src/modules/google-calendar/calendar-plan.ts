@@ -47,7 +47,8 @@ export interface PlanInput {
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const shortDate = (date: ISODate) => `${MONTHS[Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8, 10))}`;
+const shortDate = (date: ISODate) =>
+  `${MONTHS[Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8, 10))}`;
 const minutes = (value: number | null) => (value === null ? '' : ` (${value} min)`);
 
 function wanted(
@@ -78,7 +79,9 @@ function wanted(
 export function buildWantedEvents(input: PlanInput): WantedEvent[] {
   const { memberId, today, occurrences, appUrl } = input;
   const events: WantedEvent[] = [];
-  const relevant = occurrences.filter((o) => o.turnMemberId === memberId || o.turnMemberId === null);
+  const relevant = occurrences.filter(
+    (o) => o.turnMemberId === memberId || o.turnMemberId === null,
+  );
   const byName = (a: PlanOccurrence, b: PlanOccurrence) => a.chore.name.localeCompare(b.chore.name);
 
   if (input.summaryEnabled) {

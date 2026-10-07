@@ -1,7 +1,12 @@
 import { normaliseChoreShape, type ChoreShapeInput } from './chore-rules.js';
 
 function shape(overrides: Partial<ChoreShapeInput>): ChoreShapeInput {
-  return { startDate: '2026-10-05', repeatKind: 'AS_NEEDED', assignmentKind: 'ANYONE', ...overrides };
+  return {
+    startDate: '2026-10-05',
+    repeatKind: 'AS_NEEDED',
+    assignmentKind: 'ANYONE',
+    ...overrides,
+  };
 }
 
 function fieldOf(fn: () => unknown): string | undefined {
@@ -15,7 +20,9 @@ function fieldOf(fn: () => unknown): string | undefined {
 
 describe('chore shape rules', () => {
   it('an interval chore needs a count and a unit, and defaults to counting from completion', () => {
-    expect(fieldOf(() => normaliseChoreShape(shape({ repeatKind: 'INTERVAL' })))).toBe('intervalCount');
+    expect(fieldOf(() => normaliseChoreShape(shape({ repeatKind: 'INTERVAL' })))).toBe(
+      'intervalCount',
+    );
     expect(
       fieldOf(() => normaliseChoreShape(shape({ repeatKind: 'INTERVAL', intervalCount: 2 }))),
     ).toBe('intervalUnit');
@@ -50,11 +57,15 @@ describe('chore shape rules', () => {
   });
 
   it('each fixed pattern needs its own fields', () => {
-    expect(fieldOf(() => normaliseChoreShape(shape({ repeatKind: 'WEEKDAYS', weekdays: [] })))).toBe(
-      'weekdays',
+    expect(
+      fieldOf(() => normaliseChoreShape(shape({ repeatKind: 'WEEKDAYS', weekdays: [] }))),
+    ).toBe('weekdays');
+    expect(fieldOf(() => normaliseChoreShape(shape({ repeatKind: 'DAY_OF_MONTH' })))).toBe(
+      'dayOfMonth',
     );
-    expect(fieldOf(() => normaliseChoreShape(shape({ repeatKind: 'DAY_OF_MONTH' })))).toBe('dayOfMonth');
-    expect(fieldOf(() => normaliseChoreShape(shape({ repeatKind: 'NTH_WEEKDAY' })))).toBe('nthWeek');
+    expect(fieldOf(() => normaliseChoreShape(shape({ repeatKind: 'NTH_WEEKDAY' })))).toBe(
+      'nthWeek',
+    );
     expect(
       fieldOf(() => normaliseChoreShape(shape({ repeatKind: 'NTH_WEEKDAY', nthWeek: -1 }))),
     ).toBe('nthWeekday');
@@ -81,14 +92,18 @@ describe('chore shape rules', () => {
   });
 
   it('a fixed chore needs an owner', () => {
-    expect(fieldOf(() => normaliseChoreShape(shape({ assignmentKind: 'FIXED' })))).toBe('ownerMemberId');
+    expect(fieldOf(() => normaliseChoreShape(shape({ assignmentKind: 'FIXED' })))).toBe(
+      'ownerMemberId',
+    );
     const ok = normaliseChoreShape(shape({ assignmentKind: 'FIXED', ownerMemberId: 'a' }));
     expect(ok).toMatchObject({ ownerMemberId: 'a', rotationRule: null, rotationMemberIds: [] });
   });
 
   it('a rotating chore needs members, and the first one goes first', () => {
     expect(
-      fieldOf(() => normaliseChoreShape(shape({ assignmentKind: 'ROTATING', rotationMemberIds: [] }))),
+      fieldOf(() =>
+        normaliseChoreShape(shape({ assignmentKind: 'ROTATING', rotationMemberIds: [] })),
+      ),
     ).toBe('rotationMemberIds');
     const ok = normaliseChoreShape(
       shape({ assignmentKind: 'ROTATING', rotationMemberIds: ['b', 'a', 'b'], ownerMemberId: 'a' }),

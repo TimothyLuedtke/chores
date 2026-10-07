@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   DEFAULT_CALENDAR_FILTERS,
+  LIMITS,
   type AreaViewDto,
   type CalendarEntryDto,
   type CalendarFeedDto,
@@ -38,13 +39,27 @@ export class ViewsService {
     private readonly clock: Clock,
   ) {}
 
-  /** Chores due today or overdue for the caller, plus the ones open to anyone. */
+  /**
+   * Chores due today or overdue for the caller, the ones open to anyone, and
+   * the ones that fall to a member who does not sign in.
+   */
   async today(auth: AuthContext): Promise<TodayViewDto> {
     const chores = (await this.chores.loadAll(auth)).filter(isDueNow);
+    const nameOnly = new Set(
+      (
+        await this.prisma.member.findMany({
+          where: { householdId: auth.householdId, isActive: true, userId: null },
+          select: { id: true },
+        })
+      ).map((member) => member.id),
+    );
     return {
       today: this.clock.today(auth.timezone),
       mine: chores.filter((c) => c.state.turnMemberId === auth.memberId).sort(byDueThenName),
       anyone: chores.filter((c) => c.state.turnMemberId === null).sort(byDueThenName),
+      forOthers: chores
+        .filter((c) => c.state.turnMemberId !== null && nameOnly.has(c.state.turnMemberId))
+        .sort(byDueThenName),
     };
   }
 
@@ -95,7 +110,10 @@ export class ViewsService {
   async tags(auth: AuthContext, days = DUE_SOON_DAYS): Promise<TagViewDto[]> {
     const horizon = addDays(this.clock.today(auth.timezone), days);
     const [tags, chores] = await Promise.all([
-      this.prisma.tag.findMany({ where: { householdId: auth.householdId }, orderBy: { name: 'asc' } }),
+      this.prisma.tag.findMany({
+        where: { householdId: auth.householdId },
+        orderBy: { name: 'asc' },
+      }),
       this.chores.loadAll(auth),
     ]);
     const dueSoon = chores
@@ -133,6 +151,19 @@ export class ViewsService {
     const today = this.clock.today(auth.timezone);
     const filters = withDefaults(query);
     const entries: CalendarEntryDto[] = [];
+    let truncated = false;
+
+    // A chore the filters hide whatever its date needs no projecting.
+    const hiddenFrequencies = new Set(filters.hideFrequencies);
+    const areaIds = new Set(filters.areaIds);
+    const tagIds = new Set(filters.tagIds);
+    const projectIds = new Set(filters.projectIds);
+    const couldShow = (chore: ChoreDto) =>
+      !(chore.frequency && hiddenFrequencies.has(chore.frequency)) &&
+      (areaIds.size === 0 || (chore.areaId !== null && areaIds.has(chore.areaId))) &&
+      (projectIds.size === 0 || (chore.projectId !== null && projectIds.has(chore.projectId))) &&
+      (tagIds.size === 0 || chore.tagIds.some((id) => tagIds.has(id))) &&
+      (filters.minMinutes === null || (chore.estimatedMinutes ?? 0) >= filters.minMinutes);
 
     // History includes archived chores: they were still done.
     const loaded = await this.chores.loadAllWithFacts(auth, {
@@ -153,8 +184,20 @@ export class ViewsService {
           completionId: null,
         });
       }
-      if (filters.showProjected) {
-        for (const projected of projectOccurrences(facts.input, facts.state, query.to)) {
+      if (filters.showProjected && couldShow(chore)) {
+        // One request returns a bounded amount, however many chores there are.
+        const room = LIMITS.calendarEntries - entries.length;
+        if (room <= 0) {
+          truncated = true;
+          continue;
+        }
+        const projections = projectOccurrences(
+          facts.input,
+          facts.state,
+          query.to,
+          Math.min(400, room),
+        );
+        for (const projected of projections) {
           if (projected.effectiveDueOn < query.from) continue;
           entries.push({
             ...base,
@@ -203,12 +246,14 @@ export class ViewsService {
         KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
         a.choreName.localeCompare(b.choreName),
     );
-    return { from: query.from, to: query.to, today, entries: filtered };
+    return { from: query.from, to: query.to, today, entries: filtered, truncated };
   }
 
   /** The caller's saved calendar filters, or the defaults if they have none. */
   async getCalendarFilter(auth: AuthContext): Promise<CalendarFilters> {
-    const saved = await this.prisma.calendarFilter.findUnique({ where: { memberId: auth.memberId } });
+    const saved = await this.prisma.calendarFilter.findUnique({
+      where: { memberId: auth.memberId },
+    });
     return withDefaults((saved?.filters ?? {}) as Partial<CalendarFilters>);
   }
 

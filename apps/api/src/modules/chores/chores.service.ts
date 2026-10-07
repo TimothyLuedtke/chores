@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  LIMITS,
   defaultOnCalendar,
   type ChoreDetailDto,
   type ChoreDto,
@@ -9,7 +10,7 @@ import {
 import type { AuthContext } from '../../common/auth-context.js';
 import { Clock } from '../../common/clock.js';
 import { dateToISO, isoToDate } from '../../common/dates.js';
-import { notFound, validationFailed } from '../../common/errors.js';
+import { conflict, notFound, validationFailed } from '../../common/errors.js';
 import { DomainEvents } from '../../common/events/domain-events.js';
 import { PrismaService, type Db, type Tx } from '../../prisma/prisma.service.js';
 import { ChoreStateService, type ChoreFacts } from '../chore-state/chore-state.service.js';
@@ -169,6 +170,7 @@ export class ChoresService {
     const now = this.clock.now();
 
     const row = await this.prisma.$transaction(async (tx) => {
+      await assertRoomForChores(tx, householdId, 1);
       await this.assertReferences(tx, householdId, {
         areaId: dto.areaId,
         projectId: dto.projectId,
@@ -217,6 +219,10 @@ export class ChoresService {
 
     const row = await this.prisma.$transaction(async (tx) => {
       const existing = await this.findRow(tx, householdId, id);
+      // Restoring an archived chore counts against the limit like a new one.
+      if (dto.archived === false && existing.archivedAt !== null) {
+        await assertRoomForChores(tx, householdId, 1);
+      }
 
       // Check the chore as it will be after the change, not just the fields sent.
       const merged = {
@@ -302,7 +308,12 @@ export class ChoresService {
    * Swaps the rotation list. Members who stay keep the date they joined, so a
    * fewest-done rotation's fair-start window only moves when someone new joins.
    */
-  private async replaceRotation(tx: Tx, choreId: string, memberIds: string[], now: Date): Promise<void> {
+  private async replaceRotation(
+    tx: Tx,
+    choreId: string,
+    memberIds: string[],
+    now: Date,
+  ): Promise<void> {
     const existing = await tx.choreRotationMember.findMany({ where: { choreId } });
     const addedAt = new Map(existing.map((r) => [r.memberId, r.addedAt]));
     await tx.choreRotationMember.deleteMany({ where: { choreId } });
@@ -357,6 +368,9 @@ export class ChoresService {
 
   async addSubtask(auth: AuthContext, choreId: string, dto: SubtaskInputDto): Promise<SubtaskDto> {
     await this.findRow(this.prisma, auth.householdId, choreId);
+    if ((await this.prisma.subtask.count({ where: { choreId } })) >= LIMITS.subtasksPerChore) {
+      throw conflict(`A chore can have ${LIMITS.subtasksPerChore} parts.`);
+    }
     const last = await this.prisma.subtask.findFirst({
       where: { choreId },
       orderBy: { position: 'desc' },
@@ -487,7 +501,8 @@ export function sortChores(
   lookups: SortLookups = {},
 ): ChoreDto[] {
   const direction = order === 'desc' ? -1 : 1;
-  const byName = (a: ChoreDto, b: ChoreDto) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+  const byName = (a: ChoreDto, b: ChoreDto) =>
+    a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 
   const keyed = <T extends string | number>(key: (c: ChoreDto) => T | null) =>
     [...chores].sort((a, b) => {
@@ -525,5 +540,19 @@ export function sortChores(
       return [...chores].sort(
         (a, b) => STATUS_RANK[a.state.status] - STATUS_RANK[b.state.status] || byName(a, b),
       );
+  }
+}
+
+/** Refuses new chores once the household holds as many as it may. Archived chores do not count. */
+export async function assertRoomForChores(
+  db: Db,
+  householdId: string,
+  adding: number,
+): Promise<void> {
+  const current = await db.chore.count({ where: { householdId, archivedAt: null } });
+  if (current + adding > LIMITS.chores) {
+    throw conflict(
+      `A household can have ${LIMITS.chores} chores. Archive some you no longer need, then try again.`,
+    );
   }
 }

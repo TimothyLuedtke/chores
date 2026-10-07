@@ -32,7 +32,9 @@ await run(async ({ prisma }) => {
   if (!name) throw new Error('Pass your --name.');
   if (!isValidTimezone(timezone)) throw new Error(`"${timezone}" is not a time zone.`);
   if (password.length < PASSWORD_MIN_LENGTH) {
-    throw new Error(`Set OWNER_PASSWORD to a password of at least ${PASSWORD_MIN_LENGTH} characters.`);
+    throw new Error(
+      `Set OWNER_PASSWORD to a password of at least ${PASSWORD_MIN_LENGTH} characters.`,
+    );
   }
 
   if (await prisma.user.findFirst({ where: { isAppOwner: true } })) {
@@ -52,6 +54,8 @@ await run(async ({ prisma }) => {
     return created;
   });
 
-  console.log(`\nCreated ${email} as the app owner and admin of "${household.name}" (${timezone}).`);
+  console.log(
+    `\nCreated ${email} as the app owner and admin of "${household.name}" (${timezone}).`,
+  );
   console.log('Sign in with that email and the password you set.\n');
 });

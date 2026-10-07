@@ -1,7 +1,8 @@
 import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
-import { SESSION_COOKIE, SessionService } from '../../modules/auth/session.service.js';
+import { AppConfig } from '../../config/app-config.service.js';
+import { SessionService } from '../../modules/auth/session.service.js';
 import { IS_PUBLIC } from '../decorators/public.decorator.js';
 import { notSignedIn } from '../errors.js';
 
@@ -14,6 +15,7 @@ export class SessionGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly sessions: SessionService,
+    private readonly config: AppConfig,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -25,7 +27,8 @@ export class SessionGuard implements CanActivate {
     if (isPublic) return true;
 
     const request = context.switchToHttp().getRequest<Request>();
-    const token = (request.cookies as Record<string, string> | undefined)?.[SESSION_COOKIE];
+    const cookies = request.cookies as Record<string, unknown> | undefined;
+    const token = cookies?.[this.config.sessionCookieName];
     const auth = await this.sessions.resolve(token);
     if (!auth) throw notSignedIn();
     request.auth = auth;

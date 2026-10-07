@@ -187,7 +187,11 @@ export class GoogleHttpApi implements GoogleApi {
         reason = parsed.error;
         // The refresh token was revoked, or expired while the Google project was in testing.
         if (parsed.error === 'invalid_grant') {
-          throw new GoogleApiError('AUTH', 'Google no longer accepts this connection', response.status);
+          throw new GoogleApiError(
+            'AUTH',
+            'Google no longer accepts this connection',
+            response.status,
+          );
         }
       } else if (parsed.error && typeof parsed.error === 'object') {
         reason = String((parsed.error as { message?: unknown }).message ?? reason);

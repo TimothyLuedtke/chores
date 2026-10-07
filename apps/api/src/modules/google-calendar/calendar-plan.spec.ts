@@ -1,9 +1,21 @@
-import { buildWantedEvents, type PlanChore, type PlanInput, type PlanOccurrence } from './calendar-plan.js';
+import {
+  buildWantedEvents,
+  type PlanChore,
+  type PlanInput,
+  type PlanOccurrence,
+} from './calendar-plan.js';
 
 const TODAY = '2026-10-07';
 
 function chore(overrides: Partial<PlanChore> = {}): PlanChore {
-  return { id: 'c1', name: 'Vacuum', notes: null, estimatedMinutes: 20, onCalendar: false, ...overrides };
+  return {
+    id: 'c1',
+    name: 'Vacuum',
+    notes: null,
+    estimatedMinutes: 20,
+    onCalendar: false,
+    ...overrides,
+  };
 }
 
 function occ(overrides: Partial<PlanOccurrence> = {}): PlanOccurrence {
@@ -58,7 +70,10 @@ describe('calendar plan', () => {
   });
 
   it('still writes a summary when the only chores are open to anyone', () => {
-    const events = plan([occ({ turnMemberId: null }), occ({ chore: chore({ id: 'c2', name: 'B' }), turnMemberId: null })]);
+    const events = plan([
+      occ({ turnMemberId: null }),
+      occ({ chore: chore({ id: 'c2', name: 'B' }), turnMemberId: null }),
+    ]);
     expect(events[0]?.event.title).toBe('Chores: 2 open to anyone');
   });
 
@@ -71,7 +86,11 @@ describe('calendar plan', () => {
   });
 
   it('includes projected repeats in the summaries', () => {
-    const events = plan([occ(), occ({ date: '2026-10-08', current: false }), occ({ date: '2026-10-09', current: false })]);
+    const events = plan([
+      occ(),
+      occ({ date: '2026-10-08', current: false }),
+      occ({ date: '2026-10-09', current: false }),
+    ]);
     expect(events.map((e) => e.key)).toEqual([
       'SUMMARY:2026-10-07',
       'SUMMARY:2026-10-08',
@@ -86,9 +105,18 @@ describe('calendar plan', () => {
   });
 
   it('writes an individual event for the next occurrence of an "on calendar" chore', () => {
-    const gutters = chore({ id: 'g', name: 'Clean gutters', notes: 'Ladder is in the garage', estimatedMinutes: 90, onCalendar: true });
+    const gutters = chore({
+      id: 'g',
+      name: 'Clean gutters',
+      notes: 'Ladder is in the garage',
+      estimatedMinutes: 90,
+      onCalendar: true,
+    });
     const events = plan(
-      [occ({ chore: gutters, date: '2027-04-03' }), occ({ chore: gutters, date: '2028-04-01', current: false })],
+      [
+        occ({ chore: gutters, date: '2027-04-03' }),
+        occ({ chore: gutters, date: '2028-04-01', current: false }),
+      ],
       { summaryEnabled: false },
     );
     expect(events).toHaveLength(1);
@@ -111,9 +139,12 @@ describe('calendar plan', () => {
   it('writes individual events for the member whose turn it is, and for chores open to anyone', () => {
     const flagged = (id: string, turnMemberId: string | null) =>
       occ({ chore: chore({ id, name: id, onCalendar: true }), turnMemberId });
-    const events = plan([flagged('mine', 'tim'), flagged('hers', 'timberly'), flagged('open', null)], {
-      summaryEnabled: false,
-    });
+    const events = plan(
+      [flagged('mine', 'tim'), flagged('hers', 'timberly'), flagged('open', null)],
+      {
+        summaryEnabled: false,
+      },
+    );
     expect(events.map((e) => e.key)).toEqual(['CHORE:mine', 'CHORE:open']);
   });
 

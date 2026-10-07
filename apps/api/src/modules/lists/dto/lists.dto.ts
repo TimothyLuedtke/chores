@@ -102,6 +102,7 @@ export class ImportStarterChoresDto implements ImportStarterChoresBody {
   @ArrayMinSize(1, { message: 'Pick at least one chore' })
   @ArrayMaxSize(200)
   @IsString({ each: true })
+  @MaxLength(64, { each: true })
   keys!: string[];
 
   @IsOptional()

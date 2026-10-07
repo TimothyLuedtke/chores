@@ -8,6 +8,7 @@ import { conflict, notFound, notSignedIn, validationFailed } from '../../common/
 import { DomainEvents } from '../../common/events/domain-events.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { createHouseholdWithDefaults } from '../households/household-defaults.js';
+import { assertRoomForMember, lockHousehold } from '../households/household-rules.js';
 import { toHouseholdDto, toMemberDto } from '../households/mappers.js';
 import type { ChangePasswordDto, LoginDto, SignupDto } from './dto/auth.dto.js';
 import { burnPasswordCheck, hashPassword, verifyPassword } from './password.js';
@@ -80,6 +81,9 @@ export class AuthService {
       let memberId: string;
       if (joining) {
         householdId = joining.householdId;
+        // Joins wait for each other, so the household cannot overfill.
+        await lockHousehold(tx, householdId);
+        await assertRoomForMember(tx, householdId);
         const member = await tx.member.create({
           data: { householdId, userId: user.id, displayName: dto.displayName, role: 'MEMBER' },
         });
@@ -88,6 +92,13 @@ export class AuthService {
         if (!dto.householdName) {
           throw validationFailed('Enter a name for your household', 'householdName');
         }
+        // Claim the invite before anything else. If two people use the link at
+        // the same moment, only one of these updates finds it unused.
+        const claimed = await tx.signupInvite.updateMany({
+          where: { id: (creating as { id: string }).id, usedAt: null },
+          data: { usedAt: now, usedByUserId: user.id },
+        });
+        if (claimed.count !== 1) throw notFound('Invite');
         const timezone = dto.timezone ?? 'UTC';
         if (!isValidTimezone(timezone)) {
           throw validationFailed('That time zone is not recognised', 'timezone');
@@ -101,10 +112,6 @@ export class AuthService {
           data: { householdId, userId: user.id, displayName: dto.displayName, role: 'ADMIN' },
         });
         memberId = member.id;
-        await tx.signupInvite.update({
-          where: { id: (creating as { id: string }).id },
-          data: { usedAt: now, usedByUserId: user.id },
-        });
       }
 
       const sessionToken = await this.sessions.create(user.id, tx);
@@ -168,6 +175,8 @@ export class AuthService {
     await this.prisma.$transaction(async (tx) => {
       await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
       await this.sessions.endAllForUser(user.id, auth.sessionId, tx);
+      // A reset link made before this change must not undo it.
+      await tx.passwordReset.deleteMany({ where: { userId: user.id, usedAt: null } });
     });
   }
 
@@ -179,9 +188,16 @@ export class AuthService {
     await this.prisma.$transaction(async (tx) => {
       const reset = await tx.passwordReset.findUnique({ where: { tokenHash } });
       if (!reset || reset.usedAt || reset.expiresAt <= now) throw notFound('Link');
-      await tx.passwordReset.update({ where: { id: reset.id }, data: { usedAt: now } });
+      // Claim the link first, so it cannot be used twice at the same moment.
+      const claimed = await tx.passwordReset.updateMany({
+        where: { id: reset.id, usedAt: null },
+        data: { usedAt: now },
+      });
+      if (claimed.count !== 1) throw notFound('Link');
       await tx.user.update({ where: { id: reset.userId }, data: { passwordHash } });
       await this.sessions.endAllForUser(reset.userId, undefined, tx);
+      // Any other link issued for this person stops working too.
+      await tx.passwordReset.deleteMany({ where: { userId: reset.userId, usedAt: null } });
     });
   }
 }

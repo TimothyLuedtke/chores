@@ -8,7 +8,7 @@ import {
 import type { Request, Response } from 'express';
 import { type Observable, tap } from 'rxjs';
 
-/** Logs method, path, status, duration, and member for every request. */
+/** Logs method, route, status, duration, and member for every request. */
 @Injectable()
 export class LoggingInterceptor implements NestInterceptor {
   private readonly logger = new Logger('HTTP');
@@ -21,7 +21,9 @@ export class LoggingInterceptor implements NestInterceptor {
     const log = (status: number) => {
       const entry = {
         method: request.method,
-        path: request.originalUrl.split('?')[0],
+        // The route as written in the controller, such as "/api/v1/invites/:token".
+        // The address as sent would put invite and reset tokens in the log.
+        path: (request.route as { path?: string } | undefined)?.path ?? '(unmatched)',
         status,
         ms: Date.now() - started,
         memberId: request.auth?.memberId ?? null,

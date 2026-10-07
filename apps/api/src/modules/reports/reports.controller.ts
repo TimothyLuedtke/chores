@@ -26,7 +26,10 @@ export class ReportsController {
   }
 
   @Get('split')
-  split(@CurrentMember() auth: AuthContext, @Query() query: RangeQueryDto): Promise<SplitReportDto> {
+  split(
+    @CurrentMember() auth: AuthContext,
+    @Query() query: RangeQueryDto,
+  ): Promise<SplitReportDto> {
     return this.reports.split(auth, query.from, query.to);
   }
 }

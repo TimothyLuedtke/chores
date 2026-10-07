@@ -47,7 +47,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const response = host.switchToHttp().getResponse<Response>();
     const body = this.toBody(exception);
     if (body.statusCode >= 500) {
-      this.logger.error(exception instanceof Error ? (exception.stack ?? exception.message) : exception);
+      this.logger.error(
+        exception instanceof Error ? (exception.stack ?? exception.message) : exception,
+      );
     }
     response.status(body.statusCode).json(body);
   }
@@ -70,7 +72,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         typeof raw === 'string'
           ? raw
           : typeof (raw as { message?: unknown }).message === 'string'
-            ? ((raw as { message: string }).message)
+            ? (raw as { message: string }).message
             : exception.message;
       return {
         statusCode: status,
@@ -89,7 +91,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
         };
       }
       if (exception.code === 'P2025') {
-        return { statusCode: HttpStatus.NOT_FOUND, code: 'NOT_FOUND', message: 'Record not found.' };
+        return {
+          statusCode: HttpStatus.NOT_FOUND,
+          code: 'NOT_FOUND',
+          message: 'Record not found.',
+        };
       }
       if (exception.code === 'P2003') {
         return {

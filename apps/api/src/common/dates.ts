@@ -42,8 +42,10 @@ export function hourInZone(timezone: string, now: Date): number {
 
 export function isValidTimezone(timezone: string): boolean {
   try {
-    new Intl.DateTimeFormat('en', { timeZone: timezone });
-    return true;
+    // Constructing a formatter is how the runtime is asked whether it knows a zone.
+    return (
+      new Intl.DateTimeFormat('en', { timeZone: timezone }).resolvedOptions().timeZone.length > 0
+    );
   } catch {
     return false;
   }

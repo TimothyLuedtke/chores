@@ -201,7 +201,9 @@ describe('activity: check-off, skip, snooze', () => {
       expect(done.body.chore.state).toMatchObject({ dueOn: '2026-10-14', turnMemberId: timberly.id });
 
       // Either person can undo it.
-      const undone = await timberly.client.delete(`/completions/${done.body.completion.id}`).expect(200);
+      const undone = await timberly.client
+        .delete(`/completions/${done.body.completion.id}`)
+        .expect(200);
       expect(undone.body.state).toMatchObject({
         dueOn: '2026-10-05',
         turnMemberId: tim.id,
@@ -214,7 +216,10 @@ describe('activity: check-off, skip, snooze', () => {
       const chore = await createChore(tim);
       const done = await complete(tim, chore.id).expect(201);
       const res = await tim.client
-        .patch(`/completions/${done.body.completion.id}`, { doneOn: '2026-10-06', actualMinutes: 25 })
+        .patch(`/completions/${done.body.completion.id}`, {
+          doneOn: '2026-10-06',
+          actualMinutes: 25,
+        })
         .expect(200);
       expect(res.body).toMatchObject({ doneOn: '2026-10-06', actualMinutes: 25 });
       expect((await getChore(chore.id)).state.dueOn).toBe('2026-10-13');
@@ -230,10 +235,18 @@ describe('activity: check-off, skip, snooze', () => {
       const first = await complete(tim, chore.id, { doneOn: '2026-10-05' }).expect(201);
       const second = await complete(tim, chore.id, { doneOn: '2026-10-07' }).expect(201);
 
-      await tim.client.patch(`/completions/${first.body.completion.id}`, { doneOn: '2026-10-08' }).expect(400);
-      await tim.client.patch(`/completions/${second.body.completion.id}`, { doneOn: '2026-10-04' }).expect(400);
-      await tim.client.patch(`/completions/${first.body.completion.id}`, { doneOn: '2026-10-06' }).expect(200);
-      await tim.client.patch(`/completions/${second.body.completion.id}`, { doneOn: '2026-10-09' }).expect(400);
+      await tim.client
+        .patch(`/completions/${first.body.completion.id}`, { doneOn: '2026-10-08' })
+        .expect(400);
+      await tim.client
+        .patch(`/completions/${second.body.completion.id}`, { doneOn: '2026-10-04' })
+        .expect(400);
+      await tim.client
+        .patch(`/completions/${first.body.completion.id}`, { doneOn: '2026-10-06' })
+        .expect(200);
+      await tim.client
+        .patch(`/completions/${second.body.completion.id}`, { doneOn: '2026-10-09' })
+        .expect(400);
     });
 
     it('pages through history, newest first', async () => {
@@ -243,13 +256,19 @@ describe('activity: check-off, skip, snooze', () => {
         await complete(tim, chore.id).expect(201);
       }
       const page1 = await tim.client.get(`/chores/${chore.id}/completions?limit=2`).expect(200);
-      expect(page1.body.items.map((c: { doneOn: string }) => c.doneOn)).toEqual(['2026-10-05', '2026-10-04']);
+      expect(page1.body.items.map((c: { doneOn: string }) => c.doneOn)).toEqual([
+        '2026-10-05',
+        '2026-10-04',
+      ]);
       expect(page1.body.nextCursor).not.toBeNull();
 
       const page2 = await tim.client
         .get(`/chores/${chore.id}/completions?limit=2&cursor=${page1.body.nextCursor}`)
         .expect(200);
-      expect(page2.body.items.map((c: { doneOn: string }) => c.doneOn)).toEqual(['2026-10-03', '2026-10-02']);
+      expect(page2.body.items.map((c: { doneOn: string }) => c.doneOn)).toEqual([
+        '2026-10-03',
+        '2026-10-02',
+      ]);
 
       const page3 = await tim.client
         .get(`/chores/${chore.id}/completions?limit=2&cursor=${page2.body.nextCursor}`)
@@ -298,7 +317,10 @@ describe('activity: check-off, skip, snooze', () => {
     });
 
     it('a chore overdue for weeks produces one next occurrence when skipped', async () => {
-      const chore = await createChore(tim, { recurrenceBasis: 'DUE_DATE', startDate: '2026-09-07' });
+      const chore = await createChore(tim, {
+        recurrenceBasis: 'DUE_DATE',
+        startDate: '2026-09-07',
+      });
       expect(chore.state).toMatchObject({ dueOn: '2026-09-07', status: 'OVERDUE' });
       const res = await tim.client.post(`/chores/${chore.id}/skip`).expect(200);
       expect(res.body.state.dueOn).toBe('2026-10-12');
@@ -308,7 +330,9 @@ describe('activity: check-off, skip, snooze', () => {
   describe('snooze', () => {
     it('moves the effective date of this occurrence only', async () => {
       const chore = await createChore(tim, { recurrenceBasis: 'DUE_DATE' });
-      const res = await tim.client.put(`/chores/${chore.id}/snooze`, { until: '2026-10-09' }).expect(200);
+      const res = await tim.client
+        .put(`/chores/${chore.id}/snooze`, { until: '2026-10-09' })
+        .expect(200);
       expect(res.body.state).toMatchObject({
         dueOn: '2026-10-05',
         effectiveDueOn: '2026-10-09',
@@ -328,12 +352,17 @@ describe('activity: check-off, skip, snooze', () => {
     it('can be changed and removed', async () => {
       const chore = await createChore(tim);
       await tim.client.put(`/chores/${chore.id}/snooze`, { until: '2026-10-09' }).expect(200);
-      const changed = await tim.client.put(`/chores/${chore.id}/snooze`, { until: '2026-10-10' }).expect(200);
+      const changed = await tim.client
+        .put(`/chores/${chore.id}/snooze`, { until: '2026-10-10' })
+        .expect(200);
       expect(changed.body.state.effectiveDueOn).toBe('2026-10-10');
       expect(await t.prisma.choreSnooze.count()).toBe(1);
 
       const removed = await tim.client.delete(`/chores/${chore.id}/snooze`).expect(200);
-      expect(removed.body.state).toMatchObject({ effectiveDueOn: '2026-10-05', snoozedUntil: null });
+      expect(removed.body.state).toMatchObject({
+        effectiveDueOn: '2026-10-05',
+        snoozedUntil: null,
+      });
     });
 
     it('needs a date after the due date and not in the past', async () => {
@@ -352,7 +381,9 @@ describe('activity: check-off, skip, snooze', () => {
         assignmentKind: 'ROTATING',
         rotationMemberIds: [timberly.id, tim.id],
       });
-      const res = await tim.client.put(`/chores/${chore.id}/snooze`, { until: '2026-10-09' }).expect(200);
+      const res = await tim.client
+        .put(`/chores/${chore.id}/snooze`, { until: '2026-10-09' })
+        .expect(200);
       expect(res.body.state.turnMemberId).toBe(timberly.id);
     });
   });
@@ -429,7 +460,12 @@ describe('activity: check-off, skip, snooze', () => {
         rotationRule: 'FEWEST_DONE',
         rotationMemberIds: [tim.id, timberly.id],
       });
-      for (const [day, who] of [['07', tim], ['08', timberly], ['09', tim], ['10', timberly]] as const) {
+      for (const [day, who] of [
+        ['07', tim],
+        ['08', timberly],
+        ['09', tim],
+        ['10', timberly],
+      ] as const) {
         t.clock.set(`2026-10-${day}`);
         await complete(who, chore.id).expect(201);
       }
@@ -437,7 +473,10 @@ describe('activity: check-off, skip, snooze', () => {
       const sam = await home.addMember('Sam');
       t.clock.set('2026-10-11');
       await tim.client
-        .put(`/chores/${chore.id}/rotation`, { memberIds: [tim.id, timberly.id, sam.id], rule: 'FEWEST_DONE' })
+        .put(`/chores/${chore.id}/rotation`, {
+          memberIds: [tim.id, timberly.id, sam.id],
+          rule: 'FEWEST_DONE',
+        })
         .expect(200);
       expect((await getChore(chore.id)).state.turnMemberId).toBe(tim.id);
       await complete(tim, chore.id).expect(201);
@@ -455,7 +494,9 @@ describe('activity: check-off, skip, snooze', () => {
       const done = await complete(tim, chore.id).expect(201);
       expect(done.body.chore.state).toMatchObject({ dueOn: '2026-10-14', turnMemberId: timberly.id });
 
-      await timberly.client.post('/away-periods', { startsOn: '2026-10-10', endsOn: '2026-10-20' }).expect(201);
+      await timberly.client
+        .post('/away-periods', { startsOn: '2026-10-10', endsOn: '2026-10-20' })
+        .expect(201);
       expect((await getChore(chore.id)).state).toMatchObject({
         dueOn: '2026-10-14',
         effectiveDueOn: '2026-10-14',
@@ -464,7 +505,7 @@ describe('activity: check-off, skip, snooze', () => {
       });
     });
 
-    it("a fixed chore waits until the day after its owner returns", async () => {
+    it('a fixed chore waits until the day after its owner returns', async () => {
       const chore = await createChore(tim, {
         startDate: '2026-10-12',
         assignmentKind: 'FIXED',
@@ -504,7 +545,11 @@ describe('activity: check-off, skip, snooze', () => {
 
       await doneEvery(chore.id, every10.slice(4));
       const withSuggestion = await getChore(chore.id);
-      expect(withSuggestion.state.suggestion).toEqual({ intervalCount: 10, intervalUnit: 'DAY', medianDays: 10 });
+      expect(withSuggestion.state.suggestion).toEqual({
+        intervalCount: 10,
+        intervalUnit: 'DAY',
+        medianDays: 10,
+      });
       expect(withSuggestion.intervalCount).toBe(1);
       // The list carries it too.
       const list = (await tim.client.get('/chores').expect(200)).body;

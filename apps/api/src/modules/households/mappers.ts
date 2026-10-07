@@ -2,7 +2,9 @@ import type { AwayPeriodDto, HouseholdDto, MemberDto } from '@chores/shared';
 import { dateToISO } from '../../common/dates.js';
 import type { AwayPeriod, Household, Member } from '../../generated/prisma/client.js';
 
-export function toHouseholdDto(household: Pick<Household, 'id' | 'name' | 'timezone'>): HouseholdDto {
+export function toHouseholdDto(
+  household: Pick<Household, 'id' | 'name' | 'timezone'>,
+): HouseholdDto {
   return { id: household.id, name: household.name, timezone: household.timezone };
 }
 

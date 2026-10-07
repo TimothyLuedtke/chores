@@ -29,7 +29,12 @@ interface Running {
   usesEstimate: boolean;
 }
 
-const emptyRunning = (): Running => ({ choresDone: 0, estimated: 0, actual: 0, usesEstimate: false });
+const emptyRunning = (): Running => ({
+  choresDone: 0,
+  estimated: 0,
+  actual: 0,
+  usesEstimate: false,
+});
 const round1 = (value: number) => Math.round(value * 10) / 10;
 const totals = (r: Running): ReportTotals => ({
   choresDone: r.choresDone,
@@ -84,7 +89,10 @@ export function buildHistory(
   groupBy: ReportGroup,
   labels: ReportLabels,
 ): HistoryReportMember[] {
-  const perMember = new Map<string, { total: Running; groups: Map<string, { row: Running; key: string | null; label: string }> }>();
+  const perMember = new Map<
+    string,
+    { total: Running; groups: Map<string, { row: Running; key: string | null; label: string }> }
+  >();
   const ensure = (memberId: string) => {
     let entry = perMember.get(memberId);
     if (!entry) {

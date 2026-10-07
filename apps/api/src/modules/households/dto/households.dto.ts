@@ -69,6 +69,7 @@ export class UpdateMemberDto implements UpdateMemberBody {
 
 class TargetShareDto {
   @IsString()
+  @MaxLength(64)
   memberId!: string;
 
   @IsInt()
@@ -89,6 +90,7 @@ export class TargetSplitDto implements TargetSplitBody {
 export class CreateAwayPeriodDto implements CreateAwayPeriodBody {
   @IsOptional()
   @IsString()
+  @MaxLength(64)
   memberId?: string;
 
   @IsISODate()

@@ -26,7 +26,11 @@ describe('lists', () => {
       'Whole home',
     ]);
     const tags = await home.admin.client.get('/tags').expect(200);
-    expect(tags.body.map((x: { name: string }) => x.name)).toEqual(['dust', 'machine wash', 'vacuum']);
+    expect(tags.body.map((x: { name: string }) => x.name)).toEqual([
+      'dust',
+      'machine wash',
+      'vacuum',
+    ]);
     const presets = await home.admin.client.get('/cadence-presets').expect(200);
     expect(presets.body.map((p: { name: string }) => p.name)).toEqual([
       'Daily',
@@ -86,7 +90,9 @@ describe('lists', () => {
   it('tags and presets can be changed', async () => {
     const home = await createHousehold(t);
     const tag = await home.admin.client.post('/tags', { name: 'mop' }).expect(201);
-    const renamed = await home.admin.client.patch(`/tags/${tag.body.id}`, { name: 'wet mop' }).expect(200);
+    const renamed = await home.admin.client
+      .patch(`/tags/${tag.body.id}`, { name: 'wet mop' })
+      .expect(200);
     expect(renamed.body.name).toBe('wet mop');
 
     const preset = await home.admin.client
@@ -95,7 +101,11 @@ describe('lists', () => {
     const changed = await home.admin.client
       .patch(`/cadence-presets/${preset.body.id}`, { intervalCount: 4, name: 'Every 4 weeks' })
       .expect(200);
-    expect(changed.body).toMatchObject({ name: 'Every 4 weeks', intervalCount: 4, intervalUnit: 'WEEK' });
+    expect(changed.body).toMatchObject({
+      name: 'Every 4 weeks',
+      intervalCount: 4,
+      intervalUnit: 'WEEK',
+    });
     await home.admin.client.delete(`/cadence-presets/${preset.body.id}`).expect(204);
 
     await home.admin.client
@@ -108,7 +118,9 @@ describe('lists', () => {
 
   it('projects are archived, not deleted, and can be restored', async () => {
     const home = await createHousehold(t);
-    const project = await home.admin.client.post('/projects', { name: 'Garage clear-out' }).expect(201);
+    const project = await home.admin.client
+      .post('/projects', { name: 'Garage clear-out' })
+      .expect(201);
     expect(project.body.archivedAt).toBeNull();
     const task = await createChore(home.admin, {
       name: 'Sort the shelves',
@@ -136,7 +148,11 @@ describe('lists', () => {
       const res = await home.admin.client.get('/starter-chores').expect(200);
       expect(res.body.length).toBeGreaterThan(20);
       expect(res.body[0]).toEqual(
-        expect.objectContaining({ key: expect.any(String), name: expect.any(String), area: expect.any(String) }),
+        expect.objectContaining({
+          key: expect.any(String),
+          name: expect.any(String),
+          area: expect.any(String),
+        }),
       );
       const keys = res.body.map((s: { key: string }) => s.key);
       expect(new Set(keys).size).toBe(keys.length);
@@ -145,7 +161,9 @@ describe('lists', () => {
     it('copies the chosen ones into the household as normal chores', async () => {
       const home = await createHousehold(t);
       const res = await home.admin.client
-        .post('/starter-chores/import', { keys: ['take-out-trash', 'change-sheets', 'clean-gutters'] })
+        .post('/starter-chores/import', {
+          keys: ['take-out-trash', 'change-sheets', 'clean-gutters'],
+        })
         .expect(201);
       expect(res.body).toEqual({ created: 3 });
 
@@ -183,7 +201,9 @@ describe('lists', () => {
 
     it('rejects a key that is not on the list', async () => {
       const home = await createHousehold(t);
-      await home.admin.client.post('/starter-chores/import', { keys: ['fly-to-the-moon'] }).expect(400);
+      await home.admin.client
+        .post('/starter-chores/import', { keys: ['fly-to-the-moon'] })
+        .expect(400);
       await home.admin.client.post('/starter-chores/import', { keys: [] }).expect(400);
       expect(await t.prisma.chore.count()).toBe(0);
     });

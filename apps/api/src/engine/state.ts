@@ -196,7 +196,10 @@ function median(values: number[]): number {
  * median gap between the last ten completions and suggests it when it differs
  * from the current interval by 25% or more.
  */
-export function computeSuggestion(chore: EngineChore, facts: SuggestionFacts): SuggestionDto | null {
+export function computeSuggestion(
+  chore: EngineChore,
+  facts: SuggestionFacts,
+): SuggestionDto | null {
   if (chore.repeatKind !== 'INTERVAL' || chore.recurrenceBasis !== 'COMPLETION_DATE') return null;
   if (!chore.intervalCount || !chore.intervalUnit) return null;
   if (facts.totalCompletions < SUGGESTION_MIN_COMPLETIONS) return null;

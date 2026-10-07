@@ -71,7 +71,10 @@ export class HouseholdsController {
 
   @Roles('ADMIN')
   @Post('members')
-  createMember(@CurrentMember() auth: AuthContext, @Body() dto: CreateMemberDto): Promise<MemberDto> {
+  createMember(
+    @CurrentMember() auth: AuthContext,
+    @Body() dto: CreateMemberDto,
+  ): Promise<MemberDto> {
     return this.households.createNameOnlyMember(auth.householdId, dto.displayName);
   }
 
@@ -82,14 +85,14 @@ export class HouseholdsController {
     @Param('id') id: string,
     @Body() dto: UpdateMemberDto,
   ): Promise<MemberDto> {
-    return this.households.updateMember(auth.householdId, id, dto);
+    return this.households.updateMember(auth, id, dto);
   }
 
   @Roles('ADMIN')
   @Delete('members/:id')
   @HttpCode(204)
   deactivateMember(@CurrentMember() auth: AuthContext, @Param('id') id: string): Promise<void> {
-    return this.households.deactivateMember(auth.householdId, id);
+    return this.households.deactivateMember(auth, id);
   }
 
   @Roles('ADMIN')

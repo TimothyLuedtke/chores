@@ -7,6 +7,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { CommonModule } from './common/common.module.js';
+import { CleanInputGuard } from './common/guards/clean-input.guard.js';
 import { CsrfGuard } from './common/guards/csrf.guard.js';
 import { RolesGuard } from './common/guards/roles.guard.js';
 import { SessionGuard } from './common/guards/session.guard.js';
@@ -43,8 +44,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     ServeStaticModule.forRootAsync({
       inject: [AppConfig],
       useFactory: (config: AppConfig) => {
-        const rootPath =
-          config.webDistPath ?? path.resolve(import.meta.dirname, '../../web/dist');
+        const rootPath = config.webDistPath ?? path.resolve(import.meta.dirname, '../../web/dist');
         if (!existsSync(path.join(rootPath, 'index.html'))) return [];
         return [
           {
@@ -80,6 +80,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
   providers: [
     // Order matters: the session guard attaches the member the others read.
     { provide: APP_GUARD, useClass: CsrfGuard },
+    { provide: APP_GUARD, useClass: CleanInputGuard },
     { provide: APP_GUARD, useClass: SessionGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },

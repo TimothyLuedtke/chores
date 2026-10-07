@@ -54,13 +54,14 @@ export class CalendarSyncService {
     const { member } = connection;
     const { household } = member;
     const accessToken = await this.google.accessToken(
-      decrypt(connection.refreshTokenEnc, this.config.tokenEncryptionKey),
+      decrypt(connection.refreshTokenEnc, this.config.tokenEncryptionKey, 'google-refresh-token'),
     );
 
     const wanted = await this.wantedEvents(connection.id);
 
     let calendarId = connection.calendarId;
-    if (!calendarId) calendarId = await this.createCalendar(connection.id, accessToken, household.timezone);
+    if (!calendarId)
+      calendarId = await this.createCalendar(connection.id, accessToken, household.timezone);
 
     try {
       return await this.apply(connection.id, calendarId, accessToken, wanted, full);
@@ -134,7 +135,10 @@ export class CalendarSyncService {
       name: CALENDAR_NAME,
       timezone,
     });
-    await this.prisma.googleConnection.update({ where: { id: connectionId }, data: { calendarId } });
+    await this.prisma.googleConnection.update({
+      where: { id: connectionId },
+      data: { calendarId },
+    });
     return calendarId;
   }
 
@@ -179,7 +183,8 @@ export class CalendarSyncService {
         added += 1;
         continue;
       }
-      const sameContent = link.contentHash === item.hash && dateToISO(link.eventDate) === item.event.date;
+      const sameContent =
+        link.contentHash === item.hash && dateToISO(link.eventDate) === item.event.date;
       if (sameContent && !full) continue;
       try {
         await this.google.updateEvent(accessToken, calendarId, link.googleEventId, item.event);

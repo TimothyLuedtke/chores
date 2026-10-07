@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  LIMITS,
   defaultOnCalendar,
   type AreaDto,
   type CadencePresetDto as CadencePresetView,
@@ -10,10 +11,11 @@ import {
 import type { AuthContext } from '../../common/auth-context.js';
 import { Clock } from '../../common/clock.js';
 import { isoToDate } from '../../common/dates.js';
-import { notFound, validationFailed } from '../../common/errors.js';
+import { conflict, notFound, validationFailed } from '../../common/errors.js';
 import { DomainEvents } from '../../common/events/domain-events.js';
 import type { Area, CadencePreset, Project, Tag } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { assertRoomForChores } from '../chores/chores.service.js';
 import type {
   CadencePresetDto,
   ImportStarterChoresDto,
@@ -61,6 +63,7 @@ export class ListsService {
   }
 
   async createArea(householdId: string, name: string): Promise<AreaDto> {
+    await this.assertRoom('areas', await this.prisma.area.count({ where: { householdId } }));
     const last = await this.prisma.area.findFirst({
       where: { householdId },
       orderBy: { sortOrder: 'desc' },
@@ -92,11 +95,15 @@ export class ListsService {
   // -- Tags -----------------------------------------------------------------
 
   async listTags(householdId: string): Promise<TagDto[]> {
-    const tags = await this.prisma.tag.findMany({ where: { householdId }, orderBy: { name: 'asc' } });
+    const tags = await this.prisma.tag.findMany({
+      where: { householdId },
+      orderBy: { name: 'asc' },
+    });
     return tags.map(toTag);
   }
 
   async createTag(householdId: string, name: string): Promise<TagDto> {
+    await this.assertRoom('tags', await this.prisma.tag.count({ where: { householdId } }));
     const tag = await this.prisma.tag.create({ data: { householdId, name } });
     this.events.emit(householdId, 'list', tag.id, 'created');
     return toTag(tag);
@@ -130,6 +137,10 @@ export class ListsService {
   }
 
   async createPreset(householdId: string, dto: CadencePresetDto): Promise<CadencePresetView> {
+    await this.assertRoom(
+      'presets',
+      await this.prisma.cadencePreset.count({ where: { householdId } }),
+    );
     const preset = await this.prisma.cadencePreset.create({
       data: {
         householdId,
@@ -173,6 +184,7 @@ export class ListsService {
   }
 
   async createProject(householdId: string, name: string): Promise<ProjectDto> {
+    await this.assertRoom('projects', await this.prisma.project.count({ where: { householdId } }));
     const project = await this.prisma.project.create({ data: { householdId, name } });
     this.events.emit(householdId, 'list', project.id, 'created');
     return toProject(project);
@@ -206,6 +218,13 @@ export class ListsService {
     return [...STARTER_CHORES];
   }
 
+  /** Each list has room for a set number of entries. */
+  private assertRoom(what: string, current: number): void {
+    if (current >= LIMITS.listItems) {
+      throw conflict(`A household can have ${LIMITS.listItems} ${what}. Remove some first.`);
+    }
+  }
+
   /**
    * Copies the chosen starter chores into the household. Each becomes a
    * normal chore, open to anyone, that repeats from the day it was last done.
@@ -223,8 +242,13 @@ export class ListsService {
     const householdId = auth.householdId;
 
     const createdIds = await this.prisma.$transaction(async (tx) => {
-      const areas = new Map((await tx.area.findMany({ where: { householdId } })).map((a) => [a.name, a]));
-      const tags = new Map((await tx.tag.findMany({ where: { householdId } })).map((t) => [t.name, t]));
+      await assertRoomForChores(tx, householdId, chosen.length);
+      const areas = new Map(
+        (await tx.area.findMany({ where: { householdId } })).map((a) => [a.name, a]),
+      );
+      const tags = new Map(
+        (await tx.tag.findMany({ where: { householdId } })).map((t) => [t.name, t]),
+      );
       let nextSort = Math.max(-1, ...[...areas.values()].map((a) => a.sortOrder)) + 1;
       const ids: string[] = [];
 

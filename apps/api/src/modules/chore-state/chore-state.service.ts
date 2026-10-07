@@ -150,7 +150,9 @@ export class ChoreStateService {
       const lastCompletion: CompletionFact | null = completion
         ? {
             doneOn: dateToISO(completion.doneOn),
-            participantIds: (participantsByCompletion.get(completion.id) ?? []).map((p) => p.memberId),
+            participantIds: (participantsByCompletion.get(completion.id) ?? []).map(
+              (p) => p.memberId,
+            ),
             turnMemberId: completion.turnMemberId,
           }
         : null;
@@ -160,7 +162,9 @@ export class ChoreStateService {
       if (completion && (!skip || completion.createdAt >= skip.createdAt)) {
         lastSettled = {
           kind: 'COMPLETION',
-          occurrenceDueOn: completion.occurrenceDueOn ? dateToISO(completion.occurrenceDueOn) : null,
+          occurrenceDueOn: completion.occurrenceDueOn
+            ? dateToISO(completion.occurrenceDueOn)
+            : null,
           settledOn: dateToISO(completion.doneOn),
         };
       } else if (skip) {

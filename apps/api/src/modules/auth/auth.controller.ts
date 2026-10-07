@@ -25,7 +25,7 @@ import {
   SignupDto,
   UpdateProfileDto,
 } from './dto/auth.dto.js';
-import { SESSION_COOKIE, SESSION_LIFETIME_MS, SessionService } from './session.service.js';
+import { SESSION_LIFETIME_MS, SessionService } from './session.service.js';
 
 @Controller()
 export class AuthController {
@@ -59,7 +59,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
     await this.sessions.end(auth.sessionId);
-    res.clearCookie(SESSION_COOKIE, this.cookieOptions());
+    res.clearCookie(this.config.sessionCookieName, this.cookieOptions());
   }
 
   @Get('auth/me')
@@ -75,9 +75,14 @@ export class AuthController {
     return this.auth.updateProfile(auth, dto.displayName);
   }
 
+  // Guessing the current password is rate limited like guessing it at sign-in.
+  @UseGuards(ThrottlerGuard)
   @Put('auth/password')
   @HttpCode(204)
-  changePassword(@CurrentMember() auth: AuthContext, @Body() dto: ChangePasswordDto): Promise<void> {
+  changePassword(
+    @CurrentMember() auth: AuthContext,
+    @Body() dto: ChangePasswordDto,
+  ): Promise<void> {
     return this.auth.changePassword(auth, dto);
   }
 
@@ -97,7 +102,10 @@ export class AuthController {
   }
 
   private async startSession(token: string, res: Response): Promise<MeDto> {
-    res.cookie(SESSION_COOKIE, token, { ...this.cookieOptions(), maxAge: SESSION_LIFETIME_MS });
+    res.cookie(this.config.sessionCookieName, token, {
+      ...this.cookieOptions(),
+      maxAge: SESSION_LIFETIME_MS,
+    });
     const auth = await this.sessions.resolve(token);
     // The session was created a moment ago, so this cannot be null.
     return this.auth.me(auth as AuthContext);
@@ -106,7 +114,7 @@ export class AuthController {
   private cookieOptions() {
     return {
       httpOnly: true,
-      secure: this.config.appUrl.startsWith('https://'),
+      secure: this.config.isHttps,
       sameSite: 'lax' as const,
       path: '/',
     };

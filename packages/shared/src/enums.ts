@@ -74,7 +74,15 @@ export const ERROR_CODES = [
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
-export const CHORE_SORTS = ['due', 'urgency', 'person', 'area', 'minutes', 'lastDone', 'name'] as const;
+export const CHORE_SORTS = [
+  'due',
+  'urgency',
+  'person',
+  'area',
+  'minutes',
+  'lastDone',
+  'name',
+] as const;
 export type ChoreSort = (typeof CHORE_SORTS)[number];
 
 export const REPORT_GROUPS = ['area', 'tag', 'chore'] as const;

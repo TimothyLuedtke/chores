@@ -1,6 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, Patch, Post, Query, Res } from '@nestjs/common';
-import { IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
-import type { Response } from 'express';
+import { Body, Controller, Delete, Get, HttpCode, Patch, Post, Req, Res } from '@nestjs/common';
+import { IsBoolean, IsOptional } from 'class-validator';
+import type { Request, Response } from 'express';
 import type { GoogleConnectionDto, UpdateGoogleConnectionBody } from '@chores/shared';
 import type { AuthContext } from '../../common/auth-context.js';
 import { CurrentMember } from '../../common/decorators/current-member.decorator.js';
@@ -17,42 +17,11 @@ class UpdateGoogleConnectionDto implements UpdateGoogleConnectionBody {
   eventsEnabled?: boolean;
 }
 
-class CallbackQueryDto {
-  @IsOptional()
-  @IsString()
-  @MaxLength(2000)
-  code?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(500)
-  state?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(200)
-  error?: string;
-
-  // Google adds these to the redirect. They are accepted and ignored.
-  @IsOptional()
-  @IsString()
-  scope?: string;
-
-  @IsOptional()
-  @IsString()
-  authuser?: string;
-
-  @IsOptional()
-  @IsString()
-  prompt?: string;
-
-  @IsOptional()
-  @IsString()
-  hd?: string;
-
-  @IsOptional()
-  @IsString()
-  iss?: string;
+/** Reads one query parameter as a short string, or nothing. */
+function queryText(value: unknown, maxLength: number): string | undefined {
+  return typeof value === 'string' && value.length > 0 && value.length <= maxLength
+    ? value
+    : undefined;
 }
 
 @Controller('google')
@@ -72,10 +41,16 @@ export class GoogleCalendarController {
   @Get('callback')
   async callback(
     @CurrentMember() auth: AuthContext,
-    @Query() query: CallbackQueryDto,
+    @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
-    const outcome = await this.google.handleCallback(auth, query);
+    // Google decides what it adds to this address, and adds to it over time.
+    // Only these three parameters are read, and the rest are ignored.
+    const outcome = await this.google.handleCallback(auth, {
+      code: queryText(req.query.code, 2000),
+      state: queryText(req.query.state, 500),
+      error: queryText(req.query.error, 200),
+    });
     res.redirect(`${this.config.appUrl}/settings?google=${outcome}`);
   }
 

@@ -19,8 +19,20 @@ export class AppConfig {
   get databaseUrl(): string {
     return this.config.get('databaseUrl', { infer: true });
   }
+  /** The site's origin: scheme, host, and port, with no trailing slash. */
   get appUrl(): string {
     return this.config.get('appUrl', { infer: true });
+  }
+  /** True when the site is served over HTTPS, which is what makes Secure cookies possible. */
+  get isHttps(): boolean {
+    return this.appUrl.startsWith('https://');
+  }
+  /**
+   * The session cookie's name. Over HTTPS it carries the `__Host-` prefix, which
+   * makes browsers refuse a copy planted by another subdomain.
+   */
+  get sessionCookieName(): string {
+    return this.isHttps ? '__Host-sid' : 'sid';
   }
   get tokenEncryptionKey(): Buffer {
     return this.config.get('tokenEncryptionKey', { infer: true });
@@ -45,5 +57,11 @@ export class AppConfig {
   }
   get backgroundJobs(): boolean {
     return this.config.get('backgroundJobs', { infer: true });
+  }
+  get trustProxy(): number {
+    return this.config.get('trustProxy', { infer: true });
+  }
+  get usingDevKey(): boolean {
+    return this.config.get('usingDevKey', { infer: true });
   }
 }

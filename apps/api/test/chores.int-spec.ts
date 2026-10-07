@@ -20,7 +20,10 @@ describe('chores', () => {
 
   describe('creating', () => {
     it('creates an interval chore, defaulting to counting from completion', async () => {
-      const chore = await createChore(home.admin, { estimatedMinutes: 20, notes: ' Under the sofa too ' });
+      const chore = await createChore(home.admin, {
+        estimatedMinutes: 20,
+        notes: ' Under the sofa too ',
+      });
       expect(chore).toMatchObject({
         name: 'Vacuum living room',
         notes: 'Under the sofa too',
@@ -134,7 +137,9 @@ describe('chores', () => {
     it('creates a chore with area, project, tags, and subtasks', async () => {
       const [kitchen] = (await home.admin.client.get('/areas').expect(200)).body;
       const tags = (await home.admin.client.get('/tags').expect(200)).body;
-      const project = (await home.admin.client.post('/projects', { name: 'Spring clean' }).expect(201)).body;
+      const project = (
+        await home.admin.client.post('/projects', { name: 'Spring clean' }).expect(201)
+      ).body;
       const chore = await createChore(home.admin, {
         name: 'Clean the bathroom',
         estimatedMinutes: 60,
@@ -155,7 +160,11 @@ describe('chores', () => {
         'Clean the sink',
         'Empty the bin',
       ]);
-      expect(chore.subtasks[0]).toMatchObject({ position: 0, ticked: false, notes: 'Brush is under the sink' });
+      expect(chore.subtasks[0]).toMatchObject({
+        position: 0,
+        ticked: false,
+        notes: 'Brush is under the sink',
+      });
       // The estimate is the sum of the subtasks that have minutes, not the chore's own 60.
       expect(chore.estimatedMinutes).toBe(15);
       expect(chore.ownEstimatedMinutes).toBe(60);
@@ -183,7 +192,11 @@ describe('chores', () => {
       ['a fifth week', { repeatKind: 'NTH_WEEKDAY', nthWeek: 5, nthWeekday: 1 }, 'nthWeek'],
       ['month 13', { months: [13] }, 'months'],
       ['a fixed chore with no owner', { assignmentKind: 'FIXED' }, 'ownerMemberId'],
-      ['a rotation with no members', { assignmentKind: 'ROTATING', rotationMemberIds: [] }, 'rotationMemberIds'],
+      [
+        'a rotation with no members',
+        { assignmentKind: 'ROTATING', rotationMemberIds: [] },
+        'rotationMemberIds',
+      ],
       ['negative minutes', { estimatedMinutes: -5 }, 'estimatedMinutes'],
       ['an unknown field', { householdId: 'x' }, 'householdId'],
     ];
@@ -199,18 +212,25 @@ describe('chores', () => {
       const other = await createHousehold(t);
       const [otherArea] = (await other.admin.client.get('/areas').expect(200)).body;
       const [otherTag] = (await other.admin.client.get('/tags').expect(200)).body;
-      const otherProject = (await other.admin.client.post('/projects', { name: 'Theirs' }).expect(201)).body;
+      const otherProject = (
+        await other.admin.client.post('/projects', { name: 'Theirs' }).expect(201)
+      ).body;
 
       await home.admin.client.post('/chores', choreBody({ areaId: otherArea.id })).expect(404);
       await home.admin.client.post('/chores', choreBody({ tagIds: [otherTag.id] })).expect(404);
-      await home.admin.client.post('/chores', choreBody({ projectId: otherProject.id })).expect(404);
+      await home.admin.client
+        .post('/chores', choreBody({ projectId: otherProject.id }))
+        .expect(404);
       await home.admin.client
         .post('/chores', choreBody({ assignmentKind: 'FIXED', ownerMemberId: other.admin.id }))
         .expect(404);
       await home.admin.client
         .post(
           '/chores',
-          choreBody({ assignmentKind: 'ROTATING', rotationMemberIds: [home.admin.id, other.admin.id] }),
+          choreBody({
+            assignmentKind: 'ROTATING',
+            rotationMemberIds: [home.admin.id, other.admin.id],
+          }),
         )
         .expect(404);
       expect(await t.prisma.chore.count()).toBe(0);
@@ -220,7 +240,9 @@ describe('chores', () => {
   describe('updating', () => {
     it('changes only the fields that are sent', async () => {
       const chore = await createChore(home.admin, { estimatedMinutes: 20, notes: 'Notes' });
-      const res = await home.admin.client.patch(`/chores/${chore.id}`, { name: 'Hoover' }).expect(200);
+      const res = await home.admin.client
+        .patch(`/chores/${chore.id}`, { name: 'Hoover' })
+        .expect(200);
       expect(res.body).toMatchObject({
         name: 'Hoover',
         estimatedMinutes: 20,
@@ -232,7 +254,11 @@ describe('chores', () => {
 
     it('clears a field sent as null', async () => {
       const [kitchen] = (await home.admin.client.get('/areas').expect(200)).body;
-      const chore = await createChore(home.admin, { estimatedMinutes: 20, notes: 'Notes', areaId: kitchen.id });
+      const chore = await createChore(home.admin, {
+        estimatedMinutes: 20,
+        notes: 'Notes',
+        areaId: kitchen.id,
+      });
       const res = await home.admin.client
         .patch(`/chores/${chore.id}`, { estimatedMinutes: null, notes: null, areaId: null })
         .expect(200);
@@ -242,7 +268,9 @@ describe('chores', () => {
     it('checks the chore as it will be after the change', async () => {
       const chore = await createChore(home.admin);
       // Switching to weekdays without picking any days is refused.
-      const bad = await home.admin.client.patch(`/chores/${chore.id}`, { repeatKind: 'WEEKDAYS' }).expect(400);
+      const bad = await home.admin.client
+        .patch(`/chores/${chore.id}`, { repeatKind: 'WEEKDAYS' })
+        .expect(400);
       expect(bad.body.details[0].field).toBe('weekdays');
 
       const ok = await home.admin.client
@@ -260,7 +288,11 @@ describe('chores', () => {
     it('changes the interval and recurrence basis', async () => {
       const chore = await createChore(home.admin);
       const res = await home.admin.client
-        .patch(`/chores/${chore.id}`, { intervalCount: 3, intervalUnit: 'MONTH', recurrenceBasis: 'DUE_DATE' })
+        .patch(`/chores/${chore.id}`, {
+          intervalCount: 3,
+          intervalUnit: 'MONTH',
+          recurrenceBasis: 'DUE_DATE',
+        })
         .expect(200);
       expect(res.body).toMatchObject({
         intervalCount: 3,
@@ -310,7 +342,11 @@ describe('chores', () => {
       const fixed = await home.admin.client
         .patch(`/chores/${chore.id}`, { assignmentKind: 'FIXED', ownerMemberId: timberly.id })
         .expect(200);
-      expect(fixed.body).toMatchObject({ rotation: [], rotationRule: null, ownerMemberId: timberly.id });
+      expect(fixed.body).toMatchObject({
+        rotation: [],
+        rotationRule: null,
+        ownerMemberId: timberly.id,
+      });
 
       const anyone = await home.admin.client
         .patch(`/chores/${chore.id}`, { assignmentKind: 'ANYONE' })
@@ -323,7 +359,10 @@ describe('chores', () => {
       const sam = await home.addMember('Sam');
       const chore = await createChore(home.admin);
       const res = await home.admin.client
-        .put(`/chores/${chore.id}/rotation`, { memberIds: [sam.id, timberly.id], rule: 'FEWEST_DONE' })
+        .put(`/chores/${chore.id}/rotation`, {
+          memberIds: [sam.id, timberly.id],
+          rule: 'FEWEST_DONE',
+        })
         .expect(200);
       expect(res.body).toMatchObject({
         assignmentKind: 'ROTATING',
@@ -334,13 +373,17 @@ describe('chores', () => {
           { memberId: timberly.id, position: 1 },
         ],
       });
-      await home.admin.client.put(`/chores/${chore.id}/rotation`, { memberIds: [], rule: 'IN_TURN' }).expect(400);
+      await home.admin.client
+        .put(`/chores/${chore.id}/rotation`, { memberIds: [], rule: 'IN_TURN' })
+        .expect(400);
     });
 
     it('a new start date later than the history restarts the schedule', async () => {
       const chore = await createChore(home.admin);
       await home.admin.client.post(`/chores/${chore.id}/completions`, {}).expect(201);
-      const res = await home.admin.client.patch(`/chores/${chore.id}`, { startDate: '2026-12-01' }).expect(200);
+      const res = await home.admin.client
+        .patch(`/chores/${chore.id}`, { startDate: '2026-12-01' })
+        .expect(200);
       expect(res.body.state.dueOn).toBe('2026-12-01');
     });
 
@@ -352,7 +395,9 @@ describe('chores', () => {
       expect(archived).toHaveLength(1);
       expect(archived[0].archivedAt).not.toBeNull();
 
-      const restored = await home.admin.client.patch(`/chores/${chore.id}`, { archived: false }).expect(200);
+      const restored = await home.admin.client
+        .patch(`/chores/${chore.id}`, { archived: false })
+        .expect(200);
       expect(restored.body.archivedAt).toBeNull();
       expect((await home.admin.client.get('/chores').expect(200)).body).toHaveLength(1);
     });
@@ -367,20 +412,42 @@ describe('chores', () => {
   describe('subtasks', () => {
     it('adds, changes, reorders, and removes subtasks', async () => {
       const chore = await createChore(home.admin, { name: 'Clean the bathroom' });
-      const toilet = (await home.admin.client.post(`/chores/${chore.id}/subtasks`, { name: 'Toilet', estimatedMinutes: 10 }).expect(201)).body;
-      const sink = (await home.admin.client.post(`/chores/${chore.id}/subtasks`, { name: 'Sink' }).expect(201)).body;
-      const floor = (await home.admin.client.post(`/chores/${chore.id}/subtasks`, { name: 'Floor', estimatedMinutes: 15 }).expect(201)).body;
+      const toilet = (
+        await home.admin.client
+          .post(`/chores/${chore.id}/subtasks`, { name: 'Toilet', estimatedMinutes: 10 })
+          .expect(201)
+      ).body;
+      const sink = (
+        await home.admin.client.post(`/chores/${chore.id}/subtasks`, { name: 'Sink' }).expect(201)
+      ).body;
+      const floor = (
+        await home.admin.client
+          .post(`/chores/${chore.id}/subtasks`, { name: 'Floor', estimatedMinutes: 15 })
+          .expect(201)
+      ).body;
       expect([toilet.position, sink.position, floor.position]).toEqual([0, 1, 2]);
 
       const changed = await home.admin.client
-        .patch(`/subtasks/${sink.id}`, { name: 'Sink and mirror', estimatedMinutes: 5, notes: 'Glass cleaner' })
+        .patch(`/subtasks/${sink.id}`, {
+          name: 'Sink and mirror',
+          estimatedMinutes: 5,
+          notes: 'Glass cleaner',
+        })
         .expect(200);
-      expect(changed.body).toMatchObject({ name: 'Sink and mirror', estimatedMinutes: 5, notes: 'Glass cleaner' });
+      expect(changed.body).toMatchObject({
+        name: 'Sink and mirror',
+        estimatedMinutes: 5,
+        notes: 'Glass cleaner',
+      });
 
       const reordered = await home.admin.client
         .put(`/chores/${chore.id}/subtasks/order`, { subtaskIds: [floor.id, toilet.id, sink.id] })
         .expect(200);
-      expect(reordered.body.map((s: { name: string }) => s.name)).toEqual(['Floor', 'Toilet', 'Sink and mirror']);
+      expect(reordered.body.map((s: { name: string }) => s.name)).toEqual([
+        'Floor',
+        'Toilet',
+        'Sink and mirror',
+      ]);
 
       await home.admin.client
         .put(`/chores/${chore.id}/subtasks/order`, { subtaskIds: [floor.id, toilet.id] })
@@ -394,7 +461,9 @@ describe('chores', () => {
 
     it('ticks and unticks, recording who ticked', async () => {
       const timberly = await home.addMember('Timberly');
-      const chore = await createChore(home.admin, { subtasks: [{ name: 'Toilet' }, { name: 'Sink' }] });
+      const chore = await createChore(home.admin, {
+        subtasks: [{ name: 'Toilet' }, { name: 'Sink' }],
+      });
       const [toilet] = chore.subtasks;
 
       const ticked = await timberly.client.put(`/subtasks/${toilet.id}/tick`).expect(200);
@@ -403,7 +472,11 @@ describe('chores', () => {
       expect(list[0]).toMatchObject({ subtaskCount: 2, subtasksTicked: 1 });
 
       const unticked = await timberly.client.delete(`/subtasks/${toilet.id}/tick`).expect(200);
-      expect(unticked.body).toMatchObject({ ticked: false, tickedAt: null, tickedByMemberId: null });
+      expect(unticked.body).toMatchObject({
+        ticked: false,
+        tickedAt: null,
+        tickedByMemberId: null,
+      });
     });
 
     it('a subtask has no subtasks, schedule, or assignment of its own', async () => {
@@ -469,7 +542,8 @@ describe('chores', () => {
 
     it('sorts by urgency, minutes, name, person, and area', async () => {
       await seed();
-      const get = async (query: string) => names((await home.admin.client.get(`/chores?${query}`).expect(200)).body);
+      const get = async (query: string) =>
+        names((await home.admin.client.get(`/chores?${query}`).expect(200)).body);
       expect(await get('sort=urgency')).toEqual(['Bravo', 'Charlie', 'Alpha', 'Delta']);
       expect(await get('sort=minutes')).toEqual(['Bravo', 'Charlie', 'Alpha', 'Delta']);
       expect(await get('sort=minutes&order=desc')).toEqual(['Alpha', 'Charlie', 'Bravo', 'Delta']);
@@ -492,7 +566,8 @@ describe('chores', () => {
 
     it('filters by person, area, tag, status, and repeat kind', async () => {
       const { timberly, kitchen, vacuum } = await seed();
-      const get = async (query: string) => names((await home.admin.client.get(`/chores?${query}`).expect(200)).body);
+      const get = async (query: string) =>
+        names((await home.admin.client.get(`/chores?${query}`).expect(200)).body);
       expect(await get('assignee=me')).toEqual(['Bravo']);
       expect(await get(`assignee=${timberly.id}`)).toEqual(['Alpha']);
       expect(await get('assignee=anyone')).toEqual(['Charlie', 'Delta']);
@@ -505,7 +580,8 @@ describe('chores', () => {
     });
 
     it('filters by project', async () => {
-      const project = (await home.admin.client.post('/projects', { name: 'Garage' }).expect(201)).body;
+      const project = (await home.admin.client.post('/projects', { name: 'Garage' }).expect(201))
+        .body;
       await createChore(home.admin, { name: 'In', repeatKind: 'ONE_TIME', projectId: project.id });
       await createChore(home.admin, { name: 'Out' });
       const res = await home.admin.client.get(`/chores?projectId=${project.id}`).expect(200);

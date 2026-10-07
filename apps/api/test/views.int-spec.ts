@@ -59,6 +59,34 @@ describe('views and calendar', () => {
       expect(names(hers.anyone)).toEqual(['Anyone today']);
     });
 
+    it('shows everyone the due chores of a member who does not sign in', async () => {
+      const robin = await home.addNameOnly('Robin');
+      await createChore(tim, {
+        name: 'Feed the cat',
+        startDate: '2026-10-07',
+        assignmentKind: 'FIXED',
+        ownerMemberId: robin.id,
+      });
+      await createChore(tim, {
+        name: 'Tidy the toys',
+        startDate: '2026-10-09',
+        assignmentKind: 'FIXED',
+        ownerMemberId: robin.id,
+      });
+      await createChore(tim, fixedTo(timberly, { name: 'Timberly today', startDate: '2026-10-07' }));
+
+      for (const member of [tim, timberly]) {
+        const view = (await member.client.get('/views/today').expect(200)).body;
+        // Robin cannot open a Today list of their own, so it shows for both parents.
+        expect(names(view.forOthers)).toEqual(['Feed the cat']);
+        expect(view.forOthers[0].state.turnMemberId).toBe(robin.id);
+      }
+      // A chore that is another signed-in member's stays off my list.
+      const mine = (await tim.client.get('/views/today').expect(200)).body;
+      expect(names(mine.mine)).toEqual([]);
+      expect(names(mine.anyone)).toEqual([]);
+    });
+
     it('a chore leaves Today once it is done, and a rotating chore moves to the other person', async () => {
       const chore = await createChore(tim, {
         name: 'Dishes',
@@ -67,27 +95,40 @@ describe('views and calendar', () => {
         assignmentKind: 'ROTATING',
         rotationMemberIds: [tim.id, timberly.id],
       });
-      expect(names((await tim.client.get('/views/today').expect(200)).body.mine)).toEqual(['Dishes']);
+      expect(names((await tim.client.get('/views/today').expect(200)).body.mine)).toEqual([
+        'Dishes',
+      ]);
       await tim.client.post(`/chores/${chore.id}/completions`, {}).expect(201);
       expect((await tim.client.get('/views/today').expect(200)).body.mine).toEqual([]);
 
       t.clock.set('2026-10-08');
       expect((await tim.client.get('/views/today').expect(200)).body.mine).toEqual([]);
-      expect(names((await timberly.client.get('/views/today').expect(200)).body.mine)).toEqual(['Dishes']);
+      expect(names((await timberly.client.get('/views/today').expect(200)).body.mine)).toEqual([
+        'Dishes',
+      ]);
     });
 
     it('leaves out snoozed and paused chores until their new date', async () => {
-      const snoozed = await createChore(tim, fixedTo(tim, { name: 'Snoozed', startDate: '2026-10-07' }));
+      const snoozed = await createChore(
+        tim,
+        fixedTo(tim, { name: 'Snoozed', startDate: '2026-10-07' }),
+      );
       await tim.client.put(`/chores/${snoozed.id}/snooze`, { until: '2026-10-09' }).expect(200);
       await createChore(tim, fixedTo(timberly, { name: 'Paused', startDate: '2026-10-07' }));
-      await timberly.client.post('/away-periods', { startsOn: '2026-10-06', endsOn: '2026-10-08' }).expect(201);
+      await timberly.client
+        .post('/away-periods', { startsOn: '2026-10-06', endsOn: '2026-10-08' })
+        .expect(201);
 
       expect((await tim.client.get('/views/today').expect(200)).body.mine).toEqual([]);
       expect((await timberly.client.get('/views/today').expect(200)).body.mine).toEqual([]);
 
       t.clock.set('2026-10-09');
-      expect(names((await tim.client.get('/views/today').expect(200)).body.mine)).toEqual(['Snoozed']);
-      expect(names((await timberly.client.get('/views/today').expect(200)).body.mine)).toEqual(['Paused']);
+      expect(names((await tim.client.get('/views/today').expect(200)).body.mine)).toEqual([
+        'Snoozed',
+      ]);
+      expect(names((await timberly.client.get('/views/today').expect(200)).body.mine)).toEqual([
+        'Paused',
+      ]);
     });
   });
 
@@ -99,8 +140,14 @@ describe('views and calendar', () => {
       // Weekly chores: one overdue (capped at 1), one due today (1), one 2 days into 7.
       await createChore(tim, { name: 'Overdue', areaId: kitchen.id, startDate: '2026-10-01' });
       await createChore(tim, { name: 'Due today', areaId: kitchen.id, startDate: '2026-10-07' });
-      const fresh = await createChore(tim, { name: 'Fresh', areaId: kitchen.id, startDate: '2026-10-05' });
-      await tim.client.post(`/chores/${fresh.id}/completions`, { doneOn: '2026-10-05' }).expect(201);
+      const fresh = await createChore(tim, {
+        name: 'Fresh',
+        areaId: kitchen.id,
+        startDate: '2026-10-05',
+      });
+      await tim.client
+        .post(`/chores/${fresh.id}/completions`, { doneOn: '2026-10-05' })
+        .expect(201);
       await createChore(tim, { name: 'No area', startDate: '2026-10-20' });
       await createChore(tim, {
         name: 'As needed',
@@ -136,7 +183,11 @@ describe('views and calendar', () => {
 
     it('leaves out finished one-time tasks and archived chores', async () => {
       const [kitchen] = (await tim.client.get('/areas').expect(200)).body;
-      const task = await createChore(tim, { name: 'Task', areaId: kitchen.id, repeatKind: 'ONE_TIME' });
+      const task = await createChore(tim, {
+        name: 'Task',
+        areaId: kitchen.id,
+        repeatKind: 'ONE_TIME',
+      });
       await tim.client.post(`/chores/${task.id}/completions`, {}).expect(201);
       const gone = await createChore(tim, { name: 'Gone', areaId: kitchen.id });
       await tim.client.delete(`/chores/${gone.id}`).expect(204);
@@ -150,9 +201,17 @@ describe('views and calendar', () => {
       const tags = (await tim.client.get('/tags').expect(200)).body;
       const dust = tags.find((x: { name: string }) => x.name === 'dust');
       const vacuum = tags.find((x: { name: string }) => x.name === 'vacuum');
-      await createChore(tim, { name: 'Both', tagIds: [dust.id, vacuum.id], startDate: '2026-10-09' });
+      await createChore(tim, {
+        name: 'Both',
+        tagIds: [dust.id, vacuum.id],
+        startDate: '2026-10-09',
+      });
       await createChore(tim, { name: 'Vacuum only', tagIds: [vacuum.id], startDate: '2026-10-05' });
-      await createChore(tim, { name: 'Vacuum far off', tagIds: [vacuum.id], startDate: '2026-11-20' });
+      await createChore(tim, {
+        name: 'Vacuum far off',
+        tagIds: [vacuum.id],
+        startDate: '2026-11-20',
+      });
       await createChore(tim, { name: 'Untagged', startDate: '2026-10-14' });
 
       const view = (await tim.client.get('/views/tags').expect(200)).body;
@@ -173,8 +232,18 @@ describe('views and calendar', () => {
   describe('as needed', () => {
     it('lists the chores with no due date', async () => {
       await createChore(tim, { name: 'Weekly' });
-      await createChore(tim, { name: 'Kettle', repeatKind: 'AS_NEEDED', intervalCount: null, intervalUnit: null });
-      await createChore(tim, { name: 'Bins', repeatKind: 'AS_NEEDED', intervalCount: null, intervalUnit: null });
+      await createChore(tim, {
+        name: 'Kettle',
+        repeatKind: 'AS_NEEDED',
+        intervalCount: null,
+        intervalUnit: null,
+      });
+      await createChore(tim, {
+        name: 'Bins',
+        repeatKind: 'AS_NEEDED',
+        intervalCount: null,
+        intervalUnit: null,
+      });
       const view = (await tim.client.get('/views/as-needed').expect(200)).body;
       expect(names(view)).toEqual(['Bins', 'Kettle']);
     });
@@ -191,12 +260,21 @@ describe('views and calendar', () => {
       await createChore(tim, fixedTo(tim, { name: 'Overdue', startDate: '2026-10-05' }));
       await createChore(tim, fixedTo(timberly, { name: 'Upcoming', startDate: '2026-10-12' }));
       await createChore(tim, { name: 'Next month', startDate: '2026-11-03' });
-      await createChore(tim, { name: 'Never', repeatKind: 'AS_NEEDED', intervalCount: null, intervalUnit: null });
+      await createChore(tim, {
+        name: 'Never',
+        repeatKind: 'AS_NEEDED',
+        intervalCount: null,
+        intervalUnit: null,
+      });
 
       const res = await feed(tim, october);
       expect(res).toMatchObject({ from: '2026-10-01', to: '2026-10-31', today: '2026-10-07' });
       expect(brief(res.entries)).toEqual(['2026-10-05 Overdue DUE', '2026-10-12 Upcoming DUE']);
-      expect(res.entries[0]).toMatchObject({ status: 'OVERDUE', memberIds: [tim.id], frequency: 'WEEKLY' });
+      expect(res.entries[0]).toMatchObject({
+        status: 'OVERDUE',
+        memberIds: [tim.id],
+        frequency: 'WEEKLY',
+      });
       expect(res.entries[1]).toMatchObject({ status: 'UPCOMING', memberIds: [timberly.id] });
     });
 
@@ -225,14 +303,21 @@ describe('views and calendar', () => {
     });
 
     it('adds completed chores only when asked, showing who did them', async () => {
-      const chore = await createChore(tim, { name: 'Weekly', startDate: '2026-10-05', estimatedMinutes: 20 });
+      const chore = await createChore(tim, {
+        name: 'Weekly',
+        startDate: '2026-10-05',
+        estimatedMinutes: 20,
+      });
       const done = await timberly.client
         .post(`/chores/${chore.id}/completions`, { doneOn: '2026-10-06', actualMinutes: 30 })
         .expect(201);
 
       expect(brief((await feed(tim, october)).entries)).toEqual(['2026-10-13 Weekly DUE']);
       const withCompleted = await feed(tim, `${october}&showCompleted=true`);
-      expect(brief(withCompleted.entries)).toEqual(['2026-10-06 Weekly COMPLETED', '2026-10-13 Weekly DUE']);
+      expect(brief(withCompleted.entries)).toEqual([
+        '2026-10-06 Weekly COMPLETED',
+        '2026-10-13 Weekly DUE',
+      ]);
       expect(withCompleted.entries[0]).toMatchObject({
         memberIds: [timberly.id],
         completionId: done.body.completion.id,
@@ -245,7 +330,9 @@ describe('views and calendar', () => {
       await createChore(tim, fixedTo(timberly, { name: 'Timberly', startDate: '2026-10-12' }));
       await createChore(tim, { name: 'Anyone', startDate: '2026-10-12' });
       const namesOf = async (member: TestMember, query: string) =>
-        (await feed(member, `${october}&${query}`)).entries.map((e: { choreName: string }) => e.choreName);
+        (await feed(member, `${october}&${query}`)).entries.map(
+          (e: { choreName: string }) => e.choreName,
+        );
 
       expect(await namesOf(tim, 'whose=everyone')).toEqual(['Anyone', 'Timberly', 'Tim']);
       expect(await namesOf(tim, 'whose=me')).toEqual(['Anyone', 'Tim']);
@@ -257,7 +344,12 @@ describe('views and calendar', () => {
       const areas = (await tim.client.get('/areas').expect(200)).body;
       const tags = (await tim.client.get('/tags').expect(200)).body;
       const project = (await tim.client.post('/projects', { name: 'Garage' }).expect(201)).body;
-      await createChore(tim, { name: 'Daily', intervalUnit: 'DAY', startDate: '2026-10-07', estimatedMinutes: 5 });
+      await createChore(tim, {
+        name: 'Daily',
+        intervalUnit: 'DAY',
+        startDate: '2026-10-07',
+        estimatedMinutes: 5,
+      });
       await createChore(tim, {
         name: 'Weekly',
         startDate: '2026-10-05',
@@ -279,7 +371,9 @@ describe('views and calendar', () => {
         projectId: project.id,
       });
       const namesOf = async (query: string) =>
-        (await feed(tim, `${october}&${query}`)).entries.map((e: { choreName: string }) => e.choreName);
+        (await feed(tim, `${october}&${query}`)).entries.map(
+          (e: { choreName: string }) => e.choreName,
+        );
 
       expect(await namesOf('')).toEqual(['Weekly', 'Daily', 'Task', 'Monthly']);
       expect(await namesOf('hideFrequencies=DAILY')).toEqual(['Weekly', 'Task', 'Monthly']);
@@ -317,9 +411,19 @@ describe('views and calendar', () => {
       });
 
       const saved = await tim.client
-        .put('/me/calendar-filter', { whose: 'me', hideFrequencies: ['DAILY'], showProjected: true, minMinutes: 10 })
+        .put('/me/calendar-filter', {
+          whose: 'me',
+          hideFrequencies: ['DAILY'],
+          showProjected: true,
+          minMinutes: 10,
+        })
         .expect(200);
-      expect(saved.body).toMatchObject({ whose: 'me', hideFrequencies: ['DAILY'], showProjected: true, minMinutes: 10 });
+      expect(saved.body).toMatchObject({
+        whose: 'me',
+        hideFrequencies: ['DAILY'],
+        showProjected: true,
+        minMinutes: 10,
+      });
       expect((await tim.client.get('/me/calendar-filter').expect(200)).body).toEqual(saved.body);
       // Timberly's are untouched.
       expect((await timberly.client.get('/me/calendar-filter').expect(200)).body).toEqual(defaults);

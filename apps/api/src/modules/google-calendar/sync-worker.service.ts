@@ -157,7 +157,13 @@ export class SyncWorker {
         data: {
           lastSyncAt: now(),
           lastSyncStatus: 'ERROR',
-          lastSyncDetail: authFailure ? RECONNECT_MESSAGE : `Sync failed: ${message}`,
+          // Google's own words are safe to show. Anything else is an internal
+          // error, which belongs in the log and not on someone's settings page.
+          lastSyncDetail: authFailure
+            ? RECONNECT_MESSAGE
+            : error instanceof GoogleApiError
+              ? `Google said: ${message}`
+              : 'Something went wrong on our side. It will be tried again at the next change.',
         },
       });
       this.logger.error(`Sync for connection ${job.connectionId} failed: ${message}`);

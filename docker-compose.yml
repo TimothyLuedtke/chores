@@ -1,0 +1,39 @@
+# Local development. "docker compose up -d" starts PostgreSQL with one database
+# for the app and one for the tests.
+#
+# To try the production image as well: "docker compose --profile app up --build".
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: chores
+    ports:
+      - '5432:5432'
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./docker/create-test-db.sql:/docker-entrypoint-initdb.d/create-test-db.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d chores']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    profiles: ['app']
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/chores
+      APP_URL: http://localhost:3000
+      # A throwaway key for trying the image locally. Make your own for a real deployment.
+      TOKEN_ENCRYPTION_KEY: 3q2+796tvu/erb7v3q2+796tvu/erb7v3q2+796tvu8=
+    ports:
+      - '3000:3000'
+
+volumes:
+  db-data:

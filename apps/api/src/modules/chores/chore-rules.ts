@@ -76,13 +76,15 @@ export function normaliseChoreShape(input: ChoreShapeInput): ChoreShape {
       if (!input.intervalCount || input.intervalCount < 1) {
         throw validationFailed('Say how often it repeats', 'intervalCount');
       }
-      if (!input.intervalUnit) throw validationFailed('Choose days, weeks, months, or years', 'intervalUnit');
+      if (!input.intervalUnit)
+        throw validationFailed('Choose days, weeks, months, or years', 'intervalUnit');
       shape.intervalCount = input.intervalCount;
       shape.intervalUnit = input.intervalUnit;
       shape.recurrenceBasis = input.recurrenceBasis ?? 'COMPLETION_DATE';
       break;
     case 'WEEKDAYS':
-      if (!input.weekdays?.length) throw validationFailed('Pick at least one day of the week', 'weekdays');
+      if (!input.weekdays?.length)
+        throw validationFailed('Pick at least one day of the week', 'weekdays');
       shape.weekdays = sortedUnique(input.weekdays);
       break;
     case 'DAY_OF_MONTH':

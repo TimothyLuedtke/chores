@@ -10,6 +10,7 @@ import {
   Max,
   Min,
   ValidateIf,
+  MaxLength,
 } from 'class-validator';
 import type { CreateCompletionBody, SnoozeBody, UpdateCompletionBody } from '@chores/shared';
 import { IsISODate } from '../../../common/validators/is-iso-date.js';
@@ -23,6 +24,7 @@ export class CreateCompletionDto implements CreateCompletionBody {
   @ArrayUnique()
   @ArrayMaxSize(50)
   @IsString({ each: true })
+  @MaxLength(64, { each: true })
   doneBy?: string[];
 
   @IsOptional()
@@ -60,6 +62,7 @@ export class SnoozeDto implements SnoozeBody {
 export class CompletionPageQueryDto {
   @IsOptional()
   @IsString()
+  @MaxLength(64)
   cursor?: string;
 
   @IsOptional()

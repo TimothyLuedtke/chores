@@ -114,7 +114,11 @@ export class FakeGoogle implements GoogleApi {
     this.calendars.delete(calendarId);
   }
 
-  async insertEvent(_token: string, calendarId: string, event: CalendarEventInput): Promise<string> {
+  async insertEvent(
+    _token: string,
+    calendarId: string,
+    event: CalendarEventInput,
+  ): Promise<string> {
     this.step('insertEvent');
     const id = `evt-${this.nextId++}`;
     this.calendar(calendarId).events.set(id, { ...event });
@@ -129,7 +133,8 @@ export class FakeGoogle implements GoogleApi {
   ): Promise<void> {
     this.step('updateEvent');
     const calendar = this.calendar(calendarId);
-    if (!calendar.events.has(eventId)) throw new GoogleApiError('NOT_FOUND', 'Event not found', 404);
+    if (!calendar.events.has(eventId))
+      throw new GoogleApiError('NOT_FOUND', 'Event not found', 404);
     calendar.events.set(eventId, { ...event });
   }
 

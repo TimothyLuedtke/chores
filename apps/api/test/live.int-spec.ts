@@ -2,6 +2,7 @@ import type { AddressInfo, Server } from 'node:net';
 import { io, type Socket } from 'socket.io-client';
 import type { LiveChange } from '@chores/shared';
 import { SESSION_COOKIE } from '../src/modules/auth/session.service.js';
+import { LiveGateway } from '../src/modules/live/live.gateway.js';
 import { createTestApp, type TestApp } from './support/app.js';
 import { createChore, createHousehold, type TestMember } from './support/factory.js';
 
@@ -62,6 +63,21 @@ describe('live updates', () => {
     await expect(connected(open(`${SESSION_COOKIE}=made-up`))).rejects.toThrow('NOT_SIGNED_IN');
   });
 
+  it('drops a socket whose session has ended without an announcement, at the next check', async () => {
+    const home = await createHousehold(t);
+    const socket = open(cookieOf(home.admin));
+    await connected(socket);
+    const gateway = t.app.get(LiveGateway);
+    expect(await gateway.dropEndedSessions()).toBe(0);
+    expect(socket.connected).toBe(true);
+
+    // The session simply stops existing, as when it expires.
+    await t.prisma.session.deleteMany({ where: { userId: home.admin.userId } });
+    expect(await gateway.dropEndedSessions()).toBe(1);
+    await settle();
+    expect(socket.connected).toBe(false);
+  });
+
   it("tells the other person's open screen that something changed", async () => {
     const home = await createHousehold(t);
     const timberly = await home.addMember('Timberly');
@@ -96,7 +112,9 @@ describe('live updates', () => {
     await tim.client.put(`/subtasks/${chore.subtasks[0].id}/tick`).expect(200);
     await tim.client.post(`/chores/${chore.id}/skip`).expect(200);
     await tim.client.put(`/chores/${chore.id}/snooze`, { until: '2026-10-20' }).expect(200);
-    const away = await tim.client.post('/away-periods', { startsOn: '2026-11-01', endsOn: '2026-11-02' }).expect(201);
+    const away = await tim.client
+      .post('/away-periods', { startsOn: '2026-11-01', endsOn: '2026-11-02' })
+      .expect(201);
     await tim.client.delete(`/away-periods/${away.body.id}`).expect(204);
     await tim.client.post('/areas', { name: 'Garage' }).expect(201);
     await tim.client.post('/members', { displayName: 'Kid' }).expect(201);

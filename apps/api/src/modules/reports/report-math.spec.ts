@@ -41,7 +41,11 @@ describe('report maths', () => {
 
   it('splits both figures evenly among those who did it together', () => {
     const share = shareOf(
-      completion({ estimatedMinutes: 30, actualMinutes: 45, participantIds: ['tim', 'timberly', 'sam'] }),
+      completion({
+        estimatedMinutes: 30,
+        actualMinutes: 45,
+        participantIds: ['tim', 'timberly', 'sam'],
+      }),
     );
     expect(share).toEqual({ estimated: 10, actual: 15, usesEstimate: false });
   });
@@ -65,7 +69,12 @@ describe('report maths', () => {
       usesEstimate: true,
     });
     expect(byId.timberly).toMatchObject({ choresDone: 1, estimatedMinutes: 7.5, actualMinutes: 7.5 });
-    expect(byId.sam).toMatchObject({ choresDone: 0, estimatedMinutes: 0, actualMinutes: 0, groups: [] });
+    expect(byId.sam).toMatchObject({
+      choresDone: 0,
+      estimatedMinutes: 0,
+      actualMinutes: 0,
+      groups: [],
+    });
   });
 
   it('marks a group as fully measured only when every completion has an actual time', () => {
@@ -86,7 +95,12 @@ describe('report maths', () => {
 
   it('groups by area, with a "No area" group', () => {
     const history = buildHistory(
-      [completion({}), completion({ areaId: 'bath' }), completion({ areaId: null }), completion({ areaId: 'gone' })],
+      [
+        completion({}),
+        completion({ areaId: 'bath' }),
+        completion({ areaId: null }),
+        completion({ areaId: 'gone' }),
+      ],
       ['tim'],
       'area',
       labels,

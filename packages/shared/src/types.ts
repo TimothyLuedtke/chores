@@ -448,6 +448,11 @@ export interface TodayViewDto {
   mine: ChoreDto[];
   /** Due today or overdue, and open to anyone. */
   anyone: ChoreDto[];
+  /**
+   * Due today or overdue, and the turn of a member who does not sign in, such
+   * as a child. They cannot see a Today list of their own, so everyone sees these.
+   */
+  forOthers: ChoreDto[];
 }
 
 export interface AreaViewDto {
@@ -508,6 +513,8 @@ export interface CalendarFeedDto {
   to: ISODate;
   today: ISODate;
   entries: CalendarEntryDto[];
+  /** True when there were more expected repeats than one request may return. */
+  truncated: boolean;
 }
 
 // ---------------------------------------------------------------------------

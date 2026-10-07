@@ -16,6 +16,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import {
+  LIMITS,
   ASSIGNMENT_KINDS,
   CHORE_SORTS,
   CHORE_STATUSES,
@@ -97,6 +98,7 @@ export class SubtaskOrderDto implements SubtaskOrderBody {
   @ArrayUnique()
   @ArrayMaxSize(200)
   @IsString({ each: true })
+  @MaxLength(64, { each: true })
   subtaskIds!: string[];
 }
 
@@ -116,10 +118,12 @@ class ChoreFieldsDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(64)
   areaId?: string | null;
 
   @IsOptional()
   @IsString()
+  @MaxLength(64)
   projectId?: string | null;
 
   @IsOptional()
@@ -127,6 +131,7 @@ class ChoreFieldsDto {
   @ArrayUnique()
   @ArrayMaxSize(30)
   @IsString({ each: true })
+  @MaxLength(64, { each: true })
   tagIds?: string[];
 
   @IsOptional()
@@ -183,6 +188,7 @@ class ChoreFieldsDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(64)
   ownerMemberId?: string | null;
 
   @IsOptional()
@@ -194,6 +200,7 @@ class ChoreFieldsDto {
   @ArrayUnique()
   @ArrayMaxSize(50)
   @IsString({ each: true })
+  @MaxLength(64, { each: true })
   rotationMemberIds?: string[];
 }
 
@@ -215,7 +222,7 @@ export class CreateChoreDto extends ChoreFieldsDto implements CreateChoreBody {
 
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(100)
+  @ArrayMaxSize(LIMITS.subtasksPerChore)
   @ValidateNested({ each: true })
   @Type(() => SubtaskInputDto)
   subtasks?: SubtaskInputDto[];
@@ -252,6 +259,7 @@ export class RotationDto implements RotationBody {
   @ArrayUnique()
   @ArrayMaxSize(50)
   @IsString({ each: true })
+  @MaxLength(64, { each: true })
   memberIds!: string[];
 
   @IsIn(ROTATION_RULES)
@@ -261,18 +269,22 @@ export class RotationDto implements RotationBody {
 export class ChoreListQueryDto implements ChoreListQuery {
   @IsOptional()
   @IsString()
+  @MaxLength(64)
   assignee?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(64)
   areaId?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(64)
   tagId?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(64)
   projectId?: string;
 
   @IsOptional()

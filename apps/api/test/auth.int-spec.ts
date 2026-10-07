@@ -64,8 +64,12 @@ describe('accounts and sessions', () => {
         householdName: 'The Patch',
         timezone: 'UTC',
       };
-      await anonymous(t).post('/auth/signup', { ...body, email: 'one@example.com' }).expect(201);
-      await anonymous(t).post('/auth/signup', { ...body, email: 'two@example.com' }).expect(404);
+      await anonymous(t)
+        .post('/auth/signup', { ...body, email: 'one@example.com' })
+        .expect(201);
+      await anonymous(t)
+        .post('/auth/signup', { ...body, email: 'two@example.com' })
+        .expect(404);
       await anonymous(t).get(`/invites/${invite.body.token}`).expect(404);
     });
 
@@ -117,9 +121,13 @@ describe('accounts and sessions', () => {
         displayName: 'Sam',
       };
 
-      await anonymous(t).post('/auth/signup', { ...body, token: 'nope' }).expect(404);
+      await anonymous(t)
+        .post('/auth/signup', { ...body, token: 'nope' })
+        .expect(404);
 
-      const short = await anonymous(t).post('/auth/signup', { ...body, password: 'short' }).expect(400);
+      const short = await anonymous(t)
+        .post('/auth/signup', { ...body, password: 'short' })
+        .expect(400);
       expect(short.body.code).toBe('VALIDATION_FAILED');
       expect(short.body.details[0].field).toBe('password');
 
@@ -254,7 +262,10 @@ describe('accounts and sessions', () => {
       const otherClient = anonymous(t).withCookie(cookieFrom(other));
 
       await home.admin.client
-        .put('/auth/password', { currentPassword: 'wrong one', newPassword: 'a brand new password' })
+        .put('/auth/password', {
+          currentPassword: 'wrong one',
+          newPassword: 'a brand new password',
+        })
         .expect(400);
       await home.admin.client
         .put('/auth/password', {
@@ -283,9 +294,7 @@ describe('accounts and sessions', () => {
       const info = await anonymous(t).get(`/invites/${link.body.token}`).expect(200);
       expect(info.body.kind).toBe('PASSWORD_RESET');
 
-      await anonymous(t)
-        .post(`/auth/reset/${link.body.token}`, { password: 'short' })
-        .expect(400);
+      await anonymous(t).post(`/auth/reset/${link.body.token}`, { password: 'short' }).expect(400);
       await anonymous(t)
         .post(`/auth/reset/${link.body.token}`, { password: 'timberly has a new one' })
         .expect(204);
@@ -320,7 +329,9 @@ describe('accounts and sessions', () => {
   describe('profile', () => {
     it('a member can change their own display name', async () => {
       const home = await createHousehold(t);
-      const res = await home.admin.client.patch('/auth/me', { displayName: ' Timmy ' }).expect(200);
+      const res = await home.admin.client
+        .patch('/auth/me', { displayName: ' Timmy ' })
+        .expect(200);
       expect(res.body.displayName).toBe('Timmy');
     });
   });

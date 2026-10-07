@@ -1,5 +1,8 @@
 import { GOOGLE_API, GoogleApiError } from '../src/modules/google-calendar/google-api.js';
-import { RECONNECT_MESSAGE, SyncWorker } from '../src/modules/google-calendar/sync-worker.service.js';
+import {
+  RECONNECT_MESSAGE,
+  SyncWorker,
+} from '../src/modules/google-calendar/sync-worker.service.js';
 import { MaintenanceService } from '../src/modules/maintenance/maintenance.service.js';
 import { createTestApp, type TestApp } from './support/app.js';
 import {
@@ -88,7 +91,12 @@ describe('Google Calendar', () => {
     });
 
     it('stores the connection, creates a Chores calendar, and runs a first sync', async () => {
-      await createChore(tim, { name: 'Vacuum', estimatedMinutes: 20, intervalCount: 2, startDate: '2026-10-07' });
+      await createChore(tim, {
+        name: 'Vacuum',
+        estimatedMinutes: 20,
+        intervalCount: 2,
+        startDate: '2026-10-07',
+      });
       await connect(tim);
 
       expect(google.calendars.size).toBe(1);
@@ -136,7 +144,9 @@ describe('Google Calendar', () => {
 
     it('reports a declined consent screen and a failed code exchange', async () => {
       let state = await begin(tim);
-      const denied = await tim.client.get(`/google/callback?error=access_denied&state=${state}`).expect(302);
+      const denied = await tim.client
+        .get(`/google/callback?error=access_denied&state=${state}`)
+        .expect(302);
       expect(denied.headers.location).toBe('http://localhost:3000/settings?google=denied');
 
       state = await begin(tim);
@@ -201,7 +211,9 @@ describe('Google Calendar', () => {
       ]);
       const events = [...google.onlyCalendar.events.values()];
       const today = events.find((e) => e.date === '2026-10-07');
-      expect(today?.description).toBe('• Dishes (15 min)\n• Vacuum (20 min)\n\nhttp://localhost:3000');
+      expect(today?.description).toBe(
+        '• Dishes (15 min)\n• Vacuum (20 min)\n\nhttp://localhost:3000',
+      );
       const event = events.find((e) => e.title === 'Clean gutters');
       expect(event?.description).toBe(
         `Ladder is in the garage\n\nAbout 90 min\n\nhttp://localhost:3000/chores/${gutters.id}`,
@@ -209,7 +221,11 @@ describe('Google Calendar', () => {
     });
 
     it('a weekly chore due today also appears a week ahead, at the edge of the window', async () => {
-      await createChore(tim, { name: 'Vacuum', startDate: '2026-10-07', recurrenceBasis: 'DUE_DATE' });
+      await createChore(tim, {
+        name: 'Vacuum',
+        startDate: '2026-10-07',
+        recurrenceBasis: 'DUE_DATE',
+      });
       await connect(tim);
       expect(google.eventLines()).toEqual([
         '2026-10-07 Chores: 1 open to anyone',
@@ -247,7 +263,9 @@ describe('Google Calendar', () => {
 
       expect(await syncAfterChange()).toBe(1);
       expect(calendarCalls()).toEqual(['updateEvent']);
-      expect([...google.onlyCalendar.events.values()][0]?.description).toContain('• Hoover (20 min)');
+      expect([...google.onlyCalendar.events.values()][0]?.description).toContain(
+        '• Hoover (20 min)',
+      );
       expect((await connection(tim)).lastSyncDetail).toBe(
         '1 on the calendar: 0 added, 1 changed, 0 removed.',
       );
@@ -274,7 +292,10 @@ describe('Google Calendar', () => {
         onCalendar: true,
       });
       await connect(tim);
-      expect(google.eventLines()).toEqual(['2026-10-07 Chores: 1 open to anyone', '2026-10-07 Deep clean']);
+      expect(google.eventLines()).toEqual([
+        '2026-10-07 Chores: 1 open to anyone',
+        '2026-10-07 Deep clean',
+      ]);
 
       await tim.client.post(`/chores/${chore.id}/completions`, {}).expect(201);
       await syncAfterChange();
@@ -285,7 +306,12 @@ describe('Google Calendar', () => {
     });
 
     it('marks an overdue individual event and moves it to today', async () => {
-      await createChore(tim, { name: 'Deep clean', intervalUnit: 'MONTH', startDate: '2026-10-01', onCalendar: true });
+      await createChore(tim, {
+        name: 'Deep clean',
+        intervalUnit: 'MONTH',
+        startDate: '2026-10-01',
+        onCalendar: true,
+      });
       await connect(tim);
       expect(google.eventLines()).toEqual([
         '2026-10-07 Chores: 1 open to anyone',
@@ -294,11 +320,22 @@ describe('Google Calendar', () => {
     });
 
     it('lets each person choose the summary, the individual events, both, or neither', async () => {
-      await createChore(tim, { name: 'Deep clean', intervalUnit: 'MONTH', startDate: '2026-10-07', onCalendar: true });
+      await createChore(tim, {
+        name: 'Deep clean',
+        intervalUnit: 'MONTH',
+        startDate: '2026-10-07',
+        onCalendar: true,
+      });
       await connect(tim);
 
-      const noSummary = await tim.client.patch('/google/connection', { summaryEnabled: false }).expect(200);
-      expect(noSummary.body).toMatchObject({ summaryEnabled: false, eventsEnabled: true, syncPending: true });
+      const noSummary = await tim.client
+        .patch('/google/connection', { summaryEnabled: false })
+        .expect(200);
+      expect(noSummary.body).toMatchObject({
+        summaryEnabled: false,
+        eventsEnabled: true,
+        syncPending: true,
+      });
       await worker.runDue();
       expect(google.eventLines()).toEqual(['2026-10-07 Deep clean']);
 
@@ -326,7 +363,10 @@ describe('Google Calendar', () => {
       await connect(tim, 'tim@gmail.example');
       await connect(timberly, 'timberly@gmail.example');
       const [timCalendar, timberlyCalendar] = [...google.calendars.keys()] as [string, string];
-      expect(google.eventLines(timCalendar)).toEqual(['2026-10-07 Chores: 1', '2026-10-07 Deep clean']);
+      expect(google.eventLines(timCalendar)).toEqual([
+        '2026-10-07 Chores: 1',
+        '2026-10-07 Deep clean',
+      ]);
       expect(google.eventLines(timberlyCalendar)).toEqual([]);
 
       await tim.client.post(`/chores/${chore.id}/completions`, {}).expect(201);
@@ -355,7 +395,12 @@ describe('Google Calendar', () => {
 
   describe('keeping Google in step', () => {
     it('Sync now puts back an event that was deleted in Google', async () => {
-      await createChore(tim, { name: 'Deep clean', intervalUnit: 'MONTH', startDate: '2026-10-07', onCalendar: true });
+      await createChore(tim, {
+        name: 'Deep clean',
+        intervalUnit: 'MONTH',
+        startDate: '2026-10-07',
+        onCalendar: true,
+      });
       await connect(tim);
       const calendar = google.onlyCalendar;
       const [firstId] = [...calendar.events.keys()] as [string];
@@ -370,18 +415,29 @@ describe('Google Calendar', () => {
       const res = await tim.client.post('/google/sync').expect(200);
       expect(res.body.syncPending).toBe(true);
       await worker.runDue();
-      expect(google.eventLines()).toEqual(['2026-10-07 Chores: 1 open to anyone', '2026-10-07 Deep clean']);
+      expect(google.eventLines()).toEqual([
+        '2026-10-07 Chores: 1 open to anyone',
+        '2026-10-07 Deep clean',
+      ]);
     });
 
     it('recreates the Chores calendar if it was deleted in Google', async () => {
-      await createChore(tim, { name: 'Deep clean', intervalUnit: 'MONTH', startDate: '2026-10-07', onCalendar: true });
+      await createChore(tim, {
+        name: 'Deep clean',
+        intervalUnit: 'MONTH',
+        startDate: '2026-10-07',
+        onCalendar: true,
+      });
       await connect(tim);
       google.calendars.clear();
 
       await tim.client.post('/google/sync').expect(200);
       await worker.runDue();
       expect(google.calendars.size).toBe(1);
-      expect(google.eventLines()).toEqual(['2026-10-07 Chores: 1 open to anyone', '2026-10-07 Deep clean']);
+      expect(google.eventLines()).toEqual([
+        '2026-10-07 Chores: 1 open to anyone',
+        '2026-10-07 Deep clean',
+      ]);
       expect((await connection(tim)).lastSyncStatus).toBe('OK');
       expect(await t.prisma.calendarEventLink.count()).toBe(2);
     });
@@ -453,7 +509,7 @@ describe('Google Calendar', () => {
       const status = await connection(tim);
       expect(status).toMatchObject({
         lastSyncStatus: 'ERROR',
-        lastSyncDetail: 'Sync failed: Google is down',
+        lastSyncDetail: 'Google said: Google is down',
         syncPending: false,
       });
       t.clock.advance(120 * MINUTE);
@@ -533,7 +589,9 @@ describe('Google Calendar', () => {
     it('removes expired sessions, old finished jobs, and long-spent links', async () => {
       await connect(tim);
       const maintenance = t.app.get(MaintenanceService);
-      const link = await tim.client.post(`/members/${(await home.addMember('Timberly')).id}/password-reset`).expect(201);
+      const link = await tim.client
+        .post(`/members/${(await home.addMember('Timberly')).id}/password-reset`)
+        .expect(201);
       expect(link.body.token).toBeTruthy();
 
       expect(await maintenance.cleanUp()).toEqual({ sessions: 0, jobs: 0, links: 0 });

@@ -113,6 +113,15 @@ export class ActivityService {
     limit = DEFAULT_PAGE_SIZE,
   ): Promise<CompletionPage> {
     await this.chores.findRow(this.prisma, auth.householdId, choreId);
+    // The cursor must be one of this chore's own entries. Anything else, such
+    // as an ID from another household, is simply not found.
+    if (cursor) {
+      const start = await this.prisma.completion.findFirst({
+        where: { id: cursor, choreId, householdId: auth.householdId },
+        select: { id: true },
+      });
+      if (!start) throw notFound('Completion');
+    }
     const rows = await this.prisma.completion.findMany({
       where: { choreId, householdId: auth.householdId },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -215,7 +224,11 @@ export class ActivityService {
       const dueOn = facts.state.dueOn;
       if (!dueOn) throw conflict('That chore has no due date to skip.');
 
-      const data = { skippedOn: isoToDate(today), byMemberId: auth.memberId, createdAt: this.clock.now() };
+      const data = {
+        skippedOn: isoToDate(today),
+        byMemberId: auth.memberId,
+        createdAt: this.clock.now(),
+      };
       await tx.choreSkip.upsert({
         where: { choreId_occurrenceDueOn: { choreId: row.id, occurrenceDueOn: isoToDate(dueOn) } },
         create: { choreId: row.id, occurrenceDueOn: isoToDate(dueOn), ...data },
@@ -263,7 +276,11 @@ export class ActivityService {
       if (until <= dueOn) throw validationFailed('Pick a date after the due date', 'until');
       if (until < today) throw validationFailed('Pick today or a later date', 'until');
 
-      const data = { snoozedUntil: isoToDate(until), byMemberId: auth.memberId, createdAt: this.clock.now() };
+      const data = {
+        snoozedUntil: isoToDate(until),
+        byMemberId: auth.memberId,
+        createdAt: this.clock.now(),
+      };
       await tx.choreSnooze.upsert({
         where: { choreId_occurrenceDueOn: { choreId: row.id, occurrenceDueOn: isoToDate(dueOn) } },
         create: { choreId: row.id, occurrenceDueOn: isoToDate(dueOn), ...data },

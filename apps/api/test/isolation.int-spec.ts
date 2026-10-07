@@ -22,7 +22,8 @@ import { registeredRoutes } from './support/routes.js';
 
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 /** Which of the other household's records fills the `:id` in a path. */
-type Target = 'member' | 'area' | 'tag' | 'preset' | 'project' | 'chore' | 'subtask' | 'completion' | 'away';
+type Target =
+  'member' | 'area' | 'tag' | 'preset' | 'project' | 'chore' | 'subtask' | 'completion' | 'away';
 
 const ID_ROUTES: [Method, string, Target, Record<string, unknown>?][] = [
   ['patch', '/members/:id', 'member', { displayName: 'Renamed' }],
@@ -148,10 +149,15 @@ describe('household isolation', () => {
     const tag = (await them.client.post('/tags', { name: `${MARKER} tag` }).expect(201)).body;
     const preset = (
       await them.client
-        .post('/cadence-presets', { name: `${MARKER} preset`, intervalCount: 5, intervalUnit: 'DAY' })
+        .post('/cadence-presets', {
+          name: `${MARKER} preset`,
+          intervalCount: 5,
+          intervalUnit: 'DAY',
+        })
         .expect(201)
     ).body;
-    const project = (await them.client.post('/projects', { name: `${MARKER} project` }).expect(201)).body;
+    const project = (await them.client.post('/projects', { name: `${MARKER} project` }).expect(201))
+      .body;
     const chore = await createChore(them, {
       name: `${MARKER} chore`,
       notes: `${MARKER} notes`,
@@ -177,7 +183,9 @@ describe('household isolation', () => {
       await them.client.post(`/chores/${chore.id}/completions`, { actualMinutes: 12 }).expect(201)
     ).body.completion;
     const away = (
-      await them.client.post('/away-periods', { startsOn: '2026-11-01', endsOn: '2026-11-05' }).expect(201)
+      await them.client
+        .post('/away-periods', { startsOn: '2026-11-01', endsOn: '2026-11-05' })
+        .expect(201)
     ).body;
     await them.client.put('/me/calendar-filter', { areaIds: [area.id] }).expect(200);
 
@@ -234,7 +242,9 @@ describe('household isolation', () => {
       await them.client.get(`/chores/${ids.chore}`).expect(200);
       await them.client.get(`/chores/${ids.chore}/completions`).expect(200);
       await them.client.patch(`/areas/${ids.area}`, { name: `${MARKER} area` }).expect(200);
-      await them.client.patch(`/subtasks/${ids.subtask}`, { name: `${MARKER} subtask` }).expect(200);
+      await them.client
+        .patch(`/subtasks/${ids.subtask}`, { name: `${MARKER} subtask` })
+        .expect(200);
       await them.client.patch(`/completions/${ids.completion}`, { actualMinutes: 12 }).expect(200);
     });
   });
@@ -248,7 +258,12 @@ describe('household isolation', () => {
     });
 
     it('the other household does see its own rows on the same endpoints', async () => {
-      for (const path of ['/chores', '/areas', '/views/as-needed', '/reports/history?from=2026-01-01&to=2026-12-31&groupBy=chore']) {
+      for (const path of [
+        '/chores',
+        '/areas',
+        '/views/as-needed',
+        '/reports/history?from=2026-01-01&to=2026-12-31&groupBy=chore',
+      ]) {
         const res = await them.client.get(path).expect(200);
         expect(JSON.stringify(res.body)).toContain(MARKER);
       }
@@ -260,10 +275,35 @@ describe('household isolation', () => {
       ['a chore in their area', 'post', '/chores', () => choreBody({ areaId: ids.area })],
       ['a chore with their tag', 'post', '/chores', () => choreBody({ tagIds: [ids.tag] })],
       ['a chore in their project', 'post', '/chores', () => choreBody({ projectId: ids.project })],
-      ['a chore owned by their member', 'post', '/chores', () => choreBody({ assignmentKind: 'FIXED', ownerMemberId: ids.member })],
-      ['a rotation with their member', 'post', '/chores', () => choreBody({ assignmentKind: 'ROTATING', rotationMemberIds: [me.id, ids.member] })],
-      ['an away period for their member', 'post', '/away-periods', () => ({ memberId: ids.member, startsOn: '2026-11-01', endsOn: '2026-11-02' })],
-      ['a target share for their member', 'put', '/household/target-split', () => ({ shares: [{ memberId: me.id, targetSharePct: 50 }, { memberId: ids.member, targetSharePct: 50 }] })],
+      [
+        'a chore owned by their member',
+        'post',
+        '/chores',
+        () => choreBody({ assignmentKind: 'FIXED', ownerMemberId: ids.member }),
+      ],
+      [
+        'a rotation with their member',
+        'post',
+        '/chores',
+        () => choreBody({ assignmentKind: 'ROTATING', rotationMemberIds: [me.id, ids.member] }),
+      ],
+      [
+        'an away period for their member',
+        'post',
+        '/away-periods',
+        () => ({ memberId: ids.member, startsOn: '2026-11-01', endsOn: '2026-11-02' }),
+      ],
+      [
+        'a target share for their member',
+        'put',
+        '/household/target-split',
+        () => ({
+          shares: [
+            { memberId: me.id, targetSharePct: 50 },
+            { memberId: ids.member, targetSharePct: 50 },
+          ],
+        }),
+      ],
     ];
 
     it.each(cases)('%s', async (_label, method, path, body) => {
@@ -280,8 +320,12 @@ describe('household isolation', () => {
       await me.client.patch(`/chores/${chore.id}`, { areaId: ids.area }).expect(404);
       await me.client.patch(`/chores/${chore.id}`, { tagIds: [ids.tag] }).expect(404);
       await me.client.patch(`/chores/${chore.id}`, { projectId: ids.project }).expect(404);
-      await me.client.put(`/chores/${chore.id}/rotation`, { memberIds: [ids.member], rule: 'IN_TURN' }).expect(404);
-      await me.client.put(`/chores/${chore.id}/subtasks/order`, { subtaskIds: [ids.subtask] }).expect(400);
+      await me.client
+        .put(`/chores/${chore.id}/rotation`, { memberIds: [ids.member], rule: 'IN_TURN' })
+        .expect(404);
+      await me.client
+        .put(`/chores/${chore.id}/subtasks/order`, { subtaskIds: [ids.subtask] })
+        .expect(400);
       expect(await snapshot()).toEqual(before);
     });
   });
@@ -297,7 +341,9 @@ describe('household isolation', () => {
       projects: await p.project.findMany({ orderBy: { id: 'asc' } }),
       chores: await p.chore.findMany({ orderBy: { id: 'asc' } }),
       choreTags: await p.choreTag.count(),
-      rotation: await p.choreRotationMember.findMany({ orderBy: [{ choreId: 'asc' }, { position: 'asc' }] }),
+      rotation: await p.choreRotationMember.findMany({
+        orderBy: [{ choreId: 'asc' }, { position: 'asc' }],
+      }),
       subtasks: await p.subtask.findMany({ orderBy: { id: 'asc' } }),
       completions: await p.completion.findMany({ orderBy: { id: 'asc' } }),
       participants: await p.completionParticipant.count(),

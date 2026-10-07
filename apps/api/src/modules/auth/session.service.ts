@@ -5,6 +5,7 @@ import { Clock } from '../../common/clock.js';
 import { hashToken, newToken } from '../../common/crypto.js';
 import { PrismaService, type Db } from '../../prisma/prisma.service.js';
 
+/** The cookie's name over plain HTTP. See `AppConfig.sessionCookieName` for HTTPS. */
 export const SESSION_COOKIE = 'sid';
 export const SESSION_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 const EXTEND_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -48,8 +49,9 @@ export class SessionService {
    * Looks up the session behind a cookie token. Returns null when there is no
    * live session, the user has no household, or the member is deactivated.
    */
-  async resolve(token: string | undefined | null): Promise<AuthContext | null> {
-    if (!token) return null;
+  async resolve(token: unknown): Promise<AuthContext | null> {
+    // A cookie can be made to parse as an object. Only a plain string is a token.
+    if (typeof token !== 'string' || token === '' || token.length > 200) return null;
     const now = this.clock.now();
     const session = await this.prisma.session.findUnique({
       where: { tokenHash: hashToken(token) },
@@ -84,7 +86,11 @@ export class SessionService {
   }
 
   /** Ends every session for a user, optionally keeping one. */
-  async endAllForUser(userId: string, exceptSessionId?: string, db: Db = this.prisma): Promise<void> {
+  async endAllForUser(
+    userId: string,
+    exceptSessionId?: string,
+    db: Db = this.prisma,
+  ): Promise<void> {
     await db.session.deleteMany({
       where: { userId, ...(exceptSessionId ? { id: { not: exceptSessionId } } : {}) },
     });

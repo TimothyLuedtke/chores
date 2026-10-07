@@ -31,7 +31,9 @@ describe('households and members', () => {
 
     it('rejects a time zone that does not exist', async () => {
       const home = await createHousehold(t);
-      const res = await home.admin.client.patch('/household', { timezone: 'Not/AZone' }).expect(400);
+      const res = await home.admin.client
+        .patch('/household', { timezone: 'Not/AZone' })
+        .expect(400);
       expect(res.body.details[0].field).toBe('timezone');
     });
   });
@@ -43,7 +45,12 @@ describe('households and members', () => {
       await timberly.client.post('/members', { displayName: 'Kid' }).expect(403);
 
       const res = await home.admin.client.post('/members', { displayName: ' Kid ' }).expect(201);
-      expect(res.body).toMatchObject({ displayName: 'Kid', role: 'MEMBER', hasLogin: false, isActive: true });
+      expect(res.body).toMatchObject({
+        displayName: 'Kid',
+        role: 'MEMBER',
+        hasLogin: false,
+        isActive: true,
+      });
 
       const members = await timberly.client.get('/members').expect(200);
       expect(members.body).toHaveLength(3);
@@ -137,14 +144,20 @@ describe('households and members', () => {
       expect(afterThree.state.turnMemberId).toBe(home.admin.id);
 
       const afterSolo = (await home.admin.client.get(`/chores/${solo.id}`).expect(200)).body;
-      expect(afterSolo).toMatchObject({ assignmentKind: 'ANYONE', rotation: [], rotationRule: null });
+      expect(afterSolo).toMatchObject({
+        assignmentKind: 'ANYONE',
+        rotation: [],
+        rotationRule: null,
+      });
     });
 
     it('a deactivated member can be reactivated', async () => {
       const home = await createHousehold(t);
       const timberly = await home.addMember('Timberly');
       await home.admin.client.delete(`/members/${timberly.id}`).expect(204);
-      const res = await home.admin.client.patch(`/members/${timberly.id}`, { isActive: true }).expect(200);
+      const res = await home.admin.client
+        .patch(`/members/${timberly.id}`, { isActive: true })
+        .expect(200);
       expect(res.body.isActive).toBe(true);
       await anonymous(t)
         .post('/auth/login', { email: timberly.email, password: TEST_PASSWORD })
@@ -172,9 +185,7 @@ describe('households and members', () => {
       const home = await createHousehold(t);
       const timberly = await home.addMember('Timberly');
 
-      await timberly.client
-        .put('/household/target-split', { shares: [] })
-        .expect(403);
+      await timberly.client.put('/household/target-split', { shares: [] }).expect(403);
 
       const res = await home.admin.client
         .put('/household/target-split', {
@@ -226,13 +237,19 @@ describe('households and members', () => {
         { memberId: timberly.id, targetSharePct: 50 },
       ];
       await home.admin.client.put('/household/target-split', { shares }).expect(200);
-      const cleared = await home.admin.client.put('/household/target-split', { shares: [] }).expect(200);
-      expect(cleared.body.every((m: { targetSharePct: null }) => m.targetSharePct === null)).toBe(true);
+      const cleared = await home.admin.client
+        .put('/household/target-split', { shares: [] })
+        .expect(200);
+      expect(cleared.body.every((m: { targetSharePct: null }) => m.targetSharePct === null)).toBe(
+        true,
+      );
 
       await home.admin.client.put('/household/target-split', { shares }).expect(200);
       await home.admin.client.delete(`/members/${timberly.id}`).expect(204);
       const members = await home.admin.client.get('/members').expect(200);
-      expect(members.body.every((m: { targetSharePct: null }) => m.targetSharePct === null)).toBe(true);
+      expect(members.body.every((m: { targetSharePct: null }) => m.targetSharePct === null)).toBe(
+        true,
+      );
     });
   });
 
