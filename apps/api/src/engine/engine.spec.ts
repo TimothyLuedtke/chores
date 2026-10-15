@@ -200,6 +200,26 @@ describe('worked examples: whose turn', () => {
     expect(state.effectiveDueOn).toBe('2026-10-12');
     expect(state.turnMemberId).toBe('C');
     expect(state.status).toBe('UPCOMING');
+    expect(state.awaySkipped).toEqual([{ memberId: 'B', awayUntil: '2026-10-20' }]);
+  });
+
+  it('says who was passed over, through back-to-back away periods, and nobody otherwise', () => {
+    const threeWay = rotating(['A', 'B', 'C']);
+    const away: AwayFact[] = [
+      { memberId: 'A', startsOn: '2026-10-01', endsOn: '2026-10-06' },
+      { memberId: 'A', startsOn: '2026-10-07', endsOn: '2026-10-09' },
+      { memberId: 'B', startsOn: '2026-10-05', endsOn: '2026-10-05' },
+    ];
+    expect(computeState(input({ chore: threeWay, away })).awaySkipped).toEqual([
+      { memberId: 'A', awayUntil: '2026-10-09' },
+      { memberId: 'B', awayUntil: '2026-10-05' },
+    ]);
+    expect(computeState(input({ chore: threeWay })).awaySkipped).toEqual([]);
+    // As needed: the turn is for today, so today's away periods count.
+    const asNeeded = rotating(['A', 'B'], { repeatKind: 'AS_NEEDED' });
+    expect(computeState(input({ chore: asNeeded, away: away.slice(0, 2) })).awaySkipped).toEqual([
+      { memberId: 'A', awayUntil: '2026-10-09' },
+    ]);
   });
 
   it('fewest done, tie: the earlier person in the set order', () => {

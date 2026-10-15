@@ -1,5 +1,6 @@
 import type {
   AssignmentKind,
+  AwaySkipDto,
   ChoreStatus,
   ISODate,
   IntervalUnit,
@@ -96,6 +97,7 @@ export interface EngineState {
   lastDoneBy: string[];
   snoozedUntil: ISODate | null;
   suggestion: SuggestionDto | null;
+  awaySkipped: AwaySkipDto[];
 }
 
 /** A future occurrence, assuming each earlier one is done on its date. */

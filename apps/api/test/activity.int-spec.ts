@@ -492,7 +492,11 @@ describe('activity: check-off, skip, snooze', () => {
         rotationMemberIds: [tim.id, timberly.id, sam.id],
       });
       const done = await complete(tim, chore.id).expect(201);
-      expect(done.body.chore.state).toMatchObject({ dueOn: '2026-10-14', turnMemberId: timberly.id });
+      expect(done.body.chore.state).toMatchObject({
+        dueOn: '2026-10-14',
+        turnMemberId: timberly.id,
+        awaySkipped: [],
+      });
 
       await timberly.client
         .post('/away-periods', { startsOn: '2026-10-10', endsOn: '2026-10-20' })
@@ -502,6 +506,8 @@ describe('activity: check-off, skip, snooze', () => {
         effectiveDueOn: '2026-10-14',
         turnMemberId: sam.id,
         status: 'UPCOMING',
+        // Says why it is not Timberly's turn.
+        awaySkipped: [{ memberId: timberly.id, awayUntil: '2026-10-20' }],
       });
     });
 

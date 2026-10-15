@@ -249,6 +249,13 @@ export interface SuggestionDto {
   medianDays: number;
 }
 
+/** Someone a rotation passed over because they are away when the chore falls due. */
+export interface AwaySkipDto {
+  memberId: string;
+  /** Their last day away. */
+  awayUntil: ISODate;
+}
+
 /** Everything derived from a chore and its history. Computed on every read. */
 export interface ChoreState {
   /** Scheduled date of the current occurrence. */
@@ -265,6 +272,11 @@ export interface ChoreState {
   /** Set while the current occurrence is snoozed. */
   snoozedUntil: ISODate | null;
   suggestion: SuggestionDto | null;
+  /**
+   * Rotation members passed over for this turn because they are away, in turn
+   * order: the first is whose turn it would otherwise have been. Usually empty.
+   */
+  awaySkipped: AwaySkipDto[];
 }
 
 export interface RotationEntryDto {

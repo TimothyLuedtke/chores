@@ -19,6 +19,7 @@ const chore = {
     lastDoneBy: [],
     snoozedUntil: null,
     suggestion: null,
+    awaySkipped: [],
   },
 } satisfies CheckOffSheetProps['chore'];
 

@@ -288,6 +288,7 @@ describe('other helpers', () => {
         lastDoneBy: [],
         snoozedUntil: null,
         suggestion: null,
+        awaySkipped: [],
       },
       subtasks: [],
       recentCompletions: [],

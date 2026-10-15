@@ -54,6 +54,7 @@ export function toChoreState(state: EngineState): ChoreState {
     lastDoneBy: state.lastDoneBy,
     snoozedUntil: state.snoozedUntil,
     suggestion: state.suggestion,
+    awaySkipped: state.awaySkipped,
   };
 }
 

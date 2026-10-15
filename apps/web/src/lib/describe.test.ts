@@ -1,5 +1,6 @@
 import type { ChoreSchedule } from '@chores/shared';
 import {
+  describeAwaySkips,
   describeAssignment,
   describeInterval,
   describeSchedule,
@@ -188,5 +189,32 @@ describe('describeAssignment', () => {
         nameOf,
       ),
     ).toBe('Tim and Timberly, whoever has done it least goes next');
+  });
+});
+
+describe('describeAwaySkips', () => {
+  const names: Record<string, string> = { t: 'Tim', s: 'Sam', m: 'Timberly' };
+  const say = (skips: { memberId: string; awayUntil: string }[]) =>
+    describeAwaySkips(skips, (id) => names[id] ?? 'Someone', 'm', '2026-10-15');
+
+  it('says who is away, and until when', () => {
+    expect(say([])).toBe('');
+    expect(say([{ memberId: 't', awayUntil: '2026-10-18' }])).toBe('Tim is away until Oct 18');
+    expect(say([{ memberId: 'm', awayUntil: '2026-10-18' }])).toBe('you’re away until Oct 18');
+  });
+
+  it('puts several people together, with their own dates when they differ', () => {
+    expect(
+      say([
+        { memberId: 't', awayUntil: '2026-10-18' },
+        { memberId: 's', awayUntil: '2026-10-18' },
+      ]),
+    ).toBe('Tim and Sam are away until Oct 18');
+    expect(
+      say([
+        { memberId: 't', awayUntil: '2026-10-18' },
+        { memberId: 's', awayUntil: '2027-01-02' },
+      ]),
+    ).toBe('Tim is away until Oct 18 and Sam until Jan 2, 2027');
   });
 });

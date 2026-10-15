@@ -16,6 +16,7 @@ const state = (changes: Partial<ChoreState> = {}): ChoreState => ({
   lastDoneBy: [],
   snoozedUntil: null,
   suggestion: null,
+  awaySkipped: [],
   ...changes,
 });
 
@@ -130,6 +131,26 @@ describe('ChoreList', () => {
       url: String(url),
       body: init?.body ? JSON.parse(String(init.body)) : undefined,
     }));
+
+  it('says when someone was passed over because they are away', () => {
+    renderApp(
+      <ChoreList
+        today={TODAY}
+        chores={[
+          chore({
+            assignmentKind: 'ROTATING',
+            state: state({
+              turnMemberId: TIMBERLY.id,
+              awaySkipped: [{ memberId: TIM.id, awayUntil: '2026-10-18' }],
+            }),
+          }),
+        ]}
+      />,
+    );
+    const row = screen.getByRole('listitem');
+    expect(within(row).getByText('Timberly')).toBeInTheDocument();
+    expect(within(row).getByText('You’re away until Oct 18')).toBeInTheDocument();
+  });
 
   it('shows whose turn it is, the area, the time, and how many parts are ticked', () => {
     renderApp(

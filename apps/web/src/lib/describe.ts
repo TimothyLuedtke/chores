@@ -1,11 +1,13 @@
 import type {
+  AwaySkipDto,
   ChoreDto,
   ChoreSchedule,
+  ISODate,
   IntervalUnit,
   MemberDto,
   RotationRule,
 } from '@chores/shared';
-import { MONTH_SHORT, WEEKDAY_NAMES, formatDate } from './dates';
+import { MONTH_SHORT, WEEKDAY_NAMES, formatDate, formatDay } from './dates';
 
 const UNIT: Record<IntervalUnit, [string, string]> = {
   DAY: ['day', 'days'],
@@ -127,6 +129,36 @@ export function describeAssignment(
       return `${joinList(names)}, ${RULE[chore.rotationRule ?? 'IN_TURN']}`;
     }
   }
+}
+
+/**
+ * Who a rotation passed over for being away, to follow whose turn it is:
+ * "Tim is away until Oct 18", "you’re away until Oct 18", "Tim and Sam are
+ * away until Oct 18", or "Tim is away until Oct 18 and Sam until Oct 20".
+ * Empty when nobody was passed over.
+ */
+export function describeAwaySkips(
+  skips: AwaySkipDto[],
+  nameOf: (memberId: string) => string,
+  meId: string,
+  today: ISODate,
+): string {
+  const [first] = skips;
+  if (!first) return '';
+  const name = (memberId: string) => (memberId === meId ? 'you' : nameOf(memberId));
+  const until = (date: ISODate) => `until ${formatDay(date, today)}`;
+  const firstIs = first.memberId === meId ? 'you’re' : `${name(first.memberId)} is`;
+  if (skips.length === 1) return `${firstIs} away ${until(first.awayUntil)}`;
+  if (skips.every((skip) => skip.awayUntil === first.awayUntil)) {
+    return `${joinList(skips.map((skip) => name(skip.memberId)))} are away ${until(first.awayUntil)}`;
+  }
+  return joinList(
+    skips.map((skip, index) =>
+      index === 0
+        ? `${firstIs} away ${until(skip.awayUntil)}`
+        : `${name(skip.memberId)} ${until(skip.awayUntil)}`,
+    ),
+  );
 }
 
 /** "45 min", "1 hr", "1 hr 20 min". */

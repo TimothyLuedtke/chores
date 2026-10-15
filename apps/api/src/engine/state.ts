@@ -1,4 +1,4 @@
-import { intervalInDays, type ISODate, type SuggestionDto } from '@chores/shared';
+import { intervalInDays, type AwaySkipDto, type ISODate, type SuggestionDto } from '@chores/shared';
 import { addDays, diffDays, maxDate } from './dates.js';
 import { currentOccurrence, nextOccurrence } from './occurrences.js';
 import type {
@@ -84,6 +84,8 @@ interface Assignment {
   effectiveDueOn: ISODate;
   /** True when away mode moved the date. */
   paused: boolean;
+  /** Rotation members passed over because they are away, in turn order. */
+  awaySkipped: AwaySkipDto[];
 }
 
 /**
@@ -91,8 +93,8 @@ interface Assignment {
  *
  * - Fixed: the owner. If they are away on the due date, the chore waits until
  *   the day after they return.
- * - Rotating: away members are passed over. If every member is away, the
- *   chore waits for the first one back.
+ * - Rotating: away members are passed over, and listed so the app can say
+ *   why. If every member is away, the chore waits for the first one back.
  * - Anyone: no one, and away mode does not apply.
  */
 function assign(
@@ -102,19 +104,23 @@ function assign(
   away: AwayFact[],
   counts: Record<string, number>,
 ): Assignment {
-  if (chore.assignmentKind === 'ANYONE') {
-    return { turnMemberId: null, effectiveDueOn: dueOn, paused: false };
-  }
+  const nobody = { turnMemberId: null, effectiveDueOn: dueOn, paused: false, awaySkipped: [] };
+  if (chore.assignmentKind === 'ANYONE') return nobody;
 
   if (chore.assignmentKind === 'FIXED') {
     const owner = chore.ownerMemberId;
-    if (!owner) return { turnMemberId: null, effectiveDueOn: dueOn, paused: false };
+    if (!owner) return nobody;
     const available = firstAvailable(away, owner, dueOn);
-    return { turnMemberId: owner, effectiveDueOn: available, paused: available !== dueOn };
+    return {
+      turnMemberId: owner,
+      effectiveDueOn: available,
+      paused: available !== dueOn,
+      awaySkipped: [],
+    };
   }
 
   const rotation = orderedRotation(chore);
-  if (rotation.length === 0) return { turnMemberId: null, effectiveDueOn: dueOn, paused: false };
+  if (rotation.length === 0) return nobody;
 
   const order =
     chore.rotationRule === 'FEWEST_DONE'
@@ -122,7 +128,13 @@ function assign(
       : inTurnOrder(chore, rotation, lastCompletion);
 
   const present = order.find((memberId) => !isAway(away, memberId, dueOn));
-  if (present) return { turnMemberId: present, effectiveDueOn: dueOn, paused: false };
+  if (present) {
+    const awaySkipped = order.slice(0, order.indexOf(present)).map((memberId) => ({
+      memberId,
+      awayUntil: addDays(firstAvailable(away, memberId, dueOn), -1),
+    }));
+    return { turnMemberId: present, effectiveDueOn: dueOn, paused: false, awaySkipped };
+  }
 
   // Everyone is away: wait for the first one back.
   let best: { memberId: string; date: ISODate } | null = null;
@@ -130,9 +142,10 @@ function assign(
     const date = firstAvailable(away, memberId, dueOn);
     if (!best || date < best.date) best = { memberId, date };
   }
+  // The chore shows as paused until then, which says enough.
   return best
-    ? { turnMemberId: best.memberId, effectiveDueOn: best.date, paused: true }
-    : { turnMemberId: null, effectiveDueOn: dueOn, paused: false };
+    ? { turnMemberId: best.memberId, effectiveDueOn: best.date, paused: true, awaySkipped: [] }
+    : nobody;
 }
 
 // ---------------------------------------------------------------------------
@@ -275,6 +288,7 @@ export function computeState(input: EngineInput): EngineState {
       turnMemberId: null,
       urgency: null,
       snoozedUntil: null,
+      awaySkipped: [],
     };
   }
 
@@ -289,6 +303,7 @@ export function computeState(input: EngineInput): EngineState {
       turnMemberId: turn.turnMemberId,
       urgency: null,
       snoozedUntil: null,
+      awaySkipped: turn.awaySkipped,
     };
   }
 
@@ -316,6 +331,7 @@ export function computeState(input: EngineInput): EngineState {
     turnMemberId: assignment.turnMemberId,
     urgency: urgencyOf(current.periodStart, effectiveDueOn, today),
     snoozedUntil,
+    awaySkipped: assignment.awaySkipped,
   };
 }
 

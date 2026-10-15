@@ -17,6 +17,7 @@ import { cn } from '@/lib/cn';
 import { useHouseholdLists, useSession } from '@/lib/data';
 import { agoLabel, formatDate } from '@/lib/dates';
 import {
+  describeAwaySkips,
   describeAssignment,
   describeInterval,
   describeSchedule,
@@ -84,13 +85,18 @@ function ChoreDetail({ chore, today }: { chore: ChoreDetailDto; today: ISODate }
         ? `Due ${due.text === 'Tomorrow' ? 'tomorrow' : due.text}`
         : due.text;
 
+  // Why it is not the turn you might expect: someone ahead in the rotation is away.
+  const skipped = describeAwaySkips(
+    state.awaySkipped,
+    (id) => lists.members.find((m) => m.id === id)?.displayName ?? 'Someone',
+    member.id,
+    today,
+  );
   const whose =
     chore.assignmentKind === 'ANYONE'
       ? 'Anyone can do it'
       : turn
-        ? turn.id === member.id
-          ? 'Your turn'
-          : `${turn.displayName}’s turn`
+        ? `${turn.id === member.id ? 'Your turn' : `${turn.displayName}’s turn`}${skipped ? ` — ${skipped}` : ''}`
         : null;
 
   const setArchived = (value: boolean) =>
