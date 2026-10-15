@@ -21,6 +21,8 @@ export type Card = AssistantProposalDto & {
   edited: boolean;
   /** For a saved new chore, where it now lives. */
   savedChoreId: string | null;
+  /** For a check-off that was saved, the completion, so it can be undone. */
+  completionId: string | null;
 };
 
 export interface Turn {
@@ -76,6 +78,10 @@ export function failedTurn(text: string): Turn {
 
 export const isOpen = (card: Card) => card.status === 'pending';
 
+/** A change with nothing left in it has nothing to save. */
+export const hasSomethingToSave = (card: Card) =>
+  !(card.kind === 'update' && Object.keys(card.changes).length === 0);
+
 /**
  * What to send with the next message: the latest turns, as many as fit the
  * limits, and every card still waiting to be saved.
@@ -97,11 +103,16 @@ export function requestFor(conversation: Conversation): {
   const drafts = Object.values(conversation.cards)
     .filter(isOpen)
     .slice(-LIMITS.assistantDrafts)
-    .map((card): AssistantDraftInput =>
-      card.kind === 'create'
-        ? { id: card.id, kind: 'create', body: card.body }
-        : { id: card.id, kind: 'update', choreId: card.choreId, changes: card.changes },
-    );
+    .map((card): AssistantDraftInput => {
+      switch (card.kind) {
+        case 'create':
+          return { id: card.id, kind: 'create', body: card.body };
+        case 'update':
+          return { id: card.id, kind: 'update', choreId: card.choreId, changes: card.changes };
+        case 'complete':
+          return { id: card.id, kind: 'complete', choreId: card.choreId, body: card.body };
+      }
+    });
   return { messages, drafts };
 }
 
@@ -117,6 +128,7 @@ export function withReply(conversation: Conversation, reply: AssistantReplyDto):
       error: null,
       edited: false,
       savedChoreId: null,
+      completionId: null,
     };
   }
   const turn: Turn = {

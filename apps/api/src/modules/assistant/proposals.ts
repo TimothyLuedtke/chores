@@ -8,7 +8,9 @@ import {
   RECURRENCE_BASES,
   REPEAT_KINDS,
   ROTATION_RULES,
+  isISODate,
   type AssistantChanges,
+  type AssistantCompletion,
   type ChoreDto,
   type CreateChoreBody,
   type ISODate,
@@ -19,11 +21,14 @@ import {
   type ChoreShape,
   type ChoreShapeInput,
 } from '../chores/chore-rules.js';
+import { CreateCompletionDto } from '../activity/dto/activity.dto.js';
 import { CreateChoreDto, UpdateChoreDto } from '../chores/dto/chores.dto.js';
 
 /** What the model's answer is checked against: the household as it is now. */
 export interface HouseholdFacts {
   today: ISODate;
+  /** Who is talking: "I did it" means them. */
+  speakerId: string;
   memberIds: ReadonlySet<string>;
   areaIds: ReadonlySet<string>;
   tagIds: ReadonlySet<string>;
@@ -33,7 +38,8 @@ export interface HouseholdFacts {
 
 type Proposal =
   | { kind: 'create'; id: string; heard: string; body: CreateChoreBody }
-  | { kind: 'update'; id: string; heard: string; choreId: string; changes: AssistantChanges };
+  | { kind: 'update'; id: string; heard: string; choreId: string; changes: AssistantChanges }
+  | { kind: 'complete'; id: string; heard: string; choreId: string; body: AssistantCompletion };
 
 export type CheckedProposal = Proposal & { replaces: string | null };
 
@@ -46,7 +52,7 @@ export interface CheckedAnswer {
 /** An unsaved proposal still on screen, as far as the checks need to know. */
 export interface PendingDraft {
   id: string;
-  kind: 'create' | 'update';
+  kind: 'create' | 'update' | 'complete';
   choreId: string | null;
 }
 
@@ -310,6 +316,46 @@ function toUpdate(raw: Raw, heard: string, facts: HouseholdFacts): Proposal | st
   return { kind: 'update', id: randomUUID(), heard, choreId, changes };
 }
 
+const MAX_MINUTES = 24 * 60;
+
+/**
+ * A chore someone says is done. Who did it and when are checked here, against
+ * the household and the chore's history, the same way the check-off endpoint
+ * will check them when the person confirms.
+ */
+function toComplete(raw: Raw, heard: string, facts: HouseholdFacts): Proposal | string {
+  const choreId = str(raw.choreId);
+  const chore = choreId ? facts.chores.get(choreId) : undefined;
+  if (!choreId || !chore) {
+    return `Could not find the chore that was done${heard ? `: "${heard}"` : ''}.`;
+  }
+  const label = chore.name;
+  if (chore.state.status === 'FINISHED') return `${label} is already finished.`;
+
+  const named = strs(raw.doneBy) ?? [];
+  const doneBy = [...new Set(named)].filter((id) => facts.memberIds.has(id));
+  if (named.length > 0 && doneBy.length < new Set(named).size) {
+    return `${label}: someone named is not in this household.`;
+  }
+
+  const doneOn = str(raw.doneOn) ?? facts.today;
+  if (!isISODate(doneOn)) return `${label}: the day it was done is not a date.`;
+  if (doneOn > facts.today) return `${label} can't be marked done on a day still to come.`;
+  if (chore.state.lastDoneOn && doneOn < chore.state.lastDoneOn) {
+    return `${label}: that day is before the last time it was done.`;
+  }
+
+  const minutes = int(raw.minutesTaken);
+  const body: AssistantCompletion = {
+    doneBy: doneBy.length > 0 ? doneBy : [facts.speakerId],
+    doneOn,
+    actualMinutes: minutes !== null && minutes > 0 && minutes <= MAX_MINUTES ? minutes : null,
+  };
+  const problem = check(CreateCompletionDto, body);
+  if (problem) return `${label}: ${problem}`;
+  return { kind: 'complete', id: randomUUID(), heard, choreId, body };
+}
+
 /** The fields a proposal can carry, which is all a pending draft may show the model. */
 const DRAFT_FIELDS = [
   'name',
@@ -320,6 +366,9 @@ const DRAFT_FIELDS = [
   ...SCHEDULE_KEYS,
   ...ASSIGNMENT_KEYS,
   'rotationMemberIds',
+  'doneBy',
+  'doneOn',
+  'actualMinutes',
 ] as const;
 
 /** Copies the known fields of a draft, keeping only plain values of a sensible size. */
@@ -370,6 +419,19 @@ export function readDrafts(
       if (!choreId || !facts.chores.has(choreId)) continue;
       pending.push({ id, kind: 'update', choreId });
       forModel.push({ id, action: 'update', choreId, ...draftFields(draft.changes) });
+    } else if (draft.kind === 'complete') {
+      const choreId = str(draft.choreId);
+      if (!choreId || !facts.chores.has(choreId)) continue;
+      pending.push({ id, kind: 'complete', choreId });
+      // Named as the model writes it.
+      const { actualMinutes, ...fields } = draftFields(draft.body);
+      forModel.push({
+        id,
+        action: 'complete',
+        choreId,
+        ...fields,
+        minutesTaken: actualMinutes ?? 0,
+      });
     }
   }
   return { pending, forModel };
@@ -379,8 +441,8 @@ export function readDrafts(
  * Turns the model's answer into proposals the household can apply. Anything
  * that names a record outside the household, or would not save, becomes a
  * note instead. A proposal may take the place of one still pending; a second
- * change to a chore that already has a pending change always does. Nothing
- * here writes to the database.
+ * change to a chore, or a second check-off of it, always replaces the pending
+ * one. Nothing here writes to the database.
  */
 export function checkAnswer(
   answer: unknown,
@@ -394,8 +456,12 @@ export function checkAnswer(
   }
 
   const pendingIds = new Set(pending.map((draft) => draft.id));
-  const pendingForChore = new Map(
-    pending.filter((draft) => draft.choreId).map((draft) => [draft.choreId, draft.id]),
+  // Keyed by what is proposed and for which chore: a change and a check-off
+  // of the same chore can both be pending.
+  const pendingFor = new Map(
+    pending
+      .filter((draft) => draft.choreId)
+      .map((draft) => [`${draft.kind}:${draft.choreId}`, draft.id]),
   );
   const replaced = new Set<string>();
   const seen = new Set<string>();
@@ -408,17 +474,25 @@ export function checkAnswer(
       break;
     }
     const heard = clip(str(raw.heard) ?? '');
-    const action = raw.action === 'update' ? 'update' : raw.action === 'create' ? 'create' : null;
-    if (!action) continue;
-    const result = action === 'create' ? toCreate(raw, heard, facts) : toUpdate(raw, heard, facts);
+    const result =
+      raw.action === 'create'
+        ? toCreate(raw, heard, facts)
+        : raw.action === 'update'
+          ? toUpdate(raw, heard, facts)
+          : raw.action === 'complete'
+            ? toComplete(raw, heard, facts)
+            : null;
     if (result === null) continue;
     if (typeof result === 'string') {
       notUnderstood.push(clip(result));
       continue;
     }
+    if (result.kind !== 'create') {
+      const key = `${result.kind}:${result.choreId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
     if (result.kind === 'update') {
-      if (seen.has(result.choreId)) continue;
-      seen.add(result.choreId);
       if (strs(raw.subtasks)?.length) {
         notUnderstood.push(
           clip(`${facts.chores.get(result.choreId)?.name}: add steps on the chore's own page.`),
@@ -427,8 +501,9 @@ export function checkAnswer(
     }
     let replaces = str(raw.replaces);
     if (replaces && !pendingIds.has(replaces)) replaces = null;
-    if (!replaces && result.kind === 'update')
-      replaces = pendingForChore.get(result.choreId) ?? null;
+    if (!replaces && result.kind !== 'create') {
+      replaces = pendingFor.get(`${result.kind}:${result.choreId}`) ?? null;
+    }
     if (replaces && replaced.has(replaces)) replaces = null;
     if (replaces) replaced.add(replaces);
     proposals.push({ ...result, replaces });

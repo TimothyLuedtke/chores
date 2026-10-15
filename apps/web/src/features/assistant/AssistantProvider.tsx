@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { useLocation } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import type { AssistantReplyDto, ChoreDetailDto } from '@chores/shared';
+import type { AssistantReplyDto, ChoreDetailDto, CompletionResultDto } from '@chores/shared';
 import { api, errorMessage } from '@/lib/apiClient';
 import { qk } from '@/lib/queryKeys';
 import { useToast } from '@/components/Toast';
@@ -18,6 +18,7 @@ import { AssistantSheet } from './AssistantSheet';
 import {
   EMPTY,
   failedTurn,
+  hasSomethingToSave,
   isOpen,
   loadConversation,
   requestFor,
@@ -53,6 +54,8 @@ export interface AssistantControls {
   startOver: () => void;
   save: (cardId: string) => Promise<void>;
   saveAll: () => Promise<void>;
+  /** Takes back a check-off saved from a card, which can then be saved again. */
+  undo: (cardId: string) => Promise<void>;
   dismiss: (cardId: string) => void;
   /** Puts the person's own version of a card in its place. */
   edit: (cardId: string, change: Partial<Card>) => void;
@@ -130,6 +133,16 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
           update((current) =>
             withCard(current, cardId, { status: 'saved', savedChoreId: chore.id }),
           );
+        } else if (card.kind === 'complete') {
+          // Names the occurrence the card was about: if someone checked it off
+          // in the meantime, this one is refused instead of counted twice.
+          const result = await api.post<CompletionResultDto>(
+            `/chores/${card.choreId}/completions`,
+            { ...card.body, occurrenceDueOn: card.current.state.dueOn },
+          );
+          update((current) =>
+            withCard(current, cardId, { status: 'saved', completionId: result.completion.id }),
+          );
         } else {
           const chore = await api.patch<ChoreDetailDto>(`/chores/${card.choreId}`, card.changes);
           // A form showing this chore reloads from the saved version.
@@ -150,9 +163,16 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
 
   const save = useCallback(
     async (cardId: string) => {
-      const name = latest.current.cards[cardId];
-      if (await saveOne(cardId)) {
-        toast({ message: name?.kind === 'create' ? `Added: ${name.body.name}` : 'Change saved' });
+      const card = latest.current.cards[cardId];
+      if (card && (await saveOne(cardId))) {
+        toast({
+          message:
+            card.kind === 'create'
+              ? `Added: ${card.body.name}`
+              : card.kind === 'complete'
+                ? `Done: ${card.current.name}`
+                : 'Change saved',
+        });
       }
       void invalidateChoreData(queryClient);
     },
@@ -163,12 +183,29 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   const saveAll = useCallback(async () => {
     let saved = 0;
     for (const card of Object.values(latest.current.cards).filter(isOpen)) {
-      if (card.kind === 'update' && Object.keys(card.changes).length === 0) continue;
+      if (!hasSomethingToSave(card)) continue;
       if (await saveOne(card.id)) saved += 1;
     }
     if (saved > 0) toast({ message: saved === 1 ? 'Saved 1 change' : `Saved ${saved} changes` });
     void invalidateChoreData(queryClient);
   }, [queryClient, saveOne, toast]);
+
+  const undo = useCallback(
+    async (cardId: string) => {
+      const card = latest.current.cards[cardId];
+      if (!card || card.kind !== 'complete' || !card.completionId) return;
+      try {
+        await api.delete(`/completions/${card.completionId}`);
+        update((current) =>
+          withCard(current, cardId, { status: 'pending', completionId: null, error: null }),
+        );
+      } catch (error) {
+        update((current) => withCard(current, cardId, { error: errorMessage(error) }));
+      }
+      void invalidateChoreData(queryClient);
+    },
+    [queryClient, update],
+  );
 
   const dismiss = useCallback(
     (cardId: string) => update((current) => withCard(current, cardId, { status: 'dismissed' })),
@@ -213,6 +250,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
             startOver,
             save,
             saveAll,
+            undo,
             dismiss,
             edit,
           }}

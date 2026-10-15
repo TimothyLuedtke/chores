@@ -23,6 +23,11 @@ export interface CheckOffSheetProps {
   onSubmit: (body: NonNullable<CheckOffInput['body']>) => void;
   pending?: boolean;
   error?: unknown;
+  /** Who, when, and how long, to start from. Defaults to "me, today". */
+  initial?: { doneBy: string[]; doneOn: ISODate; actualMinutes: number | null };
+  /** The sheet's title and button, when it is not checking the chore off straight away. */
+  title?: string;
+  submitLabel?: string;
 }
 
 /**
@@ -40,11 +45,21 @@ export function CheckOffSheet({
   onSubmit,
   pending = false,
   error,
+  initial,
+  title,
+  submitLabel,
 }: CheckOffSheetProps) {
-  const [doneBy, setDoneBy] = useState<string[]>([meId]);
-  const [showMore, setShowMore] = useState(false);
-  const [doneOn, setDoneOn] = useState(today);
-  const [minutes, setMinutes] = useState('');
+  const [doneBy, setDoneBy] = useState<string[]>(initial?.doneBy ?? [meId]);
+  // An earlier day or a time to start from is shown, not tucked away.
+  const [showMore, setShowMore] = useState(
+    Boolean(initial && (initial.doneOn !== today || initial.actualMinutes !== null)),
+  );
+  const [doneOn, setDoneOn] = useState(initial?.doneOn ?? today);
+  const [minutes, setMinutes] = useState(
+    initial?.actualMinutes === null || initial?.actualMinutes === undefined
+      ? ''
+      : String(initial.actualMinutes),
+  );
 
   const toggle = (memberId: string) =>
     setDoneBy((current) =>
@@ -87,12 +102,12 @@ export function CheckOffSheet({
     <Sheet
       open={open}
       onOpenChange={onOpenChange}
-      title={`Check off ${chore.name}`}
+      title={title ?? `Check off ${chore.name}`}
       footer={
         <>
           <Button onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button variant="primary" pending={pending} onClick={submit}>
-            {together ? 'Done together' : 'Done'}
+            {submitLabel ?? (together ? 'Done together' : 'Done')}
           </Button>
         </>
       }

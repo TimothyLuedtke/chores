@@ -1,13 +1,14 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Check, Pencil, Plus, X } from 'lucide-react';
+import { Check, CircleCheck, Pencil, Plus, Undo2, X } from 'lucide-react';
 import type { AssistantChanges, ChoreDetailDto, ChoreDto } from '@chores/shared';
 import { cn } from '@/lib/cn';
-import { useAreas, useMembers, useTags } from '@/lib/data';
+import { useAreas, useMembers, useSession, useTags } from '@/lib/data';
+import { addDays, formatDay } from '@/lib/dates';
 import { describeAssignment, describeSchedule, formatMinutes, joinList } from '@/lib/describe';
 import { Button, IconButton } from '@/components/Button';
 import { scheduleOf } from '@/features/chores/choreFormValues';
-import { bodyToForm, withChanges, type Card } from './conversation';
+import { bodyToForm, hasSomethingToSave, withChanges, type Card } from './conversation';
 
 const SCHEDULE_KEYS = [
   'startDate',
@@ -160,46 +161,106 @@ function ChangeDetails({
   );
 }
 
+/** Who did it, when, and whose turn it was when that was someone else. */
+function DoneDetails({ card, names }: { card: Extract<Card, { kind: 'complete' }>; names: Names }) {
+  const { member, today } = useSession();
+  const { body, current } = card;
+  const name = (id: string) => (id === member.id ? 'You' : names.member(id));
+  const when =
+    body.doneOn === today
+      ? 'Today'
+      : body.doneOn === addDays(today, -1)
+        ? 'Yesterday'
+        : formatDay(body.doneOn, today);
+  const turnOf = current.assignmentKind === 'ANYONE' ? null : current.state.turnMemberId;
+  const someoneElsesTurn = turnOf !== null && !body.doneBy.includes(turnOf);
+  return (
+    <dl>
+      <Row label="Who">
+        {joinList(body.doneBy.map(name))}
+        {body.doneBy.length > 1 ? <span className="text-ink-soft">, together</span> : null}
+      </Row>
+      <Row label="When">{when}</Row>
+      {someoneElsesTurn ? (
+        <Row label="Turn">
+          It was {turnOf === member.id ? 'your' : `${names.member(turnOf)}’s`} turn
+        </Row>
+      ) : null}
+      {body.actualMinutes ? <Row label="Took">{formatMinutes(body.actualMinutes)}</Row> : null}
+    </dl>
+  );
+}
+
+/** How each kind of card looks and what its button says. */
+const KINDS = {
+  create: {
+    label: 'New chore',
+    Icon: Plus,
+    tone: 'text-celadon',
+    edge: 'border-l-celadon',
+    save: 'Save',
+    saved: 'Saved',
+  },
+  update: {
+    label: 'Change',
+    Icon: Pencil,
+    tone: 'text-cobalt',
+    edge: 'border-l-cobalt',
+    save: 'Save',
+    saved: 'Saved',
+  },
+  complete: {
+    label: 'Mark done',
+    Icon: CircleCheck,
+    tone: 'text-plum',
+    edge: 'border-l-plum',
+    save: 'Mark done',
+    saved: 'Marked done',
+  },
+} as const;
+
 const STATUS_LABEL: Partial<Record<Card['status'], string>> = {
   saving: 'Saving…',
-  saved: 'Saved',
   dismissed: 'Dismissed',
   replaced: 'Replaced below',
 };
 
 /**
- * One proposed new chore or change, set apart from the messages around it.
- * Pressing it opens the chore form to adjust it; nothing is saved until Save.
+ * One proposed new chore, change, or check-off, set apart from the messages
+ * around it. Pressing it opens a form to adjust it; nothing is saved until
+ * its button is pressed.
  */
 export function ProposalCard({
   card,
   onEdit,
   onSave,
   onDismiss,
+  onUndo,
 }: {
   card: Card;
   onEdit: () => void;
   onSave: () => void;
   onDismiss: () => void;
+  onUndo: () => void;
 }) {
   const names = useNames();
-  const isNew = card.kind === 'create';
-  const title = isNew ? card.body.name : card.current.name;
+  const kind = KINDS[card.kind];
+  const title = card.kind === 'create' ? card.body.name : card.current.name;
   const open = card.status === 'pending';
   const closed = card.status === 'dismissed' || card.status === 'replaced';
-  const nothingToSave = card.kind === 'update' && Object.keys(card.changes).length === 0;
-  const status = STATUS_LABEL[card.status];
+  const nothingToSave = !hasSomethingToSave(card);
+  const status = card.status === 'saved' ? kind.saved : STATUS_LABEL[card.status];
 
   const summary = (
     <>
       <p
         className={cn(
           'flex items-center gap-1.5 text-xs font-semibold tracking-wide uppercase',
-          isNew ? 'text-celadon' : 'text-cobalt',
+          kind.tone,
         )}
       >
-        {isNew ? <Plus aria-hidden size={14} /> : <Pencil aria-hidden size={14} />}
-        {isNew ? 'New chore' : 'Change'}
+        <kind.Icon aria-hidden size={14} />
+        {kind.label}
         {card.edited && open ? (
           <span className="font-medium text-ink-soft normal-case"> · edited by you</span>
         ) : null}
@@ -209,6 +270,8 @@ export function ProposalCard({
         <div className="mt-1.5">
           {card.kind === 'create' ? (
             <NewChoreDetails card={card} names={names} />
+          ) : card.kind === 'complete' ? (
+            <DoneDetails card={card} names={names} />
           ) : (
             <ChangeDetails current={card.current} changes={card.changes} names={names} />
           )}
@@ -219,10 +282,10 @@ export function ProposalCard({
 
   return (
     <article
-      aria-label={`${isNew ? 'New chore' : 'Change'}: ${title}`}
+      aria-label={`${kind.label}: ${title}`}
       className={cn(
-        'rounded-lg border border-l-4 bg-surface shadow-sm',
-        isNew ? 'border-line border-l-celadon' : 'border-line border-l-cobalt',
+        'rounded-lg border border-l-4 border-line bg-surface shadow-sm',
+        kind.edge,
         closed && 'opacity-60 shadow-none',
       )}
     >
@@ -255,7 +318,7 @@ export function ProposalCard({
               disabled={nothingToSave}
               icon={<Check aria-hidden size={16} />}
             >
-              Save
+              {kind.save}
             </Button>
             <Button
               size="sm"
@@ -282,10 +345,24 @@ export function ProposalCard({
               ) : null}
               {status}
             </span>
+            {card.status === 'saved' && card.kind === 'complete' ? (
+              <Button
+                size="sm"
+                variant="quiet"
+                onClick={onUndo}
+                icon={<Undo2 aria-hidden size={16} />}
+                className="ml-auto"
+              >
+                Undo
+              </Button>
+            ) : null}
             {card.status === 'saved' ? (
               <Link
                 to={`/chores/${card.kind === 'create' ? card.savedChoreId : card.choreId}`}
-                className="ml-auto px-2 py-1.5 text-sm font-semibold text-cobalt hover:underline"
+                className={cn(
+                  'px-2 py-1.5 text-sm font-semibold text-cobalt hover:underline',
+                  card.kind !== 'complete' && 'ml-auto',
+                )}
               >
                 Open chore
               </Link>

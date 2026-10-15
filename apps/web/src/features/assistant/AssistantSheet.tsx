@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { ArrowUp, Mic, RotateCcw, Sparkles, Square } from 'lucide-react';
 import { LIMITS } from '@chores/shared';
 import { cn } from '@/lib/cn';
-import { useSession } from '@/lib/data';
+import { useMembers, useSession } from '@/lib/data';
 import { plural } from '@/lib/describe';
 import { Button, IconButton } from '@/components/Button';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { Sheet } from '@/components/Sheet';
+import { CheckOffSheet } from '@/features/chores/CheckOffSheet';
 import { ChoreForm } from '@/features/chores/ChoreForm';
 import {
   changedFields,
@@ -16,25 +17,60 @@ import {
 } from '@/features/chores/choreFormValues';
 import type { AssistantControls } from './AssistantProvider';
 import { ProposalCard } from './ProposalCard';
-import { bodyToForm, isOpen, withChanges, type Card } from './conversation';
+import { bodyToForm, hasSomethingToSave, isOpen, withChanges, type Card } from './conversation';
 import { useDictation } from './useDictation';
 
 const EXAMPLES = [
   'Vacuum the living room every Saturday. Sam and I take turns.',
-  'Clean the gutters in April and October.',
+  'I did the dishes last night, and Timberly took out the trash.',
   'Move taking out the bins to Thursday nights.',
 ];
 
-/** The chore form, opened over the conversation to adjust one card. Saves nothing itself. */
-function EditCard({
-  card,
-  onDone,
-  onClose,
-}: {
-  card: Card;
+type EditProps<K extends Card['kind']> = {
+  card: Extract<Card, { kind: K }>;
   onDone: (change: Partial<Card>) => void;
   onClose: () => void;
-}) {
+};
+
+/** The check-off sheet, opened over the conversation to adjust who did a chore and when. */
+function EditCheckOff({ card, onDone, onClose }: EditProps<'complete'>) {
+  const { today, member } = useSession();
+  const members = useMembers().data ?? [];
+  return (
+    <CheckOffSheet
+      open
+      onOpenChange={(open) => !open && onClose()}
+      chore={card.current}
+      members={members.filter((m) => m.isActive)}
+      meId={member.id}
+      today={today}
+      initial={card.body}
+      title={`Adjust: ${card.current.name}`}
+      submitLabel="Done"
+      onSubmit={(body) =>
+        onDone({
+          body: {
+            doneBy: body.doneBy ?? [member.id],
+            doneOn: body.doneOn ?? today,
+            actualMinutes: body.actualMinutes ?? null,
+          },
+        })
+      }
+    />
+  );
+}
+
+/** Opens the right form for a card: the check-off sheet, or the chore form. Saves nothing itself. */
+function EditCard({ card, onDone, onClose }: EditProps<Card['kind']>) {
+  return card.kind === 'complete' ? (
+    <EditCheckOff card={card} onDone={onDone} onClose={onClose} />
+  ) : (
+    <EditChore card={card} onDone={onDone} onClose={onClose} />
+  );
+}
+
+/** The chore form, opened over the conversation to adjust one card. */
+function EditChore({ card, onDone, onClose }: EditProps<'create' | 'update'>) {
   const { today } = useSession();
   // The form's starting point, and for a change, the chore it is measured against.
   const [start] = useState<{ initial: ChoreFormValues; baseline: ChoreFormValues | null }>(() =>
@@ -191,9 +227,7 @@ export function AssistantSheet({
   const [confirmStartOver, setConfirmStartOver] = useState(false);
 
   const cards = Object.values(conversation.cards);
-  const waiting = cards.filter(
-    (card) => isOpen(card) && !(card.kind === 'update' && Object.keys(card.changes).length === 0),
-  );
+  const waiting = cards.filter((card) => isOpen(card) && hasSomethingToSave(card));
   const saving = cards.some((card) => card.status === 'saving');
   const editingCard = editing ? conversation.cards[editing] : undefined;
 
@@ -203,7 +237,7 @@ export function AssistantSheet({
       onOpenChange={onOpenChange}
       wide
       title="Assistant"
-      description="Add or change chores by saying what you want. Nothing is saved until you press Save."
+      description="Add chores, change them, or say what’s been done. Nothing is saved until you confirm it."
       footer={
         <div className="flex w-full flex-col gap-2">
           {waiting.length > 0 ? (
@@ -231,8 +265,8 @@ export function AssistantSheet({
               What should change?
             </p>
             <p className="mt-1 text-ink-soft">
-              Describe chores to add, or changes to the ones you have. You’ll see each one as a card
-              to check, adjust, and save. For example:
+              Describe chores to add, changes to the ones you have, or what’s been done and by whom.
+              You’ll see each one as a card to check, adjust, and confirm. For example:
             </p>
             <ul className="mt-2 flex flex-col gap-1.5">
               {EXAMPLES.map((example) => (
@@ -303,6 +337,7 @@ export function AssistantSheet({
                     card={card}
                     onEdit={() => setEditing(id)}
                     onSave={() => void controls.save(id)}
+                    onUndo={() => void controls.undo(id)}
                     onDismiss={() => controls.dismiss(id)}
                   />
                 ) : null;

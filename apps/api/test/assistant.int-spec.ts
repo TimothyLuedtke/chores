@@ -14,6 +14,7 @@ import { FakeAi } from './support/fake-ai.js';
 /** One change as the model writes it: every key present, empty when not said. */
 function change(overrides: Record<string, unknown>): Record<string, unknown> {
   const text = [
+    'replaces',
     'choreId',
     'heard',
     'name',
@@ -26,9 +27,17 @@ function change(overrides: Record<string, unknown>): Record<string, unknown> {
     'assignmentKind',
     'ownerMemberId',
     'rotationRule',
+    'doneOn',
   ];
-  const numbers = ['estimatedMinutes', 'intervalCount', 'dayOfMonth', 'nthWeek', 'nthWeekday'];
-  const lists = ['tagIds', 'weekdays', 'months', 'rotationMemberIds', 'subtasks'];
+  const numbers = [
+    'estimatedMinutes',
+    'intervalCount',
+    'dayOfMonth',
+    'nthWeek',
+    'nthWeekday',
+    'minutesTaken',
+  ];
+  const lists = ['tagIds', 'weekdays', 'months', 'rotationMemberIds', 'subtasks', 'doneBy'];
   return {
     action: 'create',
     ...Object.fromEntries(text.map((k) => [k, ''])),
@@ -217,6 +226,56 @@ describe('Assistant', () => {
       reply: 'Made it 25 minutes.',
       proposals: [{ kind: 'update', replaces: 'draft-1', changes: { estimatedMinutes: 25 } }],
     });
+  });
+
+  it('proposes chores as done, by whoever did them, and the card checks off as it stands', async () => {
+    const timberly = await home.addMember('Timberly');
+    const dishes = await createChore(tim, {
+      name: 'Do the dishes',
+      assignmentKind: 'ROTATING',
+      rotationMemberIds: [tim.id, timberly.id],
+    });
+    ai.answer = {
+      reply: 'Here are the dishes to mark done by Timberly. That was your turn.',
+      changes: [
+        change({
+          action: 'complete',
+          choreId: dishes.id,
+          doneBy: [timberly.id],
+          heard: 'Timberly did the dishes',
+        }),
+      ],
+    };
+    const res = await tim.client
+      .post('/assistant/messages', said('Timberly did the dishes'))
+      .expect(200);
+
+    // The model is told whose turn it is and when it was last done.
+    expect(ai.lastHousehold().chores).toEqual([
+      expect.objectContaining({ id: dishes.id, turnMemberId: tim.id, lastDoneOn: null }),
+    ]);
+    const [card] = res.body.proposals;
+    expect(card).toMatchObject({
+      kind: 'complete',
+      choreId: dishes.id,
+      body: { doneBy: [timberly.id], doneOn: '2026-10-07', actualMinutes: null },
+      current: { id: dishes.id, state: { turnMemberId: tim.id } },
+    });
+    // Nothing was checked off yet.
+    expect(await t.prisma.completion.count()).toBe(0);
+
+    const done = await tim.client
+      .post(`/chores/${dishes.id}/completions`, {
+        ...card.body,
+        occurrenceDueOn: card.current.state.dueOn,
+      })
+      .expect(201);
+    expect(done.body.completion).toMatchObject({
+      participantIds: [timberly.id],
+      doneOn: '2026-10-07',
+    });
+    // Timberly did it on Tim's turn: the turn passes to whoever follows Timberly, which is Tim.
+    expect(done.body.chore.state.turnMemberId).toBe(tim.id);
   });
 
   it('checks the conversation before calling the model', async () => {

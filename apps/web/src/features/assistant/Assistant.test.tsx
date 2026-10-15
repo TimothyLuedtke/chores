@@ -116,9 +116,13 @@ describe('the assistant', () => {
         const next = replies.shift() ?? { reply: 'Done.', proposals: [], notUnderstood: [] };
         return next instanceof Response ? next : json(next);
       }
+      if (init?.method === 'POST' && path.endsWith('/completions')) {
+        return json({ completion: { id: 'done-1' }, chore: vacuum }, 201);
+      }
       if (init?.method === 'POST')
         return json({ ...vacuum, id: 'c-new', name: 'Clean the gutters' }, 201);
       if (init?.method === 'PATCH') return json({ ...vacuum, assignmentKind: 'ROTATING' });
+      if (init?.method === 'DELETE') return json(vacuum);
       return json([]);
     });
   });
@@ -256,6 +260,73 @@ describe('the assistant', () => {
     expect(saves()[0]).toMatchObject({
       method: 'POST',
       body: { name: 'Clear the gutters', intervalCount: 6, months: [4, 10] },
+    });
+  });
+
+  it('shows chores said to be done, by whoever did them, and marks them done only when confirmed', async () => {
+    const myTurn = {
+      ...vacuum,
+      assignmentKind: 'ROTATING',
+      state: { dueOn: TODAY, turnMemberId: TIM.id },
+    };
+    replies = [
+      {
+        reply: 'Here’s the vacuuming to mark done by Timberly. That was your turn.',
+        notUnderstood: [],
+        proposals: [
+          {
+            kind: 'complete',
+            id: 'd1',
+            heard: 'Timberly vacuumed yesterday',
+            replaces: null,
+            choreId: vacuum.id,
+            body: { doneBy: [TIMBERLY.id], doneOn: '2026-10-06', actualMinutes: null },
+            current: myTurn as unknown as ChoreDetailDto,
+          },
+        ],
+      },
+    ];
+    const user = open();
+    await user.click(await screen.findByRole('button', { name: 'Ask the assistant' }));
+    await say(user, 'Timberly vacuumed yesterday');
+
+    const card = await screen.findByRole('article', { name: 'Mark done: Vacuum' });
+    expect(within(card).getByText('Timberly')).toBeInTheDocument();
+    expect(within(card).getByText('Yesterday')).toBeInTheDocument();
+    expect(within(card).getByText('It was your turn')).toBeInTheDocument();
+
+    // Adjust it in the check-off sheet: Tim helped.
+    await user.click(within(card).getByRole('button', { name: 'Edit' }));
+    const sheet = screen.getByRole('dialog', { name: 'Adjust: Vacuum' });
+    expect(within(sheet).getByRole('checkbox', { name: 'Timberly' })).toBeChecked();
+    expect(within(sheet).getByLabelText('Done on')).toHaveValue('2026-10-06');
+    await user.click(within(sheet).getByRole('checkbox', { name: /Tim \(you\)/ }));
+    await user.click(within(sheet).getByRole('button', { name: 'Done' }));
+    expect(within(card).getByText('You and Timberly')).toBeInTheDocument();
+    expect(within(card).queryByText('It was your turn')).not.toBeInTheDocument();
+    expect(saves()).toEqual([]);
+
+    await user.click(within(card).getByRole('button', { name: 'Mark done' }));
+    expect(await within(card).findByText('Marked done')).toBeInTheDocument();
+    expect(saves()).toEqual([
+      {
+        method: 'POST',
+        url: `/api/v1/chores/${vacuum.id}/completions`,
+        body: {
+          doneBy: [TIM.id, TIMBERLY.id],
+          doneOn: '2026-10-06',
+          actualMinutes: null,
+          occurrenceDueOn: TODAY,
+        },
+      },
+    ]);
+
+    await user.click(within(card).getByRole('button', { name: 'Undo' }));
+    expect(await within(card).findByRole('button', { name: 'Mark done' })).toBeInTheDocument();
+    expect(requests().filter((r) => r.method === 'DELETE')[0]).toEqual({
+      method: 'DELETE',
+      url: '/api/v1/completions/done-1',
+      body: undefined,
     });
   });
 

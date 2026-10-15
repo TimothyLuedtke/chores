@@ -44,6 +44,11 @@ function choreForModel(chore: ChoreDto) {
     rotationMemberIds: [...chore.rotation]
       .sort((a, b) => a.position - b.position)
       .map((entry) => entry.memberId),
+    // What it takes to understand "I did the dishes, it was Timberly's turn".
+    turnMemberId: chore.state.turnMemberId,
+    dueOn: chore.state.effectiveDueOn,
+    status: chore.state.status,
+    lastDoneOn: chore.state.lastDoneOn,
   };
 }
 
@@ -114,6 +119,7 @@ export class AssistantService {
 
     const facts: HouseholdFacts = {
       today,
+      speakerId: auth.memberId,
       memberIds: new Set(members.map((m) => m.id)),
       areaIds: new Set(areas.map((a) => a.id)),
       tagIds: new Set(tags.map((t) => t.id)),

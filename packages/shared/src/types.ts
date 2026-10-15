@@ -647,10 +647,19 @@ export interface AssistantMessageInput {
 /** The changes a proposal may make to an existing chore. It never archives one. */
 export type AssistantChanges = Omit<UpdateChoreBody, 'archived'>;
 
+/** A check-off the assistant proposes. Every field is filled in, so the card shows it all. */
+export interface AssistantCompletion {
+  /** Who did it. More than one means done together. */
+  doneBy: string[];
+  doneOn: ISODate;
+  actualMinutes: number | null;
+}
+
 /** A proposal still on screen and not yet saved, so the assistant can revise it. */
 export type AssistantDraftInput =
   | { id: string; kind: 'create'; body: CreateChoreBody }
-  | { id: string; kind: 'update'; choreId: string; changes: AssistantChanges };
+  | { id: string; kind: 'update'; choreId: string; changes: AssistantChanges }
+  | { id: string; kind: 'complete'; choreId: string; body: AssistantCompletion };
 
 export interface AssistantRequestBody {
   /** The conversation so far, oldest first. The last message is the person's. */
@@ -682,6 +691,16 @@ export type AssistantProposalDto = (
       /** Only the fields that change. */
       changes: AssistantChanges;
       /** The chore as it is now, to show next to the change. */
+      current: ChoreDetailDto;
+    }
+  | {
+      /** Marks an existing chore done, through the usual check-off. */
+      kind: 'complete';
+      id: string;
+      heard: string;
+      choreId: string;
+      body: AssistantCompletion;
+      /** The chore as it is now: its turn, and the occurrence being checked off. */
       current: ChoreDetailDto;
     }
 ) & {

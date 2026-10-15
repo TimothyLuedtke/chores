@@ -35,17 +35,50 @@ function chore(overrides: Partial<ChoreDto> = {}): ChoreDto {
     subtaskCount: 0,
     subtasksTicked: 0,
     frequency: 'WEEKLY',
-    state: {} as ChoreDto['state'],
+    state: {
+      status: 'UPCOMING',
+      turnMemberId: null,
+      lastDoneOn: '2026-10-10',
+    } as ChoreDto['state'],
     ...overrides,
   };
 }
 
 const facts: HouseholdFacts = {
   today: '2026-10-14',
+  speakerId: TIM,
   memberIds: new Set([TIM, TIMBERLY]),
   areaIds: new Set(['area-kitchen']),
   tagIds: new Set(['tag-weekly']),
-  chores: new Map([['chore-vacuum', chore()]]),
+  chores: new Map([
+    ['chore-vacuum', chore()],
+    [
+      'chore-bins',
+      chore({
+        id: 'chore-bins',
+        name: 'Take out the bins',
+        assignmentKind: 'ROTATING',
+        state: {
+          status: 'DUE_TODAY',
+          turnMemberId: TIMBERLY,
+          lastDoneOn: '2026-10-07',
+        } as ChoreDto['state'],
+      }),
+    ],
+    [
+      'chore-paint',
+      chore({
+        id: 'chore-paint',
+        name: 'Paint the fence',
+        repeatKind: 'ONE_TIME',
+        state: {
+          status: 'FINISHED',
+          turnMemberId: null,
+          lastDoneOn: '2026-10-01',
+        } as ChoreDto['state'],
+      }),
+    ],
+  ]),
 };
 
 /** One change as the model writes it: every key present, empty when not said. */
@@ -75,6 +108,9 @@ function change(overrides: Record<string, unknown>): Record<string, unknown> {
     rotationRule: '',
     rotationMemberIds: [],
     subtasks: [],
+    doneBy: [],
+    doneOn: '',
+    minutesTaken: 0,
     ...overrides,
   };
 }
@@ -272,6 +308,98 @@ describe('checking the model’s answer', () => {
       );
       expect(proposals[0]).toMatchObject({ changes: { name: 'Hoover' } });
       expect(proposals[0]).not.toHaveProperty('changes.archived');
+    });
+  });
+
+  describe('chores someone says are done', () => {
+    const done = (overrides: Record<string, unknown>) =>
+      change({ action: 'complete', choreId: 'chore-bins', ...overrides });
+
+    it('records who actually did it, even on someone else’s turn, and today by default', () => {
+      const { proposals } = checkAnswer(answer(done({ doneBy: [TIM] })), facts);
+      expect(proposals).toEqual([
+        expect.objectContaining({
+          kind: 'complete',
+          choreId: 'chore-bins',
+          body: { doneBy: [TIM], doneOn: '2026-10-14', actualMinutes: null },
+        }),
+      ]);
+    });
+
+    it('takes the speaker when nobody is named, and keeps together, an earlier day, and minutes', () => {
+      expect(checkAnswer(answer(done({})), facts).proposals[0]).toMatchObject({
+        body: { doneBy: [TIM] },
+      });
+      expect(
+        checkAnswer(
+          answer(done({ doneBy: [TIMBERLY, TIM, TIMBERLY], doneOn: '2026-10-13', minutesTaken: 15 })),
+          facts,
+        ).proposals[0],
+      ).toMatchObject({ body: { doneBy: [TIMBERLY, TIM], doneOn: '2026-10-13', actualMinutes: 15 } });
+    });
+
+    it('turns what would not save into a note', () => {
+      const { proposals, notUnderstood } = checkAnswer(
+        answer(
+          done({ doneBy: ['member-stranger'] }),
+          done({ choreId: 'chore-vacuum', doneOn: '2026-10-15' }),
+          done({ choreId: 'chore-vacuum', doneOn: '2026-10-09' }),
+          done({ choreId: 'chore-vacuum', doneOn: 'last week' }),
+          done({ choreId: 'chore-paint' }),
+          done({ choreId: 'chore-next-door', heard: 'their lawn' }),
+        ),
+        facts,
+      );
+      expect(proposals).toEqual([]);
+      expect(notUnderstood).toEqual([
+        'Take out the bins: someone named is not in this household.',
+        "Vacuum can't be marked done on a day still to come.",
+        'Vacuum: that day is before the last time it was done.',
+        'Vacuum: the day it was done is not a date.',
+        'Paint the fence is already finished.',
+        'Could not find the chore that was done: "their lawn".',
+      ]);
+    });
+
+    it('can change a chore and mark it done in one answer, but marks each chore done once', () => {
+      const { proposals } = checkAnswer(
+        answer(
+          done({}),
+          done({ doneBy: [TIMBERLY] }),
+          change({ action: 'update', choreId: 'chore-bins', estimatedMinutes: 10 }),
+        ),
+        facts,
+      );
+      expect(proposals.map((p) => p.kind)).toEqual(['complete', 'update']);
+    });
+
+    it('replaces a pending check-off of the same chore, and shows drafts to the model', () => {
+      const pending = [{ id: 'draft-bins', kind: 'complete' as const, choreId: 'chore-bins' }];
+      expect(
+        checkAnswer(answer(done({ doneBy: [TIMBERLY] })), facts, pending).proposals[0],
+      ).toMatchObject({ replaces: 'draft-bins', body: { doneBy: [TIMBERLY] } });
+      expect(
+        readDrafts(
+          [
+            {
+              id: 'draft-bins',
+              kind: 'complete',
+              choreId: 'chore-bins',
+              body: { doneBy: [TIM], doneOn: '2026-10-14', actualMinutes: 5 },
+            },
+          ],
+          facts,
+        ).forModel,
+      ).toEqual([
+        {
+          id: 'draft-bins',
+          action: 'complete',
+          choreId: 'chore-bins',
+          doneBy: [TIM],
+          doneOn: '2026-10-14',
+          minutesTaken: 5,
+        },
+      ]);
     });
   });
 

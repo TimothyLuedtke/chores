@@ -21,7 +21,7 @@ It replaces a Google Sheet and an AppSheet front end, and it is also a working e
 - **A calendar** with month, week, and list layouts, and filters that are saved for each person.
 - **Reports.** What each person did and how long it took, the split against a target, and what is coming up.
 - **Google Calendar**, optional and per person. Chores are copied one way into a calendar of their own.
-- **An assistant**, optional. A short conversation, typed or spoken, in which an AI model proposes new chores and changes to existing ones as cards you can adjust and save.
+- **An assistant**, optional. A short conversation, typed or spoken, in which an AI model proposes new chores, changes to existing ones, and check-offs ("I did the dishes, Timberly took out the trash") as cards you can adjust and confirm.
 - **Live updates** between everyone in the household.
 - **Installable** on a phone's home screen, with light and dark modes.
 
@@ -148,9 +148,10 @@ To switch it on you need a Google Cloud project of your own:
 When an AI provider is set up, a sparkles button appears on Today, the Chores list, New chore, and each chore's edit screen. It opens a conversation. Someone types, or presses the microphone and talks, and the assistant answers in a sentence or two with a card for each chore it would add or change. A change shows the chore before and after.
 
 - **Cards are drafts.** Pressing a card opens the normal chore form with it filled in, to adjust anything; **Done** puts that version back in the conversation. **Save** on a card, or **Save all** under the conversation, saves through the usual chore endpoints. Nothing is saved before that, and the assistant never archives a chore.
+- **Saying what's been done** gives a **Mark done** card for each chore: who did it (the speaker, someone else, or several people together), the day, and, when it was someone else's turn, whose. Pressing it opens the usual check-off sheet to adjust those. **Mark done** checks it off through the usual endpoint, naming the occurrence the card was about, so a chore someone checked off in the meantime is refused rather than counted twice. A marked card has an **Undo**.
 - **It is a conversation.** Each message carries the conversation so far and the cards not yet saved, so "make that one weekly instead" revises the card in place. Opened from a chore's edit screen, "this" means that chore, and the form reloads if a change to it is saved from the conversation. The conversation lasts for the browser tab, until **Start over**.
 - **Speech to text** uses the browser's own speech recognition, where it has it (Chrome, Edge, Safari; not Firefox). Chrome sends the audio to Google to transcribe, and Safari to Apple or the device. The phone keyboard's microphone works everywhere.
-- **What leaves the server:** the conversation, the unsaved cards, today's date and time zone, and the household's member names and the names, schedules, and turn order of its chores, areas, and tags. Nothing about accounts, completions, or history is sent. The words are not logged.
+- **What leaves the server:** the conversation, the unsaved cards, today's date and time zone, and the household's member names and the names, schedules, and turn order of its chores, areas, and tags, with whose turn each chore is now and the last day it was done. Nothing about accounts is sent, and no history beyond that last day. The words are not logged.
 - **What comes back is checked** like any other request: a proposal that names a chore, person, area, or tag outside the household, or would not save, becomes a "Not done" note instead.
 - **Providers.** The AI sits behind one small interface (`apps/api/src/modules/assistant/ai-provider.ts`): instructions and a JSON Schema in, JSON out. Anthropic is the only provider so far, using structured outputs so the answer always has the right shape. Another provider is one class and one case in `assistant.module.ts`.
 
