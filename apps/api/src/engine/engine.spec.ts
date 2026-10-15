@@ -625,6 +625,27 @@ describe('rotation', () => {
 describe('away mode on a fixed chore', () => {
   const fixed = chore({ assignmentKind: 'FIXED', ownerMemberId: 'A' });
 
+  it('gives the owner’s last day away, as needed or on a date, and nothing when they are home', () => {
+    const away: AwayFact[] = [{ memberId: 'A', startsOn: '2026-10-01', endsOn: '2026-10-08' }];
+    const owned = chore({ assignmentKind: 'FIXED', ownerMemberId: 'A' });
+    expect(computeState(input({ chore: owned, away })).ownerAwayUntil).toBe('2026-10-08');
+    const asNeeded = chore({
+      assignmentKind: 'FIXED',
+      ownerMemberId: 'A',
+      repeatKind: 'AS_NEEDED',
+    });
+    const state = computeState(input({ chore: asNeeded, away }));
+    expect(state).toMatchObject({
+      status: 'NO_DATE',
+      turnMemberId: 'A',
+      ownerAwayUntil: '2026-10-08',
+    });
+    expect(
+      computeState(input({ chore: asNeeded, away, today: '2026-10-09' })).ownerAwayUntil,
+    ).toBeNull();
+    expect(computeState(input({ chore: rotating(['A', 'B']), away })).ownerAwayUntil).toBeNull();
+  });
+
   it('walks through back-to-back away periods', () => {
     const away: AwayFact[] = [
       { memberId: 'A', startsOn: '2026-10-01', endsOn: '2026-10-06' },

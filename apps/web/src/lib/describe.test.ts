@@ -1,5 +1,6 @@
 import type { ChoreSchedule } from '@chores/shared';
 import {
+  awayNote,
   describeAwaySkips,
   describeAssignment,
   describeInterval,
@@ -216,5 +217,31 @@ describe('describeAwaySkips', () => {
         { memberId: 's', awayUntil: '2027-01-02' },
       ]),
     ).toBe('Tim is away until Oct 18 and Sam until Jan 2, 2027');
+  });
+});
+
+describe('awayNote', () => {
+  const nameOf = (id: string) => ({ t: 'Tim', m: 'Timberly' })[id] ?? 'Someone';
+  const state = (changes: object) =>
+    ({ turnMemberId: 't', awaySkipped: [], ownerAwayUntil: null, ...changes }) as never;
+
+  it('says a one-person chore’s owner is away, and who a rotation passed over', () => {
+    const fixed = {
+      assignmentKind: 'FIXED' as const,
+      state: state({ ownerAwayUntil: '2026-10-18' }),
+    };
+    expect(awayNote(fixed, nameOf, 'm', '2026-10-15')).toBe('away until Oct 18');
+    expect(awayNote(fixed, nameOf, 't', '2026-10-15')).toBe('you’re away until Oct 18');
+    const rotating = {
+      assignmentKind: 'ROTATING' as const,
+      state: state({
+        turnMemberId: 'm',
+        awaySkipped: [{ memberId: 't', awayUntil: '2026-10-18' }],
+      }),
+    };
+    expect(awayNote(rotating, nameOf, 'm', '2026-10-15')).toBe('Tim is away until Oct 18');
+    expect(awayNote({ assignmentKind: 'FIXED', state: state({}) }, nameOf, 'm', '2026-10-15')).toBe(
+      '',
+    );
   });
 });

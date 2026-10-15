@@ -277,6 +277,11 @@ export interface ChoreState {
    * order: the first is whose turn it would otherwise have been. Usually empty.
    */
   awaySkipped: AwaySkipDto[];
+  /**
+   * A one-person chore only: the owner's last day away, when they are away on
+   * the day it falls due (today, for an as-needed chore). Null otherwise.
+   */
+  ownerAwayUntil: ISODate | null;
 }
 
 export interface RotationEntryDto {

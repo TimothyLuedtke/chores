@@ -525,12 +525,14 @@ describe('activity: check-off, skip, snooze', () => {
         effectiveDueOn: '2026-10-21',
         status: 'PAUSED',
         turnMemberId: timberly.id,
+        ownerAwayUntil: '2026-10-20',
       });
 
       await timberly.client.delete(`/away-periods/${away.body.id}`).expect(204);
       expect((await getChore(chore.id)).state).toMatchObject({
         effectiveDueOn: '2026-10-12',
         status: 'UPCOMING',
+        ownerAwayUntil: null,
       });
     });
   });

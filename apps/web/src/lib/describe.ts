@@ -161,6 +161,29 @@ export function describeAwaySkips(
   );
 }
 
+/**
+ * What follows whose turn it is when someone's away dates change it: who a
+ * rotation passed over ("Tim is away until Oct 18"), or, for a one-person
+ * chore, that its owner is away ("away until Oct 18", "you’re away until
+ * Oct 18"). Empty when nobody's away dates matter.
+ */
+export function awayNote(
+  chore: Pick<ChoreDto, 'assignmentKind' | 'state'>,
+  nameOf: (memberId: string) => string,
+  meId: string,
+  today: ISODate,
+): string {
+  const { state } = chore;
+  if (chore.assignmentKind === 'ROTATING') {
+    return describeAwaySkips(state.awaySkipped, nameOf, meId, today);
+  }
+  if (chore.assignmentKind === 'FIXED' && state.ownerAwayUntil) {
+    const until = `until ${formatDay(state.ownerAwayUntil, today)}`;
+    return state.turnMemberId === meId ? `you’re away ${until}` : `away ${until}`;
+  }
+  return '';
+}
+
 /** "45 min", "1 hr", "1 hr 20 min". */
 export function formatMinutes(minutes: number): string {
   const rounded = Math.round(minutes);

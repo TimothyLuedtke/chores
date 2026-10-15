@@ -98,6 +98,7 @@ export interface EngineState {
   snoozedUntil: ISODate | null;
   suggestion: SuggestionDto | null;
   awaySkipped: AwaySkipDto[];
+  ownerAwayUntil: ISODate | null;
 }
 
 /** A future occurrence, assuming each earlier one is done on its date. */

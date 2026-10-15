@@ -17,7 +17,7 @@ import { cn } from '@/lib/cn';
 import { useHouseholdLists, useSession } from '@/lib/data';
 import { agoLabel, formatDate } from '@/lib/dates';
 import {
-  describeAwaySkips,
+  awayNote,
   describeAssignment,
   describeInterval,
   describeSchedule,
@@ -85,9 +85,9 @@ function ChoreDetail({ chore, today }: { chore: ChoreDetailDto; today: ISODate }
         ? `Due ${due.text === 'Tomorrow' ? 'tomorrow' : due.text}`
         : due.text;
 
-  // Why it is not the turn you might expect: someone ahead in the rotation is away.
-  const skipped = describeAwaySkips(
-    state.awaySkipped,
+  // Why the turn is not what you might expect: someone's away dates change it.
+  const skipped = awayNote(
+    chore,
     (id) => lists.members.find((m) => m.id === id)?.displayName ?? 'Someone',
     member.id,
     today,

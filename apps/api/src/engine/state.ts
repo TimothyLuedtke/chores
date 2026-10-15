@@ -86,6 +86,8 @@ interface Assignment {
   paused: boolean;
   /** Rotation members passed over because they are away, in turn order. */
   awaySkipped: AwaySkipDto[];
+  /** A fixed chore's owner's last day away, when they are away on the date. */
+  ownerAwayUntil: ISODate | null;
 }
 
 /**
@@ -104,18 +106,26 @@ function assign(
   away: AwayFact[],
   counts: Record<string, number>,
 ): Assignment {
-  const nobody = { turnMemberId: null, effectiveDueOn: dueOn, paused: false, awaySkipped: [] };
+  const nobody = {
+    turnMemberId: null,
+    effectiveDueOn: dueOn,
+    paused: false,
+    awaySkipped: [],
+    ownerAwayUntil: null,
+  };
   if (chore.assignmentKind === 'ANYONE') return nobody;
 
   if (chore.assignmentKind === 'FIXED') {
     const owner = chore.ownerMemberId;
     if (!owner) return nobody;
     const available = firstAvailable(away, owner, dueOn);
+    const paused = available !== dueOn;
     return {
       turnMemberId: owner,
       effectiveDueOn: available,
-      paused: available !== dueOn,
+      paused,
       awaySkipped: [],
+      ownerAwayUntil: paused ? addDays(available, -1) : null,
     };
   }
 
@@ -133,7 +143,13 @@ function assign(
       memberId,
       awayUntil: addDays(firstAvailable(away, memberId, dueOn), -1),
     }));
-    return { turnMemberId: present, effectiveDueOn: dueOn, paused: false, awaySkipped };
+    return {
+      turnMemberId: present,
+      effectiveDueOn: dueOn,
+      paused: false,
+      awaySkipped,
+      ownerAwayUntil: null,
+    };
   }
 
   // Everyone is away: wait for the first one back.
@@ -144,7 +160,13 @@ function assign(
   }
   // The chore shows as paused until then, which says enough.
   return best
-    ? { turnMemberId: best.memberId, effectiveDueOn: best.date, paused: true, awaySkipped: [] }
+    ? {
+        turnMemberId: best.memberId,
+        effectiveDueOn: best.date,
+        paused: true,
+        awaySkipped: [],
+        ownerAwayUntil: null,
+      }
     : nobody;
 }
 
@@ -289,6 +311,7 @@ export function computeState(input: EngineInput): EngineState {
       urgency: null,
       snoozedUntil: null,
       awaySkipped: [],
+      ownerAwayUntil: null,
     };
   }
 
@@ -304,6 +327,7 @@ export function computeState(input: EngineInput): EngineState {
       urgency: null,
       snoozedUntil: null,
       awaySkipped: turn.awaySkipped,
+      ownerAwayUntil: turn.ownerAwayUntil,
     };
   }
 
@@ -332,6 +356,7 @@ export function computeState(input: EngineInput): EngineState {
     urgency: urgencyOf(current.periodStart, effectiveDueOn, today),
     snoozedUntil,
     awaySkipped: assignment.awaySkipped,
+    ownerAwayUntil: assignment.ownerAwayUntil,
   };
 }
 

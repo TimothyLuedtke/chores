@@ -5,7 +5,7 @@ import type { ChoreDto, ISODate } from '@chores/shared';
 import { cn } from '@/lib/cn';
 import { useHouseholdLists, useSession, type HouseholdLists } from '@/lib/data';
 import { agoPhrase, dueLabel, formatDate } from '@/lib/dates';
-import { describeAwaySkips, formatMinutes } from '@/lib/describe';
+import { awayNote, formatMinutes } from '@/lib/describe';
 import { useOnline } from '@/lib/useOnline';
 import { MemberName } from '@/components/Avatar';
 import { CheckButton } from '@/components/Dish';
@@ -83,9 +83,9 @@ export function ChoreRow({
   const turn = chore.state.turnMemberId
     ? lists.members.find((m) => m.id === chore.state.turnMemberId)
     : null;
-  // Said after whose turn it is, when someone ahead of them in the rotation is away.
-  const skipped = describeAwaySkips(
-    chore.state.awaySkipped,
+  // Said after whose turn it is, when someone's away dates change it.
+  const skipped = awayNote(
+    chore,
     (id) => lists.members.find((m) => m.id === id)?.displayName ?? 'Someone',
     meId,
     today,
