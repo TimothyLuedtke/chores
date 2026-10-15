@@ -15,6 +15,7 @@ import { LoggingInterceptor } from './common/interceptors/logging.interceptor.js
 import { AppConfigModule } from './config/app-config.module.js';
 import { AppConfig } from './config/app-config.service.js';
 import { ActivityModule } from './modules/activity/activity.module.js';
+import { AssistantModule } from './modules/assistant/assistant.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { ChoresModule } from './modules/chores/chores.module.js';
 import { GoogleCalendarModule } from './modules/google-calendar/google-calendar.module.js';
@@ -74,6 +75,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     ReportsModule,
     LiveModule,
     GoogleCalendarModule,
+    AssistantModule,
     MaintenanceModule,
     HealthModule,
   ],

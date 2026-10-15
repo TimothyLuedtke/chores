@@ -121,6 +121,9 @@ const SELF_SCOPED_ROUTES: string[] = [
   'PATCH /google/connection',
   'POST /google/sync',
   'DELETE /google/connection',
+  // Proposals only ever name the caller's own chores: see assistant.int-spec.ts.
+  'GET /assistant',
+  'POST /assistant/proposals',
 ];
 
 const MARKER = 'ZZ-OTHER-HOUSEHOLD';

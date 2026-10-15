@@ -99,6 +99,25 @@ describe('validateEnv', () => {
     });
   });
 
+  it('switches the assistant off by default, and needs a key when a provider is set', () => {
+    expect(validateEnv(production())).toMatchObject({
+      aiProvider: null,
+      aiModel: null,
+      aiApiKey: null,
+      aiHourlyLimit: 30,
+    });
+    expect(() => validateEnv(production({ AI_PROVIDER: 'anthropic' }))).toThrow(/AI_API_KEY/);
+    expect(() => validateEnv(production({ AI_PROVIDER: 'someone', AI_API_KEY: 'k' }))).toThrow(
+      /AI_PROVIDER must be one of anthropic/,
+    );
+    expect(() => validateEnv(production({ AI_HOURLY_LIMIT: '0' }))).toThrow(/AI_HOURLY_LIMIT/);
+    expect(
+      validateEnv(
+        production({ AI_PROVIDER: 'Anthropic', AI_API_KEY: 'k', AI_MODEL: 'claude-sonnet-5-5' }),
+      ),
+    ).toMatchObject({ aiProvider: 'anthropic', aiModel: 'claude-sonnet-5-5', aiApiKey: 'k' });
+  });
+
   it('reads how many proxies to trust, and trusts none by default', () => {
     expect(validateEnv(production({ TRUST_PROXY: '1' })).trustProxy).toBe(1);
     for (const value of ['-1', 'true', '1.5', '99']) {

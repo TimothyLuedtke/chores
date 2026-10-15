@@ -91,6 +91,13 @@ export const routes: RouteObject[] = [
                   })),
               },
               {
+                path: '/chores/voice',
+                lazy: () =>
+                  import('@/features/assistant/AssistantPage').then((m) => ({
+                    Component: m.AssistantPage,
+                  })),
+              },
+              {
                 path: '/chores/:id',
                 lazy: () =>
                   import('@/features/chores/ChoreDetailPage').then((m) => ({

@@ -38,6 +38,7 @@ export const qk = {
     workload: (days: number) => ['reports', 'workload', days] as const,
   },
   google: ['google'] as const,
+  assistant: ['assistant'] as const,
 };
 
 type Key = readonly unknown[];

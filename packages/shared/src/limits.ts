@@ -14,4 +14,6 @@ export const LIMITS = {
   listItems: 200,
   /** Entries one calendar request may return. */
   calendarEntries: 20_000,
+  /** Characters one assistant request may carry: a few minutes of speech. */
+  assistantText: 4000,
 } as const;

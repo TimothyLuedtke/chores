@@ -21,6 +21,7 @@
     "owner:reset-password": "node dist/cli/reset-password.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "0.133.0",
     "@chores/shared": "workspace:*",
     "@nestjs/common": "^12.1.2",
     "@nestjs/config": "^12.0.1",

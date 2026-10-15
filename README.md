@@ -21,6 +21,7 @@ It replaces a Google Sheet and an AppSheet front end, and it is also a working e
 - **A calendar** with month, week, and list layouts, and filters that are saved for each person.
 - **Reports.** What each person did and how long it took, the split against a target, and what is coming up.
 - **Google Calendar**, optional and per person. Chores are copied one way into a calendar of their own.
+- **Say what to change**, optional. Describe chores in your own words, by typing or with the phone keyboard's microphone, and an AI model turns them into new chores and changes to existing ones for you to check before anything is saved.
 - **Live updates** between everyone in the household.
 - **Installable** on a phone's home screen, with light and dark modes.
 
@@ -97,6 +98,9 @@ Everything is set through environment variables. In development they are read fr
 | `NODE_ENV`                                  | In production       | `production`. The Docker image sets it. Anything other than `development`, `test`, or `production` is refused. |
 | `TRUST_PROXY`                               | Behind a proxy      | How many proxies sit in front of the app. `0` by default. Most managed hosts need `1`. See below.              |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | For Google Calendar | Leave both empty to switch the feature off.                                                                    |
+| `AI_PROVIDER` / `AI_API_KEY`                | For the assistant   | `anthropic` and its API key. Leave `AI_PROVIDER` empty to switch the feature off. See below.                   |
+| `AI_MODEL`                                  | No                  | The provider's model. `claude-haiku-5-5` by default for Anthropic.                                             |
+| `AI_HOURLY_LIMIT`                           | No                  | Requests one member may send to the AI provider per hour. `30` by default.                                     |
 | `PORT`                                      | No                  | `3000` by default.                                                                                             |
 | `LOG_LEVEL`                                 | No                  | `error`, `warn`, `log` (the default), `debug`, or `verbose`.                                                   |
 | `AUTH_RATE_LIMIT`                           | No                  | Sign-in, sign-up, and link attempts allowed per minute from one address. `5` by default.                       |
@@ -138,6 +142,16 @@ To switch it on you need a Google Cloud project of your own:
    For local development add `http://localhost:5173/api/v1/google/callback` as well.
 5. Put the client ID and secret in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and restart.
 6. **Publish the app** on the consent screen page. While it is in "Testing", only the test users you list can connect, and Google ends each connection after seven days.
+
+## Say what to change
+
+The Chores page shows **Say it** when an AI provider is set up. Someone describes what they want, such as "vacuum every Saturday, Sam and I take turns, and move the bins to Thursday nights", and the app proposes new chores and changes to existing ones. Each proposal shows what it would do, and changes show the chore before and after. Nothing is saved until the person presses **Save**, and **Edit before saving** opens the normal chore form with the proposal filled in. The assistant never archives a chore.
+
+- **What leaves the server:** the words, today's date and time zone, and the household's member names and the names, schedules, and turn order of its chores, areas, and tags. Nothing about accounts, completions, or history is sent. The words are not logged.
+- **What comes back is checked** like any other request: a proposal that names a chore, person, area, or tag outside the household, or would not save, becomes a "Not done" note instead.
+- **Providers.** The AI sits behind one small interface (`apps/api/src/modules/assistant/ai-provider.ts`): instructions and a JSON Schema in, JSON out. Anthropic is the only provider so far, using structured outputs so the answer always has the right shape. Another provider is one class and one case in `assistant.module.ts`.
+
+To switch it on, set `AI_PROVIDER=anthropic` and `AI_API_KEY` to a key from the [Anthropic Console](https://console.anthropic.com/), and restart. A key in a workspace with a monthly spend limit keeps the cost predictable; each request costs a fraction of a cent with the default model.
 
 ## Tests
 
@@ -185,7 +199,7 @@ To try the production image on your own machine: `docker compose --profile app u
 apps/api/src
   engine/      The scheduling rules, as pure functions. Start here to understand the app.
   modules/     One folder per feature: auth, households, chores, activity (check-off,
-               skip, snooze), views, reports, live, google-calendar, and a few more.
+               skip, snooze), views, reports, live, google-calendar, assistant, and a few more.
   common/      Guards, the error format, date helpers, encryption.
   cli/         The two command-line scripts.
 apps/web/src
@@ -222,4 +236,5 @@ This was built and tested in a sandbox that could not do everything. These parts
 - **The Docker image has not been built.** The same steps were run by hand outside Docker, and the result was started in production mode and checked. The image itself, and the CI workflow in `.github/workflows/ci.yml`, have not run.
 - **`prisma migrate` has not been run through the Prisma command line.** The sandbox could not download Prisma's migration engine. The first migration was generated by that same engine, loaded another way, and both test suites create their database from it on every run. Expect `pnpm db:migrate` to apply it cleanly, and treat any complaint from it as a real finding.
 - **Google's servers have never been called.** The Google Calendar feature is tested against a stand-in that behaves as Google's documentation says. Connecting a real account is the first true test of it.
+- **The assistant has not read real words yet.** Its checks are tested against a stand-in provider, and a request with a made-up key reached Anthropic and was refused as expected. The first real request is the first test of the instructions and the answer format.
 - **Installing to a phone's home screen** has been checked only as far as the browser's own rules: the manifest, the icons, and the service worker are in place.

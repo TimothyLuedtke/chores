@@ -613,6 +613,53 @@ export interface UpdateGoogleConnectionBody {
 }
 
 // ---------------------------------------------------------------------------
+// Assistant: chores described in words, read by an AI model
+// ---------------------------------------------------------------------------
+
+export interface AssistantStatusDto {
+  /** False when the server has no AI provider configured. */
+  available: boolean;
+}
+
+export interface AssistantRequestBody {
+  /** What the person said or typed, in their own words. */
+  text: string;
+}
+
+/** The changes a proposal may make to an existing chore. It never archives one. */
+export type AssistantChanges = Omit<UpdateChoreBody, 'archived'>;
+
+/**
+ * One change the model proposed, already checked against the household. Nothing
+ * is saved until the person applies it through the usual chore endpoints.
+ */
+export type AssistantProposalDto =
+  | {
+      kind: 'create';
+      /** Identifies the proposal on the review screen. Not stored anywhere. */
+      id: string;
+      /** The words this proposal came from. */
+      heard: string;
+      body: CreateChoreBody;
+    }
+  | {
+      kind: 'update';
+      id: string;
+      heard: string;
+      choreId: string;
+      /** Only the fields that change. */
+      changes: AssistantChanges;
+      /** The chore as it is now, to show next to the change. */
+      current: ChoreDetailDto;
+    };
+
+export interface AssistantResultDto {
+  proposals: AssistantProposalDto[];
+  /** Parts that could not be turned into a change, each as a short sentence. */
+  notUnderstood: string[];
+}
+
+// ---------------------------------------------------------------------------
 // Live updates
 // ---------------------------------------------------------------------------
 

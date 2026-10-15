@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Env } from './env.js';
+import type { AiProviderName, Env } from './env.js';
 
 /** Typed access to the validated environment. */
 @Injectable()
@@ -63,5 +63,17 @@ export class AppConfig {
   }
   get usingDevKey(): boolean {
     return this.config.get('usingDevKey', { infer: true });
+  }
+  get aiProvider(): AiProviderName | null {
+    return this.config.get('aiProvider', { infer: true });
+  }
+  get aiModel(): string | null {
+    return this.config.get('aiModel', { infer: true });
+  }
+  get aiApiKey(): string | null {
+    return this.config.get('aiApiKey', { infer: true });
+  }
+  get aiHourlyLimit(): number {
+    return this.config.get('aiHourlyLimit', { infer: true });
   }
 }

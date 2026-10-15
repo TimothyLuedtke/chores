@@ -26,7 +26,17 @@ export interface Env {
   trustProxy: number;
   /** True when the development encryption key is in use. Never in production. */
   usingDevKey: boolean;
+  /** Which AI provider reads chores described in words. Null switches the feature off. */
+  aiProvider: AiProviderName | null;
+  /** The provider's model. Each provider has a default. */
+  aiModel: string | null;
+  aiApiKey: string | null;
+  /** Requests one member may send to the AI provider per hour. */
+  aiHourlyLimit: number;
 }
+
+export const AI_PROVIDERS = ['anthropic'] as const;
+export type AiProviderName = (typeof AI_PROVIDERS)[number];
 
 const LOG_LEVELS = ['error', 'warn', 'log', 'debug', 'verbose'] as const;
 const NODE_ENVS = ['development', 'test', 'production'] as const;
@@ -124,6 +134,20 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     problems.push('TRUST_PROXY must be the number of proxies in front of the app, from 0 to 10');
   }
 
+  const aiProviderRaw = get('AI_PROVIDER')?.toLowerCase() ?? null;
+  if (aiProviderRaw && !(AI_PROVIDERS as readonly string[]).includes(aiProviderRaw)) {
+    problems.push(
+      `AI_PROVIDER must be one of ${AI_PROVIDERS.join(', ')}, or empty to switch it off`,
+    );
+  }
+  const aiApiKey = get('AI_API_KEY') ?? null;
+  if (aiProviderRaw && !aiApiKey) problems.push('AI_API_KEY is required when AI_PROVIDER is set');
+
+  const aiHourlyLimit = Number(get('AI_HOURLY_LIMIT') ?? 30);
+  if (!Number.isInteger(aiHourlyLimit) || aiHourlyLimit < 1) {
+    problems.push('AI_HOURLY_LIMIT must be a positive whole number');
+  }
+
   if (problems.length > 0) {
     throw new Error(`Invalid environment:\n  - ${problems.join('\n  - ')}`);
   }
@@ -142,5 +166,9 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     backgroundJobs: (get('BACKGROUND_JOBS') ?? 'true') !== 'false',
     trustProxy,
     usingDevKey,
+    aiProvider: aiProviderRaw as AiProviderName | null,
+    aiModel: get('AI_MODEL') ?? null,
+    aiApiKey,
+    aiHourlyLimit,
   };
 }
