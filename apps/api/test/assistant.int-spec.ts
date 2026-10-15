@@ -243,6 +243,10 @@ describe('Assistant', () => {
     let res = await tim.client.post('/assistant/messages', said('add dusting')).expect(503);
     expect(res.body.message).toBe('The assistant is busy right now. Try again in a minute.');
 
+    ai.failWith = new AiProviderError('REJECTED', 'Anthropic turned the request down: credit');
+    res = await tim.client.post('/assistant/messages', said('add dusting')).expect(503);
+    expect(res.body.message).toMatch(/usually because its account is out of credit/);
+
     ai.failWith = new AiProviderError('NO_ANSWER', 'The answer was not JSON');
     res = await tim.client.post('/assistant/messages', said('add dusting')).expect(502);
     expect(res.body.message).toBe(

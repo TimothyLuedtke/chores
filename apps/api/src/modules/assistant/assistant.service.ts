@@ -215,6 +215,12 @@ export class AssistantService {
           'INTERNAL_ERROR',
           "The assistant is not working: the server's AI key was refused. Tell whoever runs the app.",
         );
+      case 'REJECTED':
+        return new AppError(
+          HttpStatus.SERVICE_UNAVAILABLE,
+          'INTERNAL_ERROR',
+          'The AI provider turned this down, usually because its account is out of credit or a setting is wrong. Whoever runs the app can see why in the server log.',
+        );
       case 'NO_ANSWER':
         return new AppError(
           HttpStatus.BAD_GATEWAY,

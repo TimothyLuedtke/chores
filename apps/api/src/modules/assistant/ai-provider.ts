@@ -27,6 +27,11 @@ export type AiErrorKind =
   | 'AUTH'
   /** Rate limit, overload, timeout, or a network error. Worth trying again later. */
   | 'TRANSIENT'
+  /**
+   * The provider turned the request down: no credit left, a model name it does
+   * not know, or a request it will not take. Retrying will not help.
+   */
+  | 'REJECTED'
   /** The model declined, or its answer was cut off or was not the JSON asked for. */
   | 'NO_ANSWER'
   | 'OTHER';
