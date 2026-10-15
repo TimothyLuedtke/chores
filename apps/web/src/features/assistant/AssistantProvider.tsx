@@ -31,9 +31,18 @@ import {
 } from './conversation';
 import { useAssistantStatus } from './status';
 
+export interface OpenOptions {
+  /** On a chore's page, the chore, so "this" means it. */
+  focusChoreId?: string | null;
+  /** Starts listening at once and sends when the person pauses. */
+  voice?: boolean;
+  /** The page it opens over, when that is not the current one: the talk link goes to Today. */
+  on?: string;
+}
+
 interface Assistant {
-  /** Opens the conversation. On a chore's page, pass it so "this" means that chore. */
-  open: (options?: { focusChoreId?: string | null }) => void;
+  /** Opens the conversation. */
+  open: (options?: OpenOptions) => void;
   /** Goes up each time the assistant saves a change to a chore, so a form showing it can reload. */
   savesTo: (choreId: string) => number;
 }
@@ -48,6 +57,8 @@ export function useAssistant(): Assistant | null {
 export interface AssistantControls {
   conversation: Conversation;
   focusChoreId: string | null;
+  /** Opened to talk: listening starts by itself, and a pause sends. */
+  voice: boolean;
   sending: boolean;
   send: (text: string) => void;
   retry: () => void;
@@ -74,6 +85,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   // The page the conversation was opened on. Following a link elsewhere closes it.
   const [openOn, setOpenOn] = useState<string | null>(null);
   const [focusChoreId, setFocus] = useState<string | null>(null);
+  const [voice, setVoice] = useState(false);
   const [conversation, setConversation] = useState<Conversation>(loadConversation);
   const [sending, setSending] = useState(false);
   const [saves, setSaves] = useState<Record<string, number>>({});
@@ -226,7 +238,8 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
         ? {
             open: (options) => {
               setFocus(options?.focusChoreId ?? null);
-              setOpenOn(pathname);
+              setVoice(options?.voice ?? false);
+              setOpenOn(options?.on ?? pathname);
             },
             savesTo: (choreId) => saves[choreId] ?? 0,
           }
@@ -244,6 +257,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
           controls={{
             conversation,
             focusChoreId,
+            voice,
             sending,
             send,
             retry,

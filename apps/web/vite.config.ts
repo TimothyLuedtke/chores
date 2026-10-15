@@ -29,6 +29,17 @@ export default defineConfig({
           { src: 'pwa-512.png', sizes: '512x512', type: 'image/png' },
           { src: 'pwa-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
+        // Touch and hold the installed app's icon (Android) to go straight to
+        // talking to the assistant. Settings explains the other ways in.
+        shortcuts: [
+          {
+            name: 'Talk to the assistant',
+            short_name: 'Talk',
+            description: 'Opens Chores listening, to add, change, or check off chores by voice.',
+            url: '/talk',
+            icons: [{ src: 'pwa-192.png', sizes: '192x192', type: 'image/png' }],
+          },
+        ],
       },
       workbox: {
         // Precache the app shell so it opens instantly. API requests always go

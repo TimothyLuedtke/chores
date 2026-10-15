@@ -5,6 +5,9 @@ import type { AssistantReplyDto, ChoreDetailDto, CreateChoreBody } from '@chores
 import { TIMBERLY, TIM, TODAY, renderApp } from '@/test/render';
 import { AssistantButton } from './AssistantButton';
 import { AssistantProvider } from './AssistantProvider';
+import { PAUSE_TO_SEND_MS } from './AssistantSheet';
+import { TalkPage } from './TalkPage';
+import { TalkSection } from './TalkSection';
 import { requestFor, withReply, type Conversation } from './conversation';
 
 const vacuum = {
@@ -72,6 +75,8 @@ const firstReply: AssistantReplyDto = {
 /** A stand-in for the browser's speech recognition, driven by the test. */
 class FakeRecognition extends EventTarget {
   static last: FakeRecognition | null = null;
+  /** Set to make start() refuse, as Safari does without a tap. */
+  static refuse = false;
   lang = '';
   continuous = false;
   interimResults = false;
@@ -79,7 +84,9 @@ class FakeRecognition extends EventTarget {
     super();
     FakeRecognition.last = this;
   }
-  start() {}
+  start() {
+    if (FakeRecognition.refuse) throw new Error('not allowed without a tap');
+  }
   stop() {
     this.dispatchEvent(new Event('end'));
   }
@@ -107,6 +114,8 @@ describe('the assistant', () => {
 
   beforeEach(() => {
     sessionStorage.clear();
+    FakeRecognition.last = null;
+    FakeRecognition.refuse = false;
     replies = [firstReply];
     vi.stubGlobal('fetch', fetchMock);
     fetchMock.mockImplementation(async (url, init) => {
@@ -363,6 +372,101 @@ describe('the assistant', () => {
     expect(await screen.findByText(/Here are two changes/)).toBeInTheDocument();
     expect(screen.queryByText('The assistant is busy right now.')).not.toBeInTheDocument();
     expect(sent()[1]?.body.messages).toEqual([{ role: 'user', text: 'gutters' }]);
+  });
+});
+
+describe('the talk link and voice mode', () => {
+  const fetchMock = vi.fn<typeof fetch>();
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  const sent = () =>
+    fetchMock.mock.calls
+      .filter(([url]) => String(url).endsWith('/assistant/messages'))
+      .map(([, init]) => JSON.parse(String(init?.body)));
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    FakeRecognition.last = null;
+    FakeRecognition.refuse = false;
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('webkitSpeechRecognition', FakeRecognition);
+    fetchMock.mockImplementation(async (url) =>
+      String(url).endsWith('/assistant')
+        ? json({ available: true })
+        : json({ reply: 'Here’s the dishes to mark done.', proposals: [], notUnderstood: [] }),
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    fetchMock.mockReset();
+  });
+
+  const talk = () =>
+    renderApp(
+      <AssistantProvider>
+        <TalkPage />
+      </AssistantProvider>,
+      { route: '/talk' },
+    );
+
+  it('opens the assistant already listening, and a pause in speech sends', async () => {
+    talk();
+    expect(await screen.findByRole('dialog', { name: 'Assistant' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stop listening' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(
+      screen.getByText('Listening. Pause when you’re done, and it sends.'),
+    ).toBeInTheDocument();
+
+    act(() => FakeRecognition.last?.hear('I did the dishes', true));
+    expect(sent()).toEqual([]);
+    await waitFor(() => expect(sent()).toHaveLength(1), { timeout: PAUSE_TO_SEND_MS + 1000 });
+    expect(sent()[0].messages).toEqual([{ role: 'user', text: 'I did the dishes' }]);
+    expect(await screen.findByText('Here’s the dishes to mark done.')).toBeInTheDocument();
+    // Listening stopped with the send; the next turn is one tap away.
+    expect(screen.getByRole('button', { name: 'Tap to talk' })).toBeInTheDocument();
+  });
+
+  it('waits for Send when the words were typed', async () => {
+    const user = userEvent.setup();
+    talk();
+    await screen.findByRole('dialog', { name: 'Assistant' });
+    await user.click(screen.getByRole('button', { name: 'Stop listening' }));
+    await user.type(screen.getByLabelText('Message to the assistant'), 'I did the dishes');
+    await new Promise((resolve) => setTimeout(resolve, PAUSE_TO_SEND_MS + 300));
+    expect(sent()).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    expect(sent()).toHaveLength(1);
+  });
+
+  it('offers a tap to talk where the browser will not start listening by itself', async () => {
+    FakeRecognition.refuse = true;
+    const user = userEvent.setup();
+    talk();
+    await screen.findByRole('dialog', { name: 'Assistant' });
+    const tap = screen.getByRole('button', { name: 'Tap to talk' });
+    expect(tap).toHaveAttribute('aria-pressed', 'false');
+    FakeRecognition.refuse = false;
+    await user.click(tap);
+    expect(screen.getByRole('button', { name: 'Stop listening' })).toBeInTheDocument();
+  });
+
+  it('explains in Settings how to put the talk link one press away', async () => {
+    renderApp(
+      <AssistantProvider>
+        <TalkSection />
+      </AssistantProvider>,
+    );
+    expect(
+      await screen.findByRole('heading', { name: 'Talk to the assistant' }),
+    ).toBeInTheDocument();
+    expect(screen.getByDisplayValue(`${window.location.origin}/talk`)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Try it' })).toHaveAttribute('href', '/talk');
+    for (const device of ['iPhone or iPad', 'Android', 'Computer']) {
+      expect(screen.getByText(device)).toBeInTheDocument();
+    }
   });
 });
 

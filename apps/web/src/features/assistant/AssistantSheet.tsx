@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUp, Mic, RotateCcw, Sparkles, Square } from 'lucide-react';
+import { Link } from 'react-router';
 import { LIMITS } from '@chores/shared';
 import { cn } from '@/lib/cn';
 import { useMembers, useSession } from '@/lib/data';
@@ -121,18 +122,52 @@ function EditChore({ card, onDone, onClose }: EditProps<'create' | 'update'>) {
   );
 }
 
-function Composer({ sending, onSend }: { sending: boolean; onSend: (text: string) => void }) {
-  const [text, setText] = useState('');
-  const dictation = useDictation((words) =>
-    setText((current) => (current.trim() ? `${current.trimEnd()} ${words}` : words)),
-  );
+/** How long a pause in speech sends what was said, in voice mode. */
+export const PAUSE_TO_SEND_MS = 1500;
 
-  const submit = () => {
+function Composer({
+  sending,
+  voice,
+  onSend,
+}: {
+  sending: boolean;
+  /** Listening starts by itself, a pause in speech sends, and a big button offers the next turn. */
+  voice: boolean;
+  onSend: (text: string) => void;
+}) {
+  const [text, setText] = useState('');
+  // True while the words in the box came from speech; typing makes them the person's to send.
+  const heard = useRef(false);
+  const dictation = useDictation((words) => {
+    heard.current = true;
+    setText((current) => (current.trim() ? `${current.trimEnd()} ${words}` : words));
+  });
+  const { listening, interim, start, stop } = dictation;
+
+  const submit = useCallback(() => {
     if (!text.trim() || sending) return;
-    dictation.stop();
+    heard.current = false;
+    stop();
     onSend(text);
     setText('');
-  };
+  }, [onSend, sending, stop, text]);
+
+  // Opened to talk: start listening straight away. Where the browser needs a
+  // tap first, it does not start, and the big button below offers one.
+  const started = useRef(false);
+  useEffect(() => {
+    if (!voice || started.current) return;
+    started.current = true;
+    start();
+  }, [start, voice]);
+
+  // In voice mode a pause in speech sends: once the words have settled and
+  // nothing new is heard for a moment. Typed words wait for Send.
+  useEffect(() => {
+    if (!voice || !heard.current || interim || !text.trim() || sending) return;
+    const timer = setTimeout(submit, PAUSE_TO_SEND_MS);
+    return () => clearTimeout(timer);
+  }, [interim, sending, submit, text, voice]);
 
   return (
     <form
@@ -142,16 +177,49 @@ function Composer({ sending, onSend }: { sending: boolean; onSend: (text: string
         submit();
       }}
     >
+      {voice && dictation.supported ? (
+        <div className="mb-3 flex flex-col items-center gap-1.5">
+          <button
+            type="button"
+            onClick={listening ? stop : start}
+            disabled={sending}
+            aria-pressed={listening}
+            className={cn(
+              'flex size-16 items-center justify-center rounded-full transition-colors disabled:opacity-50',
+              listening
+                ? 'animate-pulse bg-iron text-surface'
+                : 'bg-cobalt text-on-cobalt hover:bg-cobalt-hover',
+            )}
+          >
+            {listening ? (
+              <Square aria-hidden size={22} className="fill-current" />
+            ) : (
+              <Mic aria-hidden size={28} />
+            )}
+            <span className="sr-only">{listening ? 'Stop listening' : 'Tap to talk'}</span>
+          </button>
+          <p aria-live="polite" className="text-sm text-ink-soft">
+            {sending
+              ? 'Sending…'
+              : listening
+                ? 'Listening. Pause when you’re done, and it sends.'
+                : 'Tap to talk'}
+          </p>
+        </div>
+      ) : null}
       <div className="flex items-end gap-2">
         <label className="sr-only" htmlFor="assistant-message">
           Message to the assistant
         </label>
         <textarea
           id="assistant-message"
-          rows={2}
+          rows={voice ? 1 : 2}
           maxLength={LIMITS.assistantText}
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            heard.current = false;
+            setText(event.target.value);
+          }}
           onKeyDown={(event) => {
             // Enter sends; Shift+Enter starts a new line.
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -160,25 +228,27 @@ function Composer({ sending, onSend }: { sending: boolean; onSend: (text: string
             }
           }}
           placeholder={
-            dictation.listening
+            listening
               ? 'Listening…'
               : dictation.supported
-                ? 'Type, or press the microphone and talk'
+                ? voice
+                  ? 'Or type here'
+                  : 'Type, or press the microphone and talk'
                 : 'Type, or use your keyboard’s microphone'
           }
           className="min-h-11 min-w-0 flex-1 resize-none rounded-md border border-line-strong bg-surface px-3 py-2.5 text-base placeholder:text-ink-faint focus:border-cobalt focus:outline-2 focus:outline-cobalt"
         />
-        {dictation.supported ? (
+        {dictation.supported && !voice ? (
           <IconButton
-            label={dictation.listening ? 'Stop listening' : 'Talk instead of typing'}
-            aria-pressed={dictation.listening}
-            onClick={dictation.listening ? dictation.stop : dictation.start}
+            label={listening ? 'Stop listening' : 'Talk instead of typing'}
+            aria-pressed={listening}
+            onClick={listening ? stop : start}
             className={cn(
               'border border-line-strong',
-              dictation.listening && 'border-iron bg-iron-wash text-iron hover:bg-iron-wash',
+              listening && 'border-iron bg-iron-wash text-iron hover:bg-iron-wash',
             )}
           >
-            {dictation.listening ? (
+            {listening ? (
               <Square aria-hidden size={16} className="fill-current" />
             ) : (
               <Mic aria-hidden size={20} />
@@ -194,9 +264,9 @@ function Composer({ sending, onSend }: { sending: boolean; onSend: (text: string
           <ArrowUp aria-hidden size={20} />
         </IconButton>
       </div>
-      {dictation.interim ? (
+      {interim ? (
         <p aria-live="polite" className="mt-1.5 text-sm text-ink-faint italic">
-          {dictation.interim}…
+          {interim}…
         </p>
       ) : null}
       {dictation.problem ? (
@@ -253,7 +323,7 @@ export function AssistantSheet({
               </Button>
             </div>
           ) : null}
-          <Composer sending={sending} onSend={controls.send} />
+          <Composer sending={sending} voice={controls.voice} onSend={controls.send} />
         </div>
       }
     >
@@ -281,6 +351,14 @@ export function AssistantSheet({
                 </li>
               ))}
             </ul>
+            <p className="mt-3 text-sm text-ink-soft">
+              To open this already listening, from your home screen or your phone’s action button,
+              see{' '}
+              <Link to="/settings#talk" className="font-semibold text-cobalt hover:underline">
+                Talk to the assistant
+              </Link>{' '}
+              in Settings.
+            </p>
           </div>
         ) : (
           <div className="-mb-2 flex justify-end">

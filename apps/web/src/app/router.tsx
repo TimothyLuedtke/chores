@@ -8,6 +8,7 @@ import {
 import { LoginPage } from '@/features/auth/LoginPage';
 import { ResetPage } from '@/features/auth/ResetPage';
 import { SignupPage } from '@/features/auth/SignupPage';
+import { TalkPage } from '@/features/assistant/TalkPage';
 import { TodayPage } from '@/features/today/TodayPage';
 import { AppShell } from './AppShell';
 import { RedirectIfSignedIn, RequireSession } from './SessionGate';
@@ -76,6 +77,7 @@ export const routes: RouteObject[] = [
             errorElement: <RouteError />,
             children: [
               { path: '/', element: <TodayPage /> },
+              { path: '/talk', element: <TalkPage /> },
               {
                 path: '/chores',
                 lazy: () =>

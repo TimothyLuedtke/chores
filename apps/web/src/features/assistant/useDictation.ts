@@ -60,7 +60,8 @@ export function useDictation(onText: (text: string) => void) {
 
   const start = useCallback(() => {
     const Constructor = recognitionConstructor();
-    if (!Constructor || recognition.current) return;
+    if (!Constructor) return false;
+    if (recognition.current) return true;
     const rec = new Constructor();
     rec.lang = navigator.language || 'en-US';
     rec.continuous = true;
@@ -93,9 +94,15 @@ export function useDictation(onText: (text: string) => void) {
       setInterim('');
     });
     setProblem(null);
+    try {
+      rec.start();
+    } catch {
+      // Some browsers only listen after a tap; the caller offers one.
+      return false;
+    }
     recognition.current = rec;
-    rec.start();
     setListening(true);
+    return true;
   }, []);
 
   // Stop listening when whatever is using it goes away.

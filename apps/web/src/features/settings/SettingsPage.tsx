@@ -10,6 +10,7 @@ import { TextField } from '@/components/Field';
 import { ErrorNote, Page, PageHeader, Section } from '@/components/Page';
 import { useToast } from '@/components/Toast';
 import { useSignOut } from '@/app/AppShell';
+import { TalkSection } from '@/features/assistant/TalkSection';
 import { PASSWORD_HINT, PASSWORD_MIN_LENGTH } from '@/features/auth/SignupPage';
 import { AwaySection } from './AwaySection';
 import { GoogleSection } from './GoogleSection';
@@ -149,6 +150,7 @@ export function SettingsPage() {
       <ProfileSection />
       <AwaySection />
       <GoogleSection />
+      <TalkSection />
       <PasswordSection />
       <div className="mt-10">
         <Button
