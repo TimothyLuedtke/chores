@@ -95,6 +95,11 @@ class FakeRecognition extends EventTarget {
     const results = { length: 1, 0: { isFinal, 0: { transcript } } };
     this.dispatchEvent(Object.assign(new Event('result'), { resultIndex: 0, results }));
   }
+  /** Fails the way the browser does, then stops. */
+  fail(error: string) {
+    this.dispatchEvent(Object.assign(new Event('error'), { error }));
+    this.dispatchEvent(new Event('end'));
+  }
 }
 
 describe('the assistant', () => {
@@ -398,6 +403,7 @@ describe('the talk link and voice mode', () => {
   });
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     fetchMock.mockReset();
   });
 
@@ -439,6 +445,32 @@ describe('the talk link and voice mode', () => {
     expect(sent()).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Send' }));
     expect(sent()).toHaveLength(1);
+  });
+
+  it('says so when the browser has speech to text turned off, and stops offering it', async () => {
+    talk();
+    await screen.findByRole('dialog', { name: 'Assistant' });
+    // Brave has the API but blocks the service: it fails with "network" while online.
+    act(() => FakeRecognition.last?.fail('network'));
+    expect(
+      screen.getByText(
+        'This browser has speech to text turned off. Use your keyboard’s microphone, or open Chores in Chrome.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tap to talk' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Message to the assistant')).toHaveAttribute(
+      'placeholder',
+      'Type, or use your keyboard’s microphone',
+    );
+  });
+
+  it('blames the connection only when there is none', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    talk();
+    await screen.findByRole('dialog', { name: 'Assistant' });
+    act(() => FakeRecognition.last?.fail('network'));
+    expect(screen.getByText('Speech to text needs a connection.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tap to talk' })).toBeInTheDocument();
   });
 
   it('offers a tap to talk where the browser will not start listening by itself', async () => {

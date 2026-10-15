@@ -83,19 +83,27 @@ export function TalkSection() {
           </Way>
           <Way title="Android">
             <p>
-              With Chores installed on the home screen from Chrome, touch and hold its icon and
-              choose <strong className="font-semibold text-ink">Talk</strong>. Drag Talk onto the
-              home screen to give it an icon of its own.
+              Install Chores from <strong className="font-semibold text-ink">Chrome</strong>: open
+              this site in Chrome, then choose Install app (or Add to Home screen, then Install) in
+              its menu, and sign in. Then touch and hold the Chores icon and choose{' '}
+              <strong className="font-semibold text-ink">Talk</strong>. Drag Talk onto the home
+              screen to give it an icon of its own.
             </p>
             <p>
-              If Talk is not there yet, Chrome adds it when it next updates the installed app, which
-              can take a day. Installing Chores again adds it straight away.
+              Brave and other browsers add Chores as a plain shortcut, which has no Talk, and Brave
+              also turns off speech to text. There, type to the assistant or use your keyboard’s
+              microphone.
+            </p>
+            <p>
+              If Talk is not there after installing from Chrome, Chrome adds it when it next updates
+              the installed app, which can take a day. Installing Chores again adds it straight
+              away.
             </p>
           </Way>
           <Way title="Computer">
             <p>
               Bookmark the talk link. Speech to text works in Chrome, Edge, and Safari, not in
-              Firefox, where you can type instead.
+              Firefox or Brave, where you can type instead.
             </p>
           </Way>
         </div>

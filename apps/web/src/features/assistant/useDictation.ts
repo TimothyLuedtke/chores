@@ -34,19 +34,32 @@ function recognitionConstructor(): RecognitionConstructor | null {
 
 const PROBLEMS: Record<string, string> = {
   'not-allowed': 'The microphone is blocked for this site. Allow it in the browser’s settings.',
-  'service-not-allowed': 'Speech to text is switched off in this browser.',
   'audio-capture': 'No microphone was found.',
-  network: 'Speech to text needs a connection.',
 };
+
+const TURNED_OFF =
+  'This browser has speech to text turned off. Use your keyboard’s microphone, or open Chores in Chrome.';
+
+/**
+ * Whether an error means the browser will not do speech to text at all, as
+ * opposed to a problem worth trying again. Brave, for one, has the API but
+ * blocks the service behind it, so every attempt fails with "network" even
+ * when the device is online.
+ */
+function turnedOff(error: string): boolean {
+  return error === 'service-not-allowed' || (error === 'network' && navigator.onLine);
+}
 
 /**
  * Speech to text through the browser, where it has it: Chrome, Edge, and
- * Safari do; Firefox does not. Chrome sends the audio to Google to transcribe,
- * Safari to Apple or the device itself. Each finished phrase goes to `onText`;
- * the words still being heard are in `interim`.
+ * Safari do; Firefox does not, and Brave blocks it. Chrome sends the audio to
+ * Google to transcribe, Safari to Apple or the device itself. Each finished
+ * phrase goes to `onText`; the words still being heard are in `interim`. Once
+ * the browser shows it has speech to text turned off, `supported` is false.
  */
 export function useDictation(onText: (text: string) => void) {
-  const supported = recognitionConstructor() !== null;
+  const [turnedOffHere, setTurnedOffHere] = useState(false);
+  const supported = recognitionConstructor() !== null && !turnedOffHere;
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
@@ -83,9 +96,20 @@ export function useDictation(onText: (text: string) => void) {
     });
     rec.addEventListener('error', (e) => {
       const event = e as RecognitionErrorEvent;
+      if (turnedOff(event.error)) {
+        // Offering the microphone again would only fail again.
+        setTurnedOffHere(true);
+        setProblem(TURNED_OFF);
+        return;
+      }
       // Silence and a deliberate stop are not problems worth mentioning.
       if (event.error !== 'no-speech' && event.error !== 'aborted') {
-        setProblem(PROBLEMS[event.error] ?? 'Speech to text stopped working. Try typing instead.');
+        setProblem(
+          PROBLEMS[event.error] ??
+            (event.error === 'network'
+              ? 'Speech to text needs a connection.'
+              : 'Speech to text stopped working. Try typing instead.'),
+        );
       }
     });
     rec.addEventListener('end', () => {
