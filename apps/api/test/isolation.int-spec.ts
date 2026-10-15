@@ -123,7 +123,7 @@ const SELF_SCOPED_ROUTES: string[] = [
   'DELETE /google/connection',
   // Proposals only ever name the caller's own chores: see assistant.int-spec.ts.
   'GET /assistant',
-  'POST /assistant/proposals',
+  'POST /assistant/messages',
 ];
 
 const MARKER = 'ZZ-OTHER-HOUSEHOLD';

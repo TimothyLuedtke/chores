@@ -1,0 +1,366 @@
+import { useState } from 'react';
+import { ArrowUp, Mic, RotateCcw, Sparkles, Square } from 'lucide-react';
+import { LIMITS } from '@chores/shared';
+import { cn } from '@/lib/cn';
+import { useSession } from '@/lib/data';
+import { plural } from '@/lib/describe';
+import { Button, IconButton } from '@/components/Button';
+import { ConfirmSheet } from '@/components/ConfirmSheet';
+import { Sheet } from '@/components/Sheet';
+import { ChoreForm } from '@/features/chores/ChoreForm';
+import {
+  changedFields,
+  choreToForm,
+  formToBody,
+  type ChoreFormValues,
+} from '@/features/chores/choreFormValues';
+import type { AssistantControls } from './AssistantProvider';
+import { ProposalCard } from './ProposalCard';
+import { bodyToForm, isOpen, withChanges, type Card } from './conversation';
+import { useDictation } from './useDictation';
+
+const EXAMPLES = [
+  'Vacuum the living room every Saturday. Sam and I take turns.',
+  'Clean the gutters in April and October.',
+  'Move taking out the bins to Thursday nights.',
+];
+
+/** The chore form, opened over the conversation to adjust one card. Saves nothing itself. */
+function EditCard({
+  card,
+  onDone,
+  onClose,
+}: {
+  card: Card;
+  onDone: (change: Partial<Card>) => void;
+  onClose: () => void;
+}) {
+  const { today } = useSession();
+  // The form's starting point, and for a change, the chore it is measured against.
+  const [start] = useState<{ initial: ChoreFormValues; baseline: ChoreFormValues | null }>(() =>
+    card.kind === 'create'
+      ? { initial: bodyToForm(card.body), baseline: null }
+      : {
+          initial: choreToForm(withChanges(card.current, card.changes)),
+          baseline: choreToForm(card.current),
+        },
+  );
+
+  const submit = (values: ChoreFormValues) => {
+    if (card.kind === 'create') {
+      onDone({ body: formToBody(values, today, true) });
+    } else {
+      onDone({
+        changes: changedFields(
+          formToBody(start.baseline as ChoreFormValues, today, false),
+          formToBody(values, today, false),
+        ),
+      });
+    }
+  };
+
+  return (
+    <Sheet
+      open
+      wide
+      onOpenChange={(open) => !open && onClose()}
+      title={
+        card.kind === 'create'
+          ? 'Adjust the new chore'
+          : `Adjust the change to ${card.current.name}`
+      }
+      description="Nothing is saved yet. Save it from its card in the conversation."
+    >
+      <ChoreForm
+        mode={card.kind === 'create' ? 'create' : 'edit'}
+        initial={start.initial}
+        today={today}
+        pending={false}
+        error={null}
+        onSubmit={submit}
+        onCancel={onClose}
+        submitLabel="Done"
+      />
+    </Sheet>
+  );
+}
+
+function Composer({ sending, onSend }: { sending: boolean; onSend: (text: string) => void }) {
+  const [text, setText] = useState('');
+  const dictation = useDictation((words) =>
+    setText((current) => (current.trim() ? `${current.trimEnd()} ${words}` : words)),
+  );
+
+  const submit = () => {
+    if (!text.trim() || sending) return;
+    dictation.stop();
+    onSend(text);
+    setText('');
+  };
+
+  return (
+    <form
+      className="w-full"
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+    >
+      <div className="flex items-end gap-2">
+        <label className="sr-only" htmlFor="assistant-message">
+          Message to the assistant
+        </label>
+        <textarea
+          id="assistant-message"
+          rows={2}
+          maxLength={LIMITS.assistantText}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            // Enter sends; Shift+Enter starts a new line.
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              submit();
+            }
+          }}
+          placeholder={
+            dictation.listening
+              ? 'Listening…'
+              : dictation.supported
+                ? 'Type, or press the microphone and talk'
+                : 'Type, or use your keyboard’s microphone'
+          }
+          className="min-h-11 min-w-0 flex-1 resize-none rounded-md border border-line-strong bg-surface px-3 py-2.5 text-base placeholder:text-ink-faint focus:border-cobalt focus:outline-2 focus:outline-cobalt"
+        />
+        {dictation.supported ? (
+          <IconButton
+            label={dictation.listening ? 'Stop listening' : 'Talk instead of typing'}
+            aria-pressed={dictation.listening}
+            onClick={dictation.listening ? dictation.stop : dictation.start}
+            className={cn(
+              'border border-line-strong',
+              dictation.listening && 'border-iron bg-iron-wash text-iron hover:bg-iron-wash',
+            )}
+          >
+            {dictation.listening ? (
+              <Square aria-hidden size={16} className="fill-current" />
+            ) : (
+              <Mic aria-hidden size={20} />
+            )}
+          </IconButton>
+        ) : null}
+        <IconButton
+          type="submit"
+          label="Send"
+          disabled={!text.trim() || sending}
+          className="bg-cobalt text-on-cobalt hover:bg-cobalt-hover hover:text-on-cobalt"
+        >
+          <ArrowUp aria-hidden size={20} />
+        </IconButton>
+      </div>
+      {dictation.interim ? (
+        <p aria-live="polite" className="mt-1.5 text-sm text-ink-faint italic">
+          {dictation.interim}…
+        </p>
+      ) : null}
+      {dictation.problem ? (
+        <p role="alert" className="mt-1.5 text-sm font-medium text-iron">
+          {dictation.problem}
+        </p>
+      ) : null}
+    </form>
+  );
+}
+
+/**
+ * The conversation with the assistant. The person types or talks; each reply
+ * comes with cards for the chores it would add or change, which they can
+ * adjust in the chore form and save one by one or all together.
+ */
+export function AssistantSheet({
+  open,
+  onOpenChange,
+  controls,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  controls: AssistantControls;
+}) {
+  const { conversation, sending } = controls;
+  const [editing, setEditing] = useState<string | null>(null);
+  const [confirmStartOver, setConfirmStartOver] = useState(false);
+
+  const cards = Object.values(conversation.cards);
+  const waiting = cards.filter(
+    (card) => isOpen(card) && !(card.kind === 'update' && Object.keys(card.changes).length === 0),
+  );
+  const saving = cards.some((card) => card.status === 'saving');
+  const editingCard = editing ? conversation.cards[editing] : undefined;
+
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      wide
+      title="Assistant"
+      description="Add or change chores by saying what you want. Nothing is saved until you press Save."
+      footer={
+        <div className="flex w-full flex-col gap-2">
+          {waiting.length > 0 ? (
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm text-ink-soft">{plural(waiting.length, 'unsaved change')}</p>
+              <Button
+                size="sm"
+                variant="primary"
+                pending={saving}
+                onClick={() => void controls.saveAll()}
+              >
+                {waiting.length === 1 ? 'Save it' : `Save all ${waiting.length}`}
+              </Button>
+            </div>
+          ) : null}
+          <Composer sending={sending} onSend={controls.send} />
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-4" aria-live="polite">
+        {conversation.turns.length === 0 ? (
+          <div className="rounded-2xl rounded-bl-sm bg-sunken px-3.5 py-3">
+            <p className="flex items-center gap-1.5 font-semibold">
+              <Sparkles aria-hidden size={16} className="text-cobalt" />
+              What should change?
+            </p>
+            <p className="mt-1 text-ink-soft">
+              Describe chores to add, or changes to the ones you have. You’ll see each one as a card
+              to check, adjust, and save. For example:
+            </p>
+            <ul className="mt-2 flex flex-col gap-1.5">
+              {EXAMPLES.map((example) => (
+                <li key={example}>
+                  <button
+                    type="button"
+                    className="text-left text-sm text-cobalt hover:underline"
+                    onClick={() => controls.send(example)}
+                  >
+                    “{example}”
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <div className="-mb-2 flex justify-end">
+            <Button
+              size="sm"
+              variant="quiet"
+              icon={<RotateCcw aria-hidden size={14} />}
+              disabled={sending}
+              onClick={() =>
+                waiting.length > 0 ? setConfirmStartOver(true) : controls.startOver()
+              }
+            >
+              Start over
+            </Button>
+          </div>
+        )}
+
+        {conversation.turns.map((turn) =>
+          turn.role === 'user' ? (
+            <p
+              key={turn.id}
+              className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-cobalt px-3.5 py-2 whitespace-pre-wrap text-on-cobalt"
+            >
+              <span className="sr-only">You said: </span>
+              {turn.text}
+            </p>
+          ) : (
+            <div key={turn.id} className="flex flex-col gap-2.5">
+              <div
+                className={cn(
+                  'max-w-[85%] rounded-2xl rounded-bl-sm px-3.5 py-2',
+                  turn.failed ? 'border border-iron/40 bg-iron-wash text-iron' : 'bg-sunken',
+                )}
+              >
+                <span className="sr-only">Assistant: </span>
+                {turn.text}
+                {turn.failed ? (
+                  <Button
+                    size="sm"
+                    variant="quiet"
+                    className="mt-1 -ml-3 block text-iron hover:bg-iron/10"
+                    onClick={controls.retry}
+                    disabled={sending}
+                  >
+                    Try again
+                  </Button>
+                ) : null}
+              </div>
+              {turn.cardIds.map((id) => {
+                const card = conversation.cards[id];
+                return card ? (
+                  <ProposalCard
+                    key={id}
+                    card={card}
+                    onEdit={() => setEditing(id)}
+                    onSave={() => void controls.save(id)}
+                    onDismiss={() => controls.dismiss(id)}
+                  />
+                ) : null;
+              })}
+              {turn.notes.length > 0 ? (
+                <ul className="list-disc rounded-md border border-ochre/40 bg-ochre-wash py-2 pr-3 pl-7 text-sm text-ochre">
+                  {turn.notes.map((note) => (
+                    <li key={note}>{note}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ),
+        )}
+
+        {sending ? (
+          <p
+            role="status"
+            className="w-fit animate-pulse rounded-2xl rounded-bl-sm bg-sunken px-3.5 py-2 text-ink-soft"
+          >
+            Thinking…
+          </p>
+        ) : null}
+        {/* Brings the newest message into view: a new key mounts it again after each one. */}
+        <div
+          key={`${conversation.turns.length}:${sending}`}
+          ref={(element) => element?.scrollIntoView({ block: 'end' })}
+        />
+      </div>
+
+      {editingCard && isOpen(editingCard) ? (
+        <EditCard
+          key={editingCard.id}
+          card={editingCard}
+          onClose={() => setEditing(null)}
+          onDone={(change) => {
+            controls.edit(editingCard.id, change);
+            setEditing(null);
+          }}
+        />
+      ) : null}
+
+      {confirmStartOver ? (
+        <ConfirmSheet
+          title="Start a new conversation?"
+          confirmLabel="Start over"
+          onClose={() => setConfirmStartOver(false)}
+          onConfirm={() => {
+            controls.startOver();
+            setConfirmStartOver(false);
+          }}
+        >
+          <p>
+            {plural(waiting.length, 'change')} in this conversation{' '}
+            {waiting.length === 1 ? 'has' : 'have'} not been saved, and will be lost.
+          </p>
+        </ConfirmSheet>
+      ) : null}
+    </Sheet>
+  );
+}

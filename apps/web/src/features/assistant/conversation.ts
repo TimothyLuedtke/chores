@@ -1,0 +1,198 @@
+import {
+  LIMITS,
+  type AssistantChanges,
+  type AssistantDraftInput,
+  type AssistantMessageInput,
+  type AssistantProposalDto,
+  type AssistantReplyDto,
+  type ChoreDetailDto,
+  type CreateChoreBody,
+} from '@chores/shared';
+import { emptyChoreForm, type ChoreFormValues } from '@/features/chores/choreFormValues';
+
+export type CardStatus = 'pending' | 'saving' | 'saved' | 'dismissed' | 'replaced';
+
+/** A proposed new chore or change, shown as a card in the conversation. */
+export type Card = AssistantProposalDto & {
+  status: CardStatus;
+  /** Why saving failed, the last time it was tried. */
+  error: string | null;
+  /** True once the person has changed it in the form. */
+  edited: boolean;
+  /** For a saved new chore, where it now lives. */
+  savedChoreId: string | null;
+};
+
+export interface Turn {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  /** The cards an assistant turn proposed, in order. */
+  cardIds: string[];
+  /** What the assistant could not do, each as a short sentence. */
+  notes: string[];
+  /** An assistant turn that is really an error, which is not sent back. */
+  failed: boolean;
+}
+
+export interface Conversation {
+  turns: Turn[];
+  cards: Record<string, Card>;
+}
+
+export const EMPTY: Conversation = { turns: [], cards: {} };
+
+const KEY = 'chores.assistant-conversation';
+
+// Kept for this tab only, so it survives a reload or a trip to another page.
+// Storage can be missing or full; the conversation then lasts until a reload.
+export function loadConversation(): Conversation {
+  try {
+    const raw = sessionStorage.getItem(KEY);
+    return raw ? (JSON.parse(raw) as Conversation) : EMPTY;
+  } catch {
+    return EMPTY;
+  }
+}
+
+export function saveConversation(conversation: Conversation): void {
+  try {
+    if (conversation.turns.length === 0) sessionStorage.removeItem(KEY);
+    else sessionStorage.setItem(KEY, JSON.stringify(conversation));
+  } catch {
+    // Nothing to do: see above.
+  }
+}
+
+const newId = () => crypto.randomUUID();
+
+export function userTurn(text: string): Turn {
+  return { id: newId(), role: 'user', text, cardIds: [], notes: [], failed: false };
+}
+
+export function failedTurn(text: string): Turn {
+  return { id: newId(), role: 'assistant', text, cardIds: [], notes: [], failed: true };
+}
+
+export const isOpen = (card: Card) => card.status === 'pending';
+
+/**
+ * What to send with the next message: the latest turns, as many as fit the
+ * limits, and every card still waiting to be saved.
+ */
+export function requestFor(conversation: Conversation): {
+  messages: AssistantMessageInput[];
+  drafts: AssistantDraftInput[];
+} {
+  const messages: AssistantMessageInput[] = [];
+  let length = 0;
+  for (let i = conversation.turns.length - 1; i >= 0; i--) {
+    const turn = conversation.turns[i] as Turn;
+    if (turn.failed) continue;
+    if (messages.length >= LIMITS.assistantMessages) break;
+    if (length + turn.text.length > LIMITS.assistantConversation) break;
+    messages.unshift({ role: turn.role, text: turn.text });
+    length += turn.text.length;
+  }
+  const drafts = Object.values(conversation.cards)
+    .filter(isOpen)
+    .slice(-LIMITS.assistantDrafts)
+    .map((card): AssistantDraftInput =>
+      card.kind === 'create'
+        ? { id: card.id, kind: 'create', body: card.body }
+        : { id: card.id, kind: 'update', choreId: card.choreId, changes: card.changes },
+    );
+  return { messages, drafts };
+}
+
+/** Adds the assistant's answer: its words, its new cards, and the cards they replace. */
+export function withReply(conversation: Conversation, reply: AssistantReplyDto): Conversation {
+  const cards = { ...conversation.cards };
+  for (const proposal of reply.proposals) {
+    const old = proposal.replaces ? cards[proposal.replaces] : undefined;
+    if (old && isOpen(old)) cards[old.id] = { ...old, status: 'replaced' };
+    cards[proposal.id] = {
+      ...proposal,
+      status: 'pending',
+      error: null,
+      edited: false,
+      savedChoreId: null,
+    };
+  }
+  const turn: Turn = {
+    id: newId(),
+    role: 'assistant',
+    text: reply.reply,
+    cardIds: reply.proposals.map((proposal) => proposal.id),
+    notes: reply.notUnderstood,
+    failed: false,
+  };
+  return { turns: [...conversation.turns, turn], cards };
+}
+
+export function withCard(
+  conversation: Conversation,
+  id: string,
+  change: Partial<Card>,
+): Conversation {
+  const card = conversation.cards[id];
+  if (!card) return conversation;
+  return {
+    ...conversation,
+    cards: { ...conversation.cards, [id]: { ...card, ...change } as Card },
+  };
+}
+
+/** A chore as it would be after the proposed changes, for showing and for the edit form. */
+export function withChanges(chore: ChoreDetailDto, changes: AssistantChanges): ChoreDetailDto {
+  const { rotationMemberIds, ...fields } = changes;
+  const defined = Object.fromEntries(
+    Object.entries(fields).filter(([, value]) => value !== undefined),
+  );
+  return {
+    ...chore,
+    ...defined,
+    ownEstimatedMinutes:
+      changes.estimatedMinutes === undefined ? chore.ownEstimatedMinutes : changes.estimatedMinutes,
+    rotation: rotationMemberIds
+      ? rotationMemberIds.map((memberId, position) => ({ memberId, position }))
+      : chore.rotation,
+  };
+}
+
+/** A proposed new chore as the chore form's values. */
+export function bodyToForm(body: CreateChoreBody): ChoreFormValues {
+  const blank = emptyChoreForm(body.startDate);
+  const number = (value: number | null | undefined, fallback: string) =>
+    value === null || value === undefined ? fallback : String(value);
+  return {
+    ...blank,
+    name: body.name,
+    notes: body.notes ?? '',
+    estimatedMinutes: number(body.estimatedMinutes, ''),
+    areaId: body.areaId ?? '',
+    projectId: body.projectId ?? '',
+    tagIds: body.tagIds ?? [],
+    onCalendar: body.onCalendar ?? blank.onCalendar,
+    startDate: body.startDate,
+    repeatKind: body.repeatKind,
+    intervalCount: number(body.intervalCount, blank.intervalCount),
+    intervalUnit: body.intervalUnit ?? blank.intervalUnit,
+    recurrenceBasis: body.recurrenceBasis ?? blank.recurrenceBasis,
+    weekdays: body.weekdays ?? [],
+    dayOfMonth: number(body.dayOfMonth, blank.dayOfMonth),
+    nthWeek: number(body.nthWeek, blank.nthWeek),
+    nthWeekday: number(body.nthWeekday, blank.nthWeekday),
+    limitMonths: (body.months ?? []).length > 0,
+    months: body.months ?? [],
+    assignmentKind: body.assignmentKind,
+    ownerMemberId: body.ownerMemberId ?? '',
+    rotationRule: body.rotationRule ?? 'IN_TURN',
+    rotationMemberIds: body.rotationMemberIds ?? [],
+    subtasks: (body.subtasks ?? []).map((subtask) => ({
+      name: subtask.name,
+      notes: subtask.notes ?? '',
+      estimatedMinutes: number(subtask.estimatedMinutes, ''),
+    })),
+  };
+}

@@ -1,19 +1,21 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
-import type {
-  AssistantProposalDto,
-  AssistantResultDto,
-  AssistantStatusDto,
-  ChoreDto,
+import {
+  LIMITS,
+  type AssistantProposalDto,
+  type AssistantReplyDto,
+  type AssistantRequestBody,
+  type AssistantStatusDto,
+  type ChoreDto,
 } from '@chores/shared';
 import type { AuthContext } from '../../common/auth-context.js';
 import { Clock } from '../../common/clock.js';
-import { AppError, conflict } from '../../common/errors.js';
+import { AppError, conflict, validationFailed } from '../../common/errors.js';
 import { AppConfig } from '../../config/app-config.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { ChoresService } from '../chores/chores.service.js';
 import { AI_PROVIDER, AiProviderError, type AiProvider } from './ai-provider.js';
 import { ANSWER_SCHEMA, INSTRUCTIONS } from './answer-schema.js';
-import { checkAnswer, type HouseholdFacts } from './proposals.js';
+import { checkAnswer, readDrafts, type HouseholdFacts } from './proposals.js';
 
 const HOUR = 60 * 60 * 1000;
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -45,11 +47,19 @@ function choreForModel(chore: ChoreDto) {
   };
 }
 
+/** Says what came of a turn when the model said nothing itself. */
+function fallbackReply(proposals: number, notes: number): string {
+  if (proposals > 0) return 'Here is what I would change. Check each one before saving.';
+  if (notes > 0) return 'I could not do that.';
+  return 'I did not find anything to add or change in that.';
+}
+
 /**
- * Reads chores described in words and proposes changes. It sends the words
- * and the household's chore, member, area, and tag names to the configured AI
- * provider, and saves nothing: the person reviews each proposal and applies it
- * through the usual chore endpoints.
+ * A short conversation about the household's chores. Each turn sends the
+ * conversation, the unsaved proposals, and the household's chore, member,
+ * area, and tag names to the configured AI provider, and saves nothing: the
+ * person reviews each proposal and applies it through the usual chore
+ * endpoints.
  */
 @Injectable()
 export class AssistantService {
@@ -69,8 +79,16 @@ export class AssistantService {
     return { available: this.provider !== null };
   }
 
-  async propose(auth: AuthContext, text: string): Promise<AssistantResultDto> {
+  async reply(auth: AuthContext, request: AssistantRequestBody): Promise<AssistantReplyDto> {
     if (!this.provider) throw conflict('The assistant is not set up on this server.');
+    const messages = request.messages.filter((message) => message.text !== '');
+    if (messages.at(-1)?.role !== 'user') {
+      throw validationFailed('Say or type what to add or change', 'messages');
+    }
+    const length = messages.reduce((total, message) => total + message.text.length, 0);
+    if (length > LIMITS.assistantConversation) {
+      throw validationFailed('This conversation is too long. Start a new one', 'messages');
+    }
     this.takeTurn(auth.memberId);
 
     const today = this.clock.today(auth.timezone);
@@ -94,6 +112,17 @@ export class AssistantService {
     ]);
     const speaker = members.find((m) => m.id === auth.memberId);
 
+    const facts: HouseholdFacts = {
+      today,
+      memberIds: new Set(members.map((m) => m.id)),
+      areaIds: new Set(areas.map((a) => a.id)),
+      tagIds: new Set(tags.map((t) => t.id)),
+      chores: new Map(chores.map((chore) => [chore.id, chore])),
+    };
+    const drafts = readDrafts(request.drafts ?? [], facts);
+    const focusChoreId =
+      request.focusChoreId && facts.chores.has(request.focusChoreId) ? request.focusChoreId : null;
+
     const household = {
       today,
       weekday: WEEKDAYS[(new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7],
@@ -103,8 +132,16 @@ export class AssistantService {
       areas,
       tags,
       chores: chores.map(choreForModel),
+      focusChoreId,
+      pending: drafts.forModel,
     };
-    const input = `${JSON.stringify(household)}\n\n<words>\n${text}\n</words>`;
+    const conversation = messages
+      .map(({ role, text }) => {
+        const tag = role === 'user' ? 'person' : 'assistant';
+        return `<${tag}>\n${text}\n</${tag}>`;
+      })
+      .join('\n');
+    const input = `${JSON.stringify(household)}\n\n<conversation>\n${conversation}\n</conversation>`;
 
     const started = Date.now();
     let answer: unknown;
@@ -118,14 +155,7 @@ export class AssistantService {
       throw this.toAppError(error);
     }
 
-    const facts: HouseholdFacts = {
-      today,
-      memberIds: new Set(members.map((m) => m.id)),
-      areaIds: new Set(areas.map((a) => a.id)),
-      tagIds: new Set(tags.map((t) => t.id)),
-      chores: new Map(chores.map((chore) => [chore.id, chore])),
-    };
-    const checked = checkAnswer(answer, facts);
+    const checked = checkAnswer(answer, facts, drafts.pending);
     // The words themselves are never logged.
     this.logger.log(
       `${this.provider.label}: ${checked.proposals.length} proposals, ` +
@@ -139,7 +169,11 @@ export class AssistantService {
           : { ...proposal, current: await this.chores.get(auth, proposal.choreId) },
       ),
     );
-    return { proposals, notUnderstood: checked.notUnderstood };
+    return {
+      reply: checked.reply || fallbackReply(proposals.length, checked.notUnderstood.length),
+      proposals,
+      notUnderstood: checked.notUnderstood,
+    };
   }
 
   /** Counts a request against the member's hourly allowance, or refuses it. */

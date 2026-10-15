@@ -24,6 +24,7 @@ import { Avatar } from '@/components/Avatar';
 import { Brand } from '@/components/Brand';
 import { Button } from '@/components/Button';
 import { useToast } from '@/components/Toast';
+import { AssistantProvider } from '@/features/assistant/AssistantProvider';
 import { ChoreActionsProvider } from '@/features/chores/ChoreActions';
 import { useAppUpdate } from './pwa';
 
@@ -217,21 +218,23 @@ function Banners() {
 export function AppShell() {
   return (
     <ChoreActionsProvider>
-      <div className="min-h-dvh lg:pl-60">
-        <a
-          href="#main"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:shadow-sheet"
-        >
-          Skip to content
-        </a>
-        <SideRail />
-        <Banners />
-        <main id="main" className="pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
-          <Outlet />
-        </main>
-        <TabBar />
-        <ScrollRestoration />
-      </div>
+      <AssistantProvider>
+        <div className="min-h-dvh lg:pl-60">
+          <a
+            href="#main"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:shadow-sheet"
+          >
+            Skip to content
+          </a>
+          <SideRail />
+          <Banners />
+          <main id="main" className="pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
+            <Outlet />
+          </main>
+          <TabBar />
+          <ScrollRestoration />
+        </div>
+      </AssistantProvider>
     </ChoreActionsProvider>
   );
 }

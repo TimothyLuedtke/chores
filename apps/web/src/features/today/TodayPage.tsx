@@ -13,6 +13,7 @@ import { EmptyState, Loaded, LoadingRows, Page, PageHeader, Section } from '@/co
 import { useToast } from '@/components/Toast';
 import { ChoreList } from '@/features/chores/ChoreList';
 import { StarterChores } from '@/features/chores/StarterChores';
+import { AssistantButton } from '@/features/assistant/AssistantButton';
 import { useUndoCompletion } from '@/features/chores/mutations';
 
 function totalMinutes(chores: ChoreDto[]): number {
@@ -106,6 +107,7 @@ export function TodayPage() {
         title={formatDate(view.data?.today ?? today, 'full')}
         actions={
           <>
+            <AssistantButton />
             <span className="sm:hidden">
               <ButtonLink
                 to="/chores/new"

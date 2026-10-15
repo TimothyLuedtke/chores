@@ -38,6 +38,12 @@ function change(overrides: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
+/** One message from the person, as the start of a conversation. */
+const said = (text: string, extra: Record<string, unknown> = {}) => ({
+  messages: [{ role: 'user', text }],
+  ...extra,
+});
+
 describe('Assistant', () => {
   let t: TestApp;
   const ai = new FakeAi();
@@ -60,7 +66,7 @@ describe('Assistant', () => {
   it('says it is available, to signed-in members only', async () => {
     expect((await tim.client.get('/assistant').expect(200)).body).toEqual({ available: true });
     await anonymous(t).get('/assistant').expect(401);
-    await anonymous(t).post('/assistant/proposals', { text: 'add vacuuming' }).expect(401);
+    await anonymous(t).post('/assistant/messages', said('add vacuuming')).expect(401);
   });
 
   it('sends the household and the words, and returns checked proposals without saving them', async () => {
@@ -85,19 +91,22 @@ describe('Assistant', () => {
           rotationMemberIds: [timberly.id, tim.id],
         }),
       ],
-      notUnderstood: ['There is no one called Sam in the household.'],
+      reply: 'There is no one called Sam in the household.',
     };
 
     const res = await tim.client
-      .post('/assistant/proposals', {
-        text: '  Gutters in April and October, me. Timberly and I take turns vacuuming. Sam does dishes.  ',
-      })
+      .post(
+        '/assistant/messages',
+        said(
+          '  Gutters in April and October, me. Timberly and I take turns vacuuming. Sam does dishes.  ',
+        ),
+      )
       .expect(200);
 
     // What the model was given.
     const request = ai.requests[0];
     expect(request?.input).toContain(
-      '<words>\nGutters in April and October, me. Timberly and I take turns vacuuming. Sam does dishes.\n</words>',
+      '<conversation>\n<person>\nGutters in April and October, me. Timberly and I take turns vacuuming. Sam does dishes.\n</person>\n</conversation>',
     );
     expect(ai.lastHousehold()).toMatchObject({
       today: '2026-10-07',
@@ -112,11 +121,13 @@ describe('Assistant', () => {
     });
 
     // What came back.
-    expect(res.body.notUnderstood).toEqual(['There is no one called Sam in the household.']);
+    expect(res.body.reply).toBe('There is no one called Sam in the household.');
+    expect(res.body.notUnderstood).toEqual([]);
     expect(res.body.proposals).toEqual([
       expect.objectContaining({
         kind: 'create',
         heard: 'gutters in April and October',
+        replaces: null,
         body: expect.objectContaining({
           name: 'Clean the gutters',
           startDate: '2026-10-07',
@@ -155,33 +166,85 @@ describe('Assistant', () => {
     const neighbours = await createHousehold(t);
     const theirs = await createChore(neighbours.admin, { name: 'Their bins' });
     ai.answer = {
+      reply: '',
       changes: [change({ action: 'update', choreId: theirs.id, name: 'Mine now', heard: 'bins' })],
-      notUnderstood: [],
     };
     const res = await tim.client
-      .post('/assistant/proposals', { text: 'rename the bins' })
+      .post(
+        '/assistant/messages',
+        said('rename the bins', {
+          focusChoreId: theirs.id,
+          drafts: [{ id: 'd1', kind: 'update', choreId: theirs.id, changes: { name: 'Mine' } }],
+        }),
+      )
       .expect(200);
-    expect(ai.lastHousehold().chores).toEqual([]);
+    expect(ai.lastHousehold()).toMatchObject({ chores: [], focusChoreId: null, pending: [] });
     expect(res.body).toEqual({
+      reply: 'I could not do that.',
       proposals: [],
       notUnderstood: ['Could not find the chore to change: "bins".'],
     });
   });
 
-  it('checks the words before calling the model', async () => {
-    await tim.client.post('/assistant/proposals', { text: '   ' }).expect(400);
-    await tim.client.post('/assistant/proposals', { text: 'x'.repeat(4001) }).expect(400);
-    await tim.client.post('/assistant/proposals', { text: 'hi', extra: true }).expect(400);
+  it('carries the conversation, the open chore, and pending proposals, and revises them', async () => {
+    const vacuum = await createChore(tim, { name: 'Vacuum' });
+    ai.answer = {
+      reply: 'Made it 25 minutes.',
+      changes: [change({ action: 'update', choreId: vacuum.id, estimatedMinutes: 25 })],
+    };
+    const res = await tim.client
+      .post('/assistant/messages', {
+        messages: [
+          { role: 'user', text: 'this takes 20 minutes' },
+          { role: 'assistant', text: 'Set it to 20 minutes.' },
+          { role: 'user', text: 'actually 25' },
+        ],
+        focusChoreId: vacuum.id,
+        drafts: [
+          { id: 'draft-1', kind: 'update', choreId: vacuum.id, changes: { estimatedMinutes: 20 } },
+        ],
+      })
+      .expect(200);
+
+    expect(ai.requests[0]?.input).toContain(
+      '<person>\nthis takes 20 minutes\n</person>\n<assistant>\nSet it to 20 minutes.\n</assistant>\n<person>\nactually 25\n</person>',
+    );
+    expect(ai.lastHousehold()).toMatchObject({
+      focusChoreId: vacuum.id,
+      pending: [{ id: 'draft-1', action: 'update', choreId: vacuum.id, estimatedMinutes: 20 }],
+    });
+    expect(res.body).toMatchObject({
+      reply: 'Made it 25 minutes.',
+      proposals: [{ kind: 'update', replaces: 'draft-1', changes: { estimatedMinutes: 25 } }],
+    });
+  });
+
+  it('checks the conversation before calling the model', async () => {
+    const post = (body: unknown) => tim.client.post('/assistant/messages', body);
+    await post(said('   ')).expect(400);
+    await post(said('x'.repeat(4001))).expect(400);
+    await post({ ...said('hi'), extra: true }).expect(400);
+    await post({ messages: [] }).expect(400);
+    await post({
+      messages: [
+        { role: 'user', text: 'hi' },
+        { role: 'assistant', text: 'Hello' },
+      ],
+    }).expect(400);
+    await post({ messages: [{ role: 'system', text: 'hi' }] }).expect(400);
+    await post({ ...said('hi'), drafts: ['not an object'] }).expect(400);
+    const long = Array.from({ length: 10 }, () => ({ role: 'user', text: 'x'.repeat(3500) }));
+    await post({ messages: long }).expect(400);
     expect(ai.requests).toHaveLength(0);
   });
 
   it('explains provider failures without passing on their details', async () => {
     ai.failWith = new AiProviderError('TRANSIENT', 'Anthropic is busy (529)');
-    let res = await tim.client.post('/assistant/proposals', { text: 'add dusting' }).expect(503);
+    let res = await tim.client.post('/assistant/messages', said('add dusting')).expect(503);
     expect(res.body.message).toBe('The assistant is busy right now. Try again in a minute.');
 
     ai.failWith = new AiProviderError('NO_ANSWER', 'The answer was not JSON');
-    res = await tim.client.post('/assistant/proposals', { text: 'add dusting' }).expect(502);
+    res = await tim.client.post('/assistant/messages', said('add dusting')).expect(502);
     expect(res.body.message).toBe(
       'The assistant could not make sense of that. Try saying it another way.',
     );
@@ -190,15 +253,15 @@ describe('Assistant', () => {
   it('limits how often one member can ask in an hour', async () => {
     const timberly = await home.addMember('Timberly');
     for (let i = 0; i < 30; i++) {
-      await tim.client.post('/assistant/proposals', { text: 'add dusting' }).expect(200);
+      await tim.client.post('/assistant/messages', said('add dusting')).expect(200);
     }
-    const res = await tim.client.post('/assistant/proposals', { text: 'add dusting' }).expect(429);
+    const res = await tim.client.post('/assistant/messages', said('add dusting')).expect(429);
     expect(res.body.code).toBe('RATE_LIMITED');
     // Someone else in the household is counted separately.
-    await timberly.client.post('/assistant/proposals', { text: 'add dusting' }).expect(200);
+    await timberly.client.post('/assistant/messages', said('add dusting')).expect(200);
     // An hour later it is allowed again.
     t.clock.advance(60 * 60 * 1000);
-    await tim.client.post('/assistant/proposals', { text: 'add dusting' }).expect(200);
+    await tim.client.post('/assistant/messages', said('add dusting')).expect(200);
   });
 });
 
@@ -216,9 +279,7 @@ describe('Assistant, with no provider configured', () => {
     await t.resetDb();
     const { admin } = await createHousehold(t);
     expect((await admin.client.get('/assistant').expect(200)).body).toEqual({ available: false });
-    const res = await admin.client
-      .post('/assistant/proposals', { text: 'add dusting' })
-      .expect(409);
+    const res = await admin.client.post('/assistant/messages', said('add dusting')).expect(409);
     expect(res.body.message).toBe('The assistant is not set up on this server.');
   });
 });

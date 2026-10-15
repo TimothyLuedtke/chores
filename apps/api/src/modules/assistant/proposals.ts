@@ -31,19 +31,30 @@ export interface HouseholdFacts {
   chores: ReadonlyMap<string, ChoreDto>;
 }
 
-export type CheckedProposal =
+type Proposal =
   | { kind: 'create'; id: string; heard: string; body: CreateChoreBody }
   | { kind: 'update'; id: string; heard: string; choreId: string; changes: AssistantChanges };
 
+export type CheckedProposal = Proposal & { replaces: string | null };
+
 export interface CheckedAnswer {
+  reply: string;
   proposals: CheckedProposal[];
   notUnderstood: string[];
+}
+
+/** An unsaved proposal still on screen, as far as the checks need to know. */
+export interface PendingDraft {
+  id: string;
+  kind: 'create' | 'update';
+  choreId: string | null;
 }
 
 /** More than anyone says at once, and few enough to review on a phone. */
 const MAX_PROPOSALS = 50;
 const MAX_NOTES = 20;
 const MAX_NOTE_LENGTH = 300;
+const MAX_REPLY_LENGTH = 1000;
 
 const SCHEDULE_KEYS = [
   'startDate',
@@ -78,8 +89,8 @@ const strs = (value: unknown): string[] | null =>
   Array.isArray(value) ? nonEmpty(value.map(str).filter((v): v is string => v !== null)) : null;
 const member = <T extends string>(value: unknown, allowed: readonly T[]): T | null =>
   typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : null;
-const clip = (note: string) =>
-  note.length > MAX_NOTE_LENGTH ? `${note.slice(0, MAX_NOTE_LENGTH - 1)}…` : note;
+const clip = (note: string, max = MAX_NOTE_LENGTH) =>
+  note.length > max ? `${note.slice(0, max - 1)}…` : note;
 
 /** The first problem class-validator finds, as one plain sentence. */
 function firstProblem(errors: ValidationError[]): string | null {
@@ -154,7 +165,7 @@ function schedule(raw: Raw) {
   };
 }
 
-function toCreate(raw: Raw, heard: string, facts: HouseholdFacts): CheckedProposal | string {
+function toCreate(raw: Raw, heard: string, facts: HouseholdFacts): Proposal | string {
   const name = str(raw.name);
   if (!name) return `A new chore had no name${heard ? `: "${heard}"` : ''}.`;
   const when = schedule(raw);
@@ -203,7 +214,7 @@ function toCreate(raw: Raw, heard: string, facts: HouseholdFacts): CheckedPropos
   return { kind: 'create', id: randomUUID(), heard, body };
 }
 
-function toUpdate(raw: Raw, heard: string, facts: HouseholdFacts): CheckedProposal | string | null {
+function toUpdate(raw: Raw, heard: string, facts: HouseholdFacts): Proposal | string | null {
   const choreId = str(raw.choreId);
   const chore = choreId ? facts.chores.get(choreId) : undefined;
   if (!choreId || !chore) {
@@ -299,16 +310,94 @@ function toUpdate(raw: Raw, heard: string, facts: HouseholdFacts): CheckedPropos
   return { kind: 'update', id: randomUUID(), heard, choreId, changes };
 }
 
+/** The fields a proposal can carry, which is all a pending draft may show the model. */
+const DRAFT_FIELDS = [
+  'name',
+  'notes',
+  'estimatedMinutes',
+  'areaId',
+  'tagIds',
+  ...SCHEDULE_KEYS,
+  ...ASSIGNMENT_KEYS,
+  'rotationMemberIds',
+] as const;
+
+/** Copies the known fields of a draft, keeping only plain values of a sensible size. */
+function draftFields(raw: unknown): Record<string, unknown> {
+  if (!isRecord(raw)) return {};
+  const fields: Record<string, unknown> = {};
+  const plain = (value: unknown) =>
+    value === null ||
+    typeof value === 'boolean' ||
+    (typeof value === 'number' && Number.isFinite(value)) ||
+    (typeof value === 'string' && value.length <= 500);
+  for (const key of DRAFT_FIELDS) {
+    const value = raw[key];
+    if (plain(value)) fields[key] = value;
+    else if (Array.isArray(value) && value.length <= 60 && value.every(plain)) fields[key] = value;
+  }
+  if (Array.isArray(raw.subtasks)) {
+    const names = raw.subtasks
+      .slice(0, LIMITS.subtasksPerChore)
+      .map((subtask) => (isRecord(subtask) ? str(subtask.name) : null))
+      .filter((name): name is string => name !== null && name.length <= 120);
+    if (names.length > 0) fields.subtasks = names;
+  }
+  return fields;
+}
+
+/**
+ * Reads the unsaved proposals the browser sends back. They come from the
+ * person's own screen, so they are only shown to the model as context, never
+ * saved: what the model answers is checked like everything else. Drafts for a
+ * chore outside the household are dropped.
+ */
+export function readDrafts(
+  raw: readonly unknown[],
+  facts: HouseholdFacts,
+): { pending: PendingDraft[]; forModel: Record<string, unknown>[] } {
+  const pending: PendingDraft[] = [];
+  const forModel: Record<string, unknown>[] = [];
+  for (const draft of raw) {
+    if (!isRecord(draft)) continue;
+    const id = str(draft.id);
+    if (!id || id.length > 64 || pending.some((d) => d.id === id)) continue;
+    if (draft.kind === 'create') {
+      pending.push({ id, kind: 'create', choreId: null });
+      forModel.push({ id, action: 'create', ...draftFields(draft.body) });
+    } else if (draft.kind === 'update') {
+      const choreId = str(draft.choreId);
+      if (!choreId || !facts.chores.has(choreId)) continue;
+      pending.push({ id, kind: 'update', choreId });
+      forModel.push({ id, action: 'update', choreId, ...draftFields(draft.changes) });
+    }
+  }
+  return { pending, forModel };
+}
+
 /**
  * Turns the model's answer into proposals the household can apply. Anything
  * that names a record outside the household, or would not save, becomes a
- * note instead. Nothing here writes to the database.
+ * note instead. A proposal may take the place of one still pending; a second
+ * change to a chore that already has a pending change always does. Nothing
+ * here writes to the database.
  */
-export function checkAnswer(answer: unknown, facts: HouseholdFacts): CheckedAnswer {
+export function checkAnswer(
+  answer: unknown,
+  facts: HouseholdFacts,
+  pending: readonly PendingDraft[] = [],
+): CheckedAnswer {
   const notUnderstood: string[] = [];
   const proposals: CheckedProposal[] = [];
-  if (!isRecord(answer)) return { proposals, notUnderstood: ['The answer could not be read.'] };
+  if (!isRecord(answer)) {
+    return { reply: '', proposals, notUnderstood: ['The answer could not be read.'] };
+  }
 
+  const pendingIds = new Set(pending.map((draft) => draft.id));
+  const pendingForChore = new Map(
+    pending.filter((draft) => draft.choreId).map((draft) => [draft.choreId, draft.id]),
+  );
+  const replaced = new Set<string>();
   const seen = new Set<string>();
   const changes = Array.isArray(answer.changes) ? answer.changes.filter(isRecord) : [];
   for (const raw of changes) {
@@ -336,13 +425,18 @@ export function checkAnswer(answer: unknown, facts: HouseholdFacts): CheckedAnsw
         );
       }
     }
-    proposals.push(result);
+    let replaces = str(raw.replaces);
+    if (replaces && !pendingIds.has(replaces)) replaces = null;
+    if (!replaces && result.kind === 'update')
+      replaces = pendingForChore.get(result.choreId) ?? null;
+    if (replaces && replaced.has(replaces)) replaces = null;
+    if (replaces) replaced.add(replaces);
+    proposals.push({ ...result, replaces });
   }
 
-  const notes = Array.isArray(answer.notUnderstood) ? answer.notUnderstood : [];
-  for (const note of notes) {
-    const value = str(note);
-    if (value) notUnderstood.push(clip(value));
-  }
-  return { proposals, notUnderstood: notUnderstood.slice(0, MAX_NOTES) };
+  return {
+    reply: clip(str(answer.reply) ?? '', MAX_REPLY_LENGTH),
+    proposals,
+    notUnderstood: notUnderstood.slice(0, MAX_NOTES),
+  };
 }

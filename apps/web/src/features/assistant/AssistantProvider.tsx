@@ -1,0 +1,223 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { useLocation } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
+import type { AssistantReplyDto, ChoreDetailDto } from '@chores/shared';
+import { api, errorMessage } from '@/lib/apiClient';
+import { qk } from '@/lib/queryKeys';
+import { useToast } from '@/components/Toast';
+import { invalidateChoreData } from '@/features/chores/mutations';
+import { AssistantSheet } from './AssistantSheet';
+import {
+  EMPTY,
+  failedTurn,
+  isOpen,
+  loadConversation,
+  requestFor,
+  saveConversation,
+  userTurn,
+  withCard,
+  withReply,
+  type Card,
+  type Conversation,
+} from './conversation';
+import { useAssistantStatus } from './status';
+
+interface Assistant {
+  /** Opens the conversation. On a chore's page, pass it so "this" means that chore. */
+  open: (options?: { focusChoreId?: string | null }) => void;
+  /** Goes up each time the assistant saves a change to a chore, so a form showing it can reload. */
+  savesTo: (choreId: string) => number;
+}
+
+const AssistantContext = createContext<Assistant | null>(null);
+
+/** Null outside the provider and when the server has no AI provider. */
+export function useAssistant(): Assistant | null {
+  return useContext(AssistantContext);
+}
+
+export interface AssistantControls {
+  conversation: Conversation;
+  focusChoreId: string | null;
+  sending: boolean;
+  send: (text: string) => void;
+  retry: () => void;
+  startOver: () => void;
+  save: (cardId: string) => Promise<void>;
+  saveAll: () => Promise<void>;
+  dismiss: (cardId: string) => void;
+  /** Puts the person's own version of a card in its place. */
+  edit: (cardId: string, change: Partial<Card>) => void;
+}
+
+/**
+ * The assistant's conversation, kept in one place that stays mounted, so it
+ * carries on across pages and survives a reload of the tab.
+ */
+export function AssistantProvider({ children }: { children: ReactNode }) {
+  const status = useAssistantStatus();
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const { pathname } = useLocation();
+
+  // The page the conversation was opened on. Following a link elsewhere closes it.
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const [focusChoreId, setFocus] = useState<string | null>(null);
+  const [conversation, setConversation] = useState<Conversation>(loadConversation);
+  const [sending, setSending] = useState(false);
+  const [saves, setSaves] = useState<Record<string, number>>({});
+  // The latest conversation, for work that finishes after a re-render.
+  const latest = useRef(conversation);
+
+  const update = useCallback((next: (current: Conversation) => Conversation) => {
+    const value = next(latest.current);
+    latest.current = value;
+    setConversation(value);
+    saveConversation(value);
+  }, []);
+
+  const ask = useCallback(async () => {
+    setSending(true);
+    try {
+      const reply = await api.post<AssistantReplyDto>('/assistant/messages', {
+        ...requestFor(latest.current),
+        focusChoreId,
+      });
+      update((current) => withReply(current, reply));
+    } catch (error) {
+      update((current) => ({
+        ...current,
+        turns: [...current.turns, failedTurn(errorMessage(error))],
+      }));
+    } finally {
+      setSending(false);
+    }
+  }, [focusChoreId, update]);
+
+  const send = useCallback(
+    (text: string) => {
+      const words = text.trim();
+      if (!words || sending) return;
+      update((current) => ({ ...current, turns: [...current.turns, userTurn(words)] }));
+      void ask();
+    },
+    [ask, sending, update],
+  );
+
+  const retry = useCallback(() => {
+    if (sending) return;
+    update((current) => ({ ...current, turns: current.turns.filter((turn) => !turn.failed) }));
+    void ask();
+  }, [ask, sending, update]);
+
+  /** Saves one card through the usual chore endpoints. Resolves either way. */
+  const saveOne = useCallback(
+    async (cardId: string): Promise<boolean> => {
+      const card = latest.current.cards[cardId];
+      if (!card || !isOpen(card)) return false;
+      update((current) => withCard(current, cardId, { status: 'saving', error: null }));
+      try {
+        if (card.kind === 'create') {
+          const chore = await api.post<ChoreDetailDto>('/chores', card.body);
+          update((current) =>
+            withCard(current, cardId, { status: 'saved', savedChoreId: chore.id }),
+          );
+        } else {
+          const chore = await api.patch<ChoreDetailDto>(`/chores/${card.choreId}`, card.changes);
+          // A form showing this chore reloads from the saved version.
+          queryClient.setQueryData(qk.chores.detail(card.choreId), chore);
+          setSaves((counts) => ({ ...counts, [card.choreId]: (counts[card.choreId] ?? 0) + 1 }));
+          update((current) => withCard(current, cardId, { status: 'saved' }));
+        }
+        return true;
+      } catch (error) {
+        update((current) =>
+          withCard(current, cardId, { status: 'pending', error: errorMessage(error) }),
+        );
+        return false;
+      }
+    },
+    [queryClient, update],
+  );
+
+  const save = useCallback(
+    async (cardId: string) => {
+      const name = latest.current.cards[cardId];
+      if (await saveOne(cardId)) {
+        toast({ message: name?.kind === 'create' ? `Added: ${name.body.name}` : 'Change saved' });
+      }
+      void invalidateChoreData(queryClient);
+    },
+    [queryClient, saveOne, toast],
+  );
+
+  // One at a time, in order, so a failure shows on its own card and the rest still save.
+  const saveAll = useCallback(async () => {
+    let saved = 0;
+    for (const card of Object.values(latest.current.cards).filter(isOpen)) {
+      if (card.kind === 'update' && Object.keys(card.changes).length === 0) continue;
+      if (await saveOne(card.id)) saved += 1;
+    }
+    if (saved > 0) toast({ message: saved === 1 ? 'Saved 1 change' : `Saved ${saved} changes` });
+    void invalidateChoreData(queryClient);
+  }, [queryClient, saveOne, toast]);
+
+  const dismiss = useCallback(
+    (cardId: string) => update((current) => withCard(current, cardId, { status: 'dismissed' })),
+    [update],
+  );
+
+  const edit = useCallback(
+    (cardId: string, change: Partial<Card>) =>
+      update((current) => withCard(current, cardId, { ...change, edited: true, error: null })),
+    [update],
+  );
+
+  const startOver = useCallback(() => update(() => EMPTY), [update]);
+
+  const assistant = useMemo<Assistant | null>(
+    () =>
+      status.data?.available
+        ? {
+            open: (options) => {
+              setFocus(options?.focusChoreId ?? null);
+              setOpenOn(pathname);
+            },
+            savesTo: (choreId) => saves[choreId] ?? 0,
+          }
+        : null,
+    [pathname, saves, status.data?.available],
+  );
+
+  return (
+    <AssistantContext.Provider value={assistant}>
+      {children}
+      {assistant ? (
+        <AssistantSheet
+          open={openOn === pathname}
+          onOpenChange={(open) => setOpenOn(open ? pathname : null)}
+          controls={{
+            conversation,
+            focusChoreId,
+            sending,
+            send,
+            retry,
+            startOver,
+            save,
+            saveAll,
+            dismiss,
+            edit,
+          }}
+        />
+      ) : null}
+    </AssistantContext.Provider>
+  );
+}

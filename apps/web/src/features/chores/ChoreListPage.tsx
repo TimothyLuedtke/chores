@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUpDown, ListFilter, Mic, Plus, X } from 'lucide-react';
+import { ArrowUpDown, ListFilter, Plus, X } from 'lucide-react';
 import {
   CHORE_SORTS,
   CHORE_STATUSES,
@@ -22,7 +22,7 @@ import { Toggle } from '@/components/Choice';
 import { SelectField } from '@/components/Field';
 import { EmptyState, Loaded, LoadingRows, Page, PageHeader } from '@/components/Page';
 import { Sheet } from '@/components/Sheet';
-import { useAssistantStatus } from '@/features/assistant/status';
+import { AssistantButton } from '@/features/assistant/AssistantButton';
 import { ChoreList } from './ChoreList';
 import { REPEAT_LABELS, SORT_LABELS, STATUS_LABELS } from './labels';
 import { StarterChores } from './StarterChores';
@@ -65,7 +65,6 @@ export function ChoreListPage() {
   const lists = useHouseholdLists();
   const [searchParams, setSearchParams] = useSearchParams();
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const assistant = useAssistantStatus();
   const query = parseChoreListParams(searchParams);
 
   const set = (changes: Partial<ChoreListQuery>) => {
@@ -126,11 +125,7 @@ export function ChoreListPage() {
         title="Chores"
         actions={
           <>
-            {assistant.data?.available ? (
-              <ButtonLink to="/chores/voice" icon={<Mic aria-hidden size={18} />}>
-                Say it
-              </ButtonLink>
-            ) : null}
+            <AssistantButton />
             <ButtonLink to="/chores/new" variant="primary" icon={<Plus aria-hidden size={18} />}>
               New chore
             </ButtonLink>

@@ -1,6 +1,6 @@
 import type { ChoreDto } from '@chores/shared';
 import { ANSWER_SCHEMA } from './answer-schema.js';
-import { checkAnswer, type HouseholdFacts } from './proposals.js';
+import { checkAnswer, readDrafts, type HouseholdFacts } from './proposals.js';
 
 const TIM = 'member-tim';
 const TIMBERLY = 'member-timberly';
@@ -52,6 +52,7 @@ const facts: HouseholdFacts = {
 function change(overrides: Record<string, unknown>): Record<string, unknown> {
   return {
     action: 'create',
+    replaces: '',
     choreId: '',
     heard: '',
     name: '',
@@ -78,7 +79,7 @@ function change(overrides: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
-const answer = (...changes: Record<string, unknown>[]) => ({ changes, notUnderstood: [] });
+const answer = (...changes: Record<string, unknown>[]) => ({ reply: 'Done.', changes });
 
 describe('checking the model’s answer', () => {
   describe('new chores', () => {
@@ -274,18 +275,90 @@ describe('checking the model’s answer', () => {
     });
   });
 
-  it('passes the model’s own notes along, and survives an answer of the wrong shape', () => {
-    expect(
-      checkAnswer(
-        { changes: [], notUnderstood: ['Removing chores has to be done in the app.'] },
+  describe('revising proposals still waiting to be saved', () => {
+    const pending = [
+      { id: 'draft-oven', kind: 'create' as const, choreId: null },
+      { id: 'draft-vacuum', kind: 'update' as const, choreId: 'chore-vacuum' },
+    ];
+
+    it('takes the place of the pending proposal it names', () => {
+      const { proposals } = checkAnswer(
+        answer(
+          change({
+            name: 'Clean the oven',
+            repeatKind: 'INTERVAL',
+            intervalCount: 3,
+            intervalUnit: 'MONTH',
+            replaces: 'draft-oven',
+          }),
+        ),
         facts,
-      ).notUnderstood,
-    ).toEqual(['Removing chores has to be done in the app.']);
+        pending,
+      );
+      expect(proposals[0]).toMatchObject({ kind: 'create', replaces: 'draft-oven' });
+    });
+
+    it('ignores a name that is not pending, and replaces each one at most once', () => {
+      const { proposals } = checkAnswer(
+        answer(
+          change({ name: 'Mop', replaces: 'draft-made-up' }),
+          change({ name: 'Clean the oven', replaces: 'draft-oven' }),
+          change({ name: 'Clean the hob', replaces: 'draft-oven' }),
+        ),
+        facts,
+        pending,
+      );
+      expect(proposals.map((p) => p.replaces)).toEqual([null, 'draft-oven', null]);
+    });
+
+    it('always replaces the pending change to the same chore', () => {
+      const { proposals } = checkAnswer(
+        answer(change({ action: 'update', choreId: 'chore-vacuum', estimatedMinutes: 25 })),
+        facts,
+        pending,
+      );
+      expect(proposals[0]).toMatchObject({ kind: 'update', replaces: 'draft-vacuum' });
+    });
+
+    it('shows the model only the known fields of drafts in this household', () => {
+      const { pending: read, forModel } = readDrafts(
+        [
+          {
+            id: 'd1',
+            kind: 'create',
+            body: { name: 'Mop', weekdays: [1], secret: 'x', subtasks: [{ name: 'Bucket' }, 7] },
+          },
+          { id: 'd2', kind: 'update', choreId: 'chore-vacuum', changes: { estimatedMinutes: 25 } },
+          { id: 'd3', kind: 'update', choreId: 'chore-next-door', changes: { name: 'Mine' } },
+          { id: 'd1', kind: 'create', body: { name: 'Duplicate' } },
+          { kind: 'create', body: { name: 'No id' } },
+          'nonsense',
+        ],
+        facts,
+      );
+      expect(read).toEqual([
+        { id: 'd1', kind: 'create', choreId: null },
+        { id: 'd2', kind: 'update', choreId: 'chore-vacuum' },
+      ]);
+      expect(forModel).toEqual([
+        { id: 'd1', action: 'create', name: 'Mop', weekdays: [1], subtasks: ['Bucket'] },
+        { id: 'd2', action: 'update', choreId: 'chore-vacuum', estimatedMinutes: 25 },
+      ]);
+    });
+  });
+
+  it('keeps the model’s reply, and survives an answer of the wrong shape', () => {
+    expect(
+      checkAnswer({ reply: '  Removing chores has to be done in the app. ', changes: [] }, facts)
+        .reply,
+    ).toBe('Removing chores has to be done in the app.');
     expect(checkAnswer('nonsense', facts)).toEqual({
+      reply: '',
       proposals: [],
       notUnderstood: ['The answer could not be read.'],
     });
-    expect(checkAnswer({ changes: 'lots', notUnderstood: [7] }, facts)).toEqual({
+    expect(checkAnswer({ reply: 7, changes: 'lots' }, facts)).toEqual({
+      reply: '',
       proposals: [],
       notUnderstood: [],
     });

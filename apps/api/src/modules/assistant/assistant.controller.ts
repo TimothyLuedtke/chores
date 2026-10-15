@@ -1,22 +1,57 @@
 import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
-import { Transform } from 'class-transformer';
-import { IsString, MaxLength, MinLength } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsIn,
+  IsObject,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator';
 import {
   LIMITS,
+  type AssistantDraftInput,
+  type AssistantMessageInput,
+  type AssistantReplyDto,
   type AssistantRequestBody,
-  type AssistantResultDto,
   type AssistantStatusDto,
 } from '@chores/shared';
 import type { AuthContext } from '../../common/auth-context.js';
 import { CurrentMember } from '../../common/decorators/current-member.decorator.js';
 import { AssistantService } from './assistant.service.js';
 
-class AssistantRequestDto implements AssistantRequestBody {
+class AssistantMessageDto implements AssistantMessageInput {
+  @IsIn(['user', 'assistant'])
+  role!: 'user' | 'assistant';
+
   @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
-  @MinLength(1, { message: 'Say or type what to add or change' })
   @MaxLength(LIMITS.assistantText, { message: 'That is too long. Try a few chores at a time' })
   text!: string;
+}
+
+class AssistantRequestDto implements AssistantRequestBody {
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Say or type what to add or change' })
+  @ArrayMaxSize(LIMITS.assistantMessages)
+  @ValidateNested({ each: true })
+  @Type(() => AssistantMessageDto)
+  messages!: AssistantMessageDto[];
+
+  // Shown to the model as context only, and read field by field by the service.
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(LIMITS.assistantDrafts)
+  @IsObject({ each: true })
+  drafts?: AssistantDraftInput[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  focusChoreId?: string | null;
 }
 
 @Controller('assistant')
@@ -28,13 +63,13 @@ export class AssistantController {
     return this.assistant.status();
   }
 
-  /** Reads the words and returns proposed changes. Saves nothing. */
-  @Post('proposals')
+  /** Answers the last message of a conversation with a reply and proposed changes. Saves nothing. */
+  @Post('messages')
   @HttpCode(200)
-  propose(
+  reply(
     @CurrentMember() auth: AuthContext,
     @Body() dto: AssistantRequestDto,
-  ): Promise<AssistantResultDto> {
-    return this.assistant.propose(auth, dto.text);
+  ): Promise<AssistantReplyDto> {
+    return this.assistant.reply(auth, dto);
   }
 }

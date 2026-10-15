@@ -23,7 +23,12 @@ import { Button, ButtonLink, IconButton } from '@/components/Button';
 import { Chip, Segmented, Toggle } from '@/components/Choice';
 import { FieldGroup, SelectField, TextArea, TextField } from '@/components/Field';
 import { ErrorNote } from '@/components/Page';
-import { choreFormSchema, scheduleOf, subtaskMinutes, type ChoreFormValues } from './choreFormValues';
+import {
+  choreFormSchema,
+  scheduleOf,
+  subtaskMinutes,
+  type ChoreFormValues,
+} from './choreFormValues';
 import { REPEAT_HINTS, REPEAT_LABELS, RULE_LABELS, UNIT_LABELS } from './labels';
 
 const ASSIGNMENT_OPTIONS: { value: AssignmentKind; label: string }[] = [
@@ -55,7 +60,15 @@ export interface ChoreFormProps {
   pending: boolean;
   /** The error from the last save, if it failed. */
   error: unknown;
-  cancelTo: string;
+  /** Where Cancel goes on a page. */
+  cancelTo?: string;
+  /**
+   * Set when the form sits inside a sheet: Cancel calls this, and the buttons
+   * sit under the form instead of along the bottom of the screen.
+   */
+  onCancel?: () => void;
+  /** The submit button's words, when they differ from adding or saving a chore. */
+  submitLabel?: string;
 }
 
 export function ChoreForm({
@@ -65,7 +78,9 @@ export function ChoreForm({
   onSubmit,
   pending,
   error,
-  cancelTo,
+  cancelTo = '/chores',
+  onCancel,
+  submitLabel,
 }: ChoreFormProps) {
   const lists = useHouseholdLists();
   const presets = usePresets().data ?? [];
@@ -156,7 +171,7 @@ export function ChoreForm({
       : Boolean(error);
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate className="pb-24">
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className={onCancel ? undefined : 'pb-24'}>
       <FormSection title="What">
         <TextField
           label="Name"
@@ -671,8 +686,20 @@ export function ChoreForm({
 
       {unplaced ? <ErrorNote error={error} /> : null}
 
-      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] z-20 border-t border-line bg-surface/95 backdrop-blur lg:bottom-0 lg:left-60">
-        <div className="mx-auto flex max-w-3xl items-center justify-end gap-2 px-4 py-2.5 sm:px-6 lg:px-10">
+      <div
+        className={
+          onCancel
+            ? 'sticky -bottom-5 z-10 -mx-5 mt-6 border-t border-line bg-surface'
+            : 'fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] z-20 border-t border-line bg-surface/95 backdrop-blur lg:bottom-0 lg:left-60'
+        }
+      >
+        <div
+          className={
+            onCancel
+              ? 'flex items-center justify-end gap-2 px-5 py-3'
+              : 'mx-auto flex max-w-3xl items-center justify-end gap-2 px-4 py-2.5 sm:px-6 lg:px-10'
+          }
+        >
           {formState.isSubmitted && errorCount > 0 ? (
             <p role="alert" className="mr-auto text-sm font-medium text-iron">
               {errorCount === 1
@@ -680,9 +707,13 @@ export function ChoreForm({
                 : `${errorCount} things need fixing above.`}
             </p>
           ) : null}
-          <ButtonLink to={cancelTo}>Cancel</ButtonLink>
+          {onCancel ? (
+            <Button onClick={onCancel}>Cancel</Button>
+          ) : (
+            <ButtonLink to={cancelTo}>Cancel</ButtonLink>
+          )}
           <Button type="submit" variant="primary" pending={pending}>
-            {mode === 'create' ? 'Add chore' : 'Save changes'}
+            {submitLabel ?? (mode === 'create' ? 'Add chore' : 'Save changes')}
           </Button>
         </div>
       </div>

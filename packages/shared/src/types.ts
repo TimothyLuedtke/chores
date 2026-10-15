@@ -621,22 +621,37 @@ export interface AssistantStatusDto {
   available: boolean;
 }
 
-export interface AssistantRequestBody {
-  /** What the person said or typed, in their own words. */
+/** One turn of the conversation, as the person or the assistant wrote it. */
+export interface AssistantMessageInput {
+  role: 'user' | 'assistant';
   text: string;
 }
 
 /** The changes a proposal may make to an existing chore. It never archives one. */
 export type AssistantChanges = Omit<UpdateChoreBody, 'archived'>;
 
+/** A proposal still on screen and not yet saved, so the assistant can revise it. */
+export type AssistantDraftInput =
+  | { id: string; kind: 'create'; body: CreateChoreBody }
+  | { id: string; kind: 'update'; choreId: string; changes: AssistantChanges };
+
+export interface AssistantRequestBody {
+  /** The conversation so far, oldest first. The last message is the person's. */
+  messages: AssistantMessageInput[];
+  /** Proposals not yet saved or dismissed. */
+  drafts?: AssistantDraftInput[];
+  /** The chore the person has open, which "this" and "it" refer to. */
+  focusChoreId?: string | null;
+}
+
 /**
  * One change the model proposed, already checked against the household. Nothing
  * is saved until the person applies it through the usual chore endpoints.
  */
-export type AssistantProposalDto =
+export type AssistantProposalDto = (
   | {
       kind: 'create';
-      /** Identifies the proposal on the review screen. Not stored anywhere. */
+      /** Identifies the proposal in the conversation. Not stored anywhere. */
       id: string;
       /** The words this proposal came from. */
       heard: string;
@@ -651,9 +666,15 @@ export type AssistantProposalDto =
       changes: AssistantChanges;
       /** The chore as it is now, to show next to the change. */
       current: ChoreDetailDto;
-    };
+    }
+) & {
+  /** The unsaved proposal this one revises, which it takes the place of. */
+  replaces: string | null;
+};
 
-export interface AssistantResultDto {
+export interface AssistantReplyDto {
+  /** What the assistant says, in a sentence or two. The proposals are shown after it. */
+  reply: string;
   proposals: AssistantProposalDto[];
   /** Parts that could not be turned into a change, each as a short sentence. */
   notUnderstood: string[];

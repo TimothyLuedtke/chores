@@ -1,0 +1,319 @@
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { vi } from 'vitest';
+import type { AssistantReplyDto, ChoreDetailDto, CreateChoreBody } from '@chores/shared';
+import { TIMBERLY, TIM, TODAY, renderApp } from '@/test/render';
+import { AssistantButton } from './AssistantButton';
+import { AssistantProvider } from './AssistantProvider';
+import { requestFor, withReply, type Conversation } from './conversation';
+
+const vacuum = {
+  id: 'c-vacuum',
+  name: 'Vacuum',
+  notes: null,
+  ownEstimatedMinutes: 20,
+  estimatedMinutes: 20,
+  areaId: null,
+  projectId: null,
+  tagIds: [],
+  onCalendar: false,
+  startDate: TODAY,
+  repeatKind: 'WEEKDAYS',
+  intervalCount: null,
+  intervalUnit: null,
+  recurrenceBasis: null,
+  weekdays: [6],
+  dayOfMonth: null,
+  nthWeek: null,
+  nthWeekday: null,
+  months: [],
+  assignmentKind: 'ANYONE',
+  ownerMemberId: null,
+  rotationRule: null,
+  rotation: [],
+} as unknown as ChoreDetailDto;
+
+const gutters: CreateChoreBody = {
+  name: 'Clean the gutters',
+  startDate: TODAY,
+  repeatKind: 'INTERVAL',
+  intervalCount: 6,
+  intervalUnit: 'MONTH',
+  recurrenceBasis: 'DUE_DATE',
+  months: [4, 10],
+  assignmentKind: 'FIXED',
+  ownerMemberId: TIM.id,
+  areaId: 'a-kitchen',
+  tagIds: [],
+};
+
+const firstReply: AssistantReplyDto = {
+  reply: 'Here are two changes. There is no Sam in the household.',
+  proposals: [
+    { kind: 'create', id: 'p1', heard: 'gutters', replaces: null, body: { ...gutters } },
+    {
+      kind: 'update',
+      id: 'p2',
+      heard: 'Timberly and I take turns',
+      replaces: null,
+      choreId: vacuum.id,
+      changes: {
+        assignmentKind: 'ROTATING',
+        ownerMemberId: null,
+        rotationRule: 'IN_TURN',
+        rotationMemberIds: [TIMBERLY.id, TIM.id],
+      },
+      current: vacuum,
+    },
+  ],
+  notUnderstood: [],
+};
+
+/** A stand-in for the browser's speech recognition, driven by the test. */
+class FakeRecognition extends EventTarget {
+  static last: FakeRecognition | null = null;
+  lang = '';
+  continuous = false;
+  interimResults = false;
+  constructor() {
+    super();
+    FakeRecognition.last = this;
+  }
+  start() {}
+  stop() {
+    this.dispatchEvent(new Event('end'));
+  }
+  abort() {}
+  hear(transcript: string, isFinal: boolean) {
+    const results = { length: 1, 0: { isFinal, 0: { transcript } } };
+    this.dispatchEvent(Object.assign(new Event('result'), { resultIndex: 0, results }));
+  }
+}
+
+describe('the assistant', () => {
+  const fetchMock = vi.fn<typeof fetch>();
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  const requests = () =>
+    fetchMock.mock.calls.map(([url, init]) => ({
+      method: init?.method ?? 'GET',
+      url: String(url),
+      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+    }));
+  const sent = () => requests().filter((r) => r.url.endsWith('/assistant/messages'));
+  const saves = () => requests().filter((r) => /\/chores/.test(r.url) && r.method !== 'GET');
+
+  let replies: (AssistantReplyDto | Response)[];
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    replies = [firstReply];
+    vi.stubGlobal('fetch', fetchMock);
+    fetchMock.mockImplementation(async (url, init) => {
+      const path = String(url);
+      if (path.endsWith('/assistant')) return json({ available: true });
+      if (path.endsWith('/assistant/messages')) {
+        const next = replies.shift() ?? { reply: 'Done.', proposals: [], notUnderstood: [] };
+        return next instanceof Response ? next : json(next);
+      }
+      if (init?.method === 'POST')
+        return json({ ...vacuum, id: 'c-new', name: 'Clean the gutters' }, 201);
+      if (init?.method === 'PATCH') return json({ ...vacuum, assignmentKind: 'ROTATING' });
+      return json([]);
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    fetchMock.mockReset();
+  });
+
+  function open(props: { focusChoreId?: string } = {}) {
+    const user = userEvent.setup();
+    renderApp(
+      <AssistantProvider>
+        <AssistantButton {...props} />
+      </AssistantProvider>,
+    );
+    return user;
+  }
+
+  async function say(user: ReturnType<typeof userEvent.setup>, words: string) {
+    await user.type(screen.getByLabelText('Message to the assistant'), words);
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+  }
+
+  it('shows no button when the server has no AI provider', async () => {
+    fetchMock.mockImplementation(async () => json({ available: false }));
+    open();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: 'Ask the assistant' })).not.toBeInTheDocument();
+  });
+
+  it('answers in the conversation with a card for each proposal, and saves only when asked', async () => {
+    const user = open({ focusChoreId: vacuum.id });
+    await user.click(await screen.findByRole('button', { name: 'Ask the assistant' }));
+    const dialog = screen.getByRole('dialog', { name: 'Assistant' });
+
+    await say(user, 'Gutters in April and October, me. Timberly and I take turns vacuuming.');
+
+    expect(
+      await within(dialog).findByText('Here are two changes. There is no Sam in the household.'),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText(/Gutters in April and October, me/)).toBeInTheDocument();
+    const newChore = within(dialog).getByRole('article', { name: 'New chore: Clean the gutters' });
+    expect(within(newChore).getByText(/Every 6 months.*Apr and Oct only/)).toBeInTheDocument();
+    expect(within(newChore).getByText('Kitchen')).toBeInTheDocument();
+    const change = within(dialog).getByRole('article', { name: 'Change: Vacuum' });
+    expect(within(change).getByText('Anyone')).toBeInTheDocument();
+    expect(within(change).getByText('Timberly and Tim, taking turns in order')).toBeInTheDocument();
+
+    expect(sent()[0]?.body).toEqual({
+      messages: [
+        {
+          role: 'user',
+          text: 'Gutters in April and October, me. Timberly and I take turns vacuuming.',
+        },
+      ],
+      drafts: [],
+      focusChoreId: vacuum.id,
+    });
+    expect(saves()).toEqual([]);
+
+    await user.click(within(change).getByRole('button', { name: 'Save' }));
+    expect(await within(change).findByText('Saved')).toBeInTheDocument();
+    expect(saves()).toEqual([
+      {
+        method: 'PATCH',
+        url: '/api/v1/chores/c-vacuum',
+        body: firstReply.proposals[1]?.kind === 'update' ? firstReply.proposals[1].changes : null,
+      },
+    ]);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save it' }));
+    expect(await within(newChore).findByText('Saved')).toBeInTheDocument();
+    expect(saves()[1]).toMatchObject({ method: 'POST', url: '/api/v1/chores', body: gutters });
+    expect(within(newChore).getByRole('link', { name: 'Open chore' })).toHaveAttribute(
+      'href',
+      '/chores/c-new',
+    );
+  });
+
+  it('sends what is still unsaved with the next message, and shows a revision in its place', async () => {
+    const user = open();
+    await user.click(await screen.findByRole('button', { name: 'Ask the assistant' }));
+    await say(user, 'gutters and vacuuming');
+    await screen.findByRole('article', { name: 'New chore: Clean the gutters' });
+    await user.click(screen.getByRole('button', { name: 'Dismiss Vacuum' }));
+
+    replies.push({
+      reply: 'Made it every 3 months.',
+      proposals: [
+        {
+          kind: 'create',
+          id: 'p3',
+          heard: 'every 3 months',
+          replaces: 'p1',
+          body: { ...gutters, intervalCount: 3 },
+        },
+      ],
+      notUnderstood: ['Removing chores has to be done in the app.'],
+    });
+    await say(user, 'make the gutters every 3 months');
+
+    expect(await screen.findByText('Made it every 3 months.')).toBeInTheDocument();
+    expect(sent()[1]?.body).toEqual({
+      messages: [
+        { role: 'user', text: 'gutters and vacuuming' },
+        { role: 'assistant', text: 'Here are two changes. There is no Sam in the household.' },
+        { role: 'user', text: 'make the gutters every 3 months' },
+      ],
+      drafts: [{ id: 'p1', kind: 'create', body: gutters }],
+      focusChoreId: null,
+    });
+    const [old, revised] = screen.getAllByRole('article', { name: 'New chore: Clean the gutters' });
+    expect(within(old as HTMLElement).getByText('Replaced below')).toBeInTheDocument();
+    expect(within(revised as HTMLElement).getByText(/Every 3 months/)).toBeInTheDocument();
+    expect(screen.getByText('Removing chores has to be done in the app.')).toBeInTheDocument();
+    expect(screen.getByText('1 unsaved change')).toBeInTheDocument();
+  });
+
+  it('opens a card in the chore form, and saves the person’s version', async () => {
+    const user = open();
+    await user.click(await screen.findByRole('button', { name: 'Ask the assistant' }));
+    await say(user, 'gutters');
+    await user.click(await screen.findByRole('button', { name: 'Edit Clean the gutters' }));
+
+    const form = screen.getByRole('dialog', { name: 'Adjust the new chore' });
+    const name = within(form).getByLabelText('Name');
+    await user.clear(name);
+    await user.type(name, 'Clear the gutters');
+    await user.click(within(form).getByRole('button', { name: 'Done' }));
+
+    const card = await screen.findByRole('article', { name: 'New chore: Clear the gutters' });
+    expect(within(card).getByText(/edited by you/)).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'Save' }));
+    await within(card).findByText('Saved');
+    expect(saves()[0]).toMatchObject({
+      method: 'POST',
+      body: { name: 'Clear the gutters', intervalCount: 6, months: [4, 10] },
+    });
+  });
+
+  it('turns speech into text to send, where the browser can', async () => {
+    vi.stubGlobal('webkitSpeechRecognition', FakeRecognition);
+    const user = open();
+    await user.click(await screen.findByRole('button', { name: 'Ask the assistant' }));
+    await user.click(screen.getByRole('button', { name: 'Talk instead of typing' }));
+    expect(screen.getByRole('button', { name: 'Stop listening' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    act(() => FakeRecognition.last?.hear('vacuum every', false));
+    expect(screen.getByText('vacuum every…')).toBeInTheDocument();
+    act(() => FakeRecognition.last?.hear('vacuum every Saturday', true));
+    expect(screen.getByLabelText('Message to the assistant')).toHaveValue('vacuum every Saturday');
+    await user.click(screen.getByRole('button', { name: 'Stop listening' }));
+    expect(screen.getByRole('button', { name: 'Talk instead of typing' })).toBeInTheDocument();
+  });
+
+  it('says when the assistant could not answer, and tries again', async () => {
+    replies = [
+      json(
+        { statusCode: 503, code: 'INTERNAL_ERROR', message: 'The assistant is busy right now.' },
+        503,
+      ),
+      firstReply,
+    ];
+    const user = open();
+    await user.click(await screen.findByRole('button', { name: 'Ask the assistant' }));
+    await say(user, 'gutters');
+    expect(await screen.findByText('The assistant is busy right now.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/Here are two changes/)).toBeInTheDocument();
+    expect(screen.queryByText('The assistant is busy right now.')).not.toBeInTheDocument();
+    expect(sent()[1]?.body.messages).toEqual([{ role: 'user', text: 'gutters' }]);
+  });
+});
+
+describe('the conversation sent to the assistant', () => {
+  it('leaves out errors and settled cards, and keeps to the size limits', () => {
+    let conversation: Conversation = {
+      turns: Array.from({ length: 40 }, (_, i) => ({
+        id: `t${i}`,
+        role: i % 2 === 0 ? ('user' as const) : ('assistant' as const),
+        text: `message ${i}`,
+        cardIds: [],
+        notes: [],
+        failed: i === 39,
+      })),
+      cards: {},
+    };
+    conversation = withReply(conversation, firstReply);
+    conversation.cards.p2 = { ...conversation.cards.p2!, status: 'saved' };
+    const { messages, drafts } = requestFor(conversation);
+    expect(messages).toHaveLength(30);
+    expect(messages.at(-1)?.text).toBe(firstReply.reply);
+    expect(messages.some((m) => m.text === 'message 39')).toBe(false);
+    expect(drafts).toEqual([{ id: 'p1', kind: 'create', body: gutters }]);
+  });
+});

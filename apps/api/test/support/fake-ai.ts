@@ -12,20 +12,23 @@ export class FakeAi implements AiProvider {
   readonly label = 'fake';
   requests: JsonRequest[] = [];
   /** What the next requests return. A function sees the request. */
-  answer: unknown | ((request: JsonRequest) => unknown) = { changes: [], notUnderstood: [] };
+  answer: unknown | ((request: JsonRequest) => unknown) = { reply: 'Done.', changes: [] };
   /** When set, requests throw this instead. */
   failWith: AiProviderError | null = null;
 
   reset(): void {
     this.requests = [];
-    this.answer = { changes: [], notUnderstood: [] };
+    this.answer = { reply: 'Done.', changes: [] };
     this.failWith = null;
   }
 
   /** The household details the last request carried, parsed back out of its input. */
   lastHousehold(): Record<string, unknown> {
     const input = this.requests.at(-1)?.input ?? '';
-    return JSON.parse(input.slice(0, input.indexOf('\n\n<words>'))) as Record<string, unknown>;
+    return JSON.parse(input.slice(0, input.indexOf('\n\n<conversation>'))) as Record<
+      string,
+      unknown
+    >;
   }
 
   async generateJson(request: JsonRequest): Promise<unknown> {
