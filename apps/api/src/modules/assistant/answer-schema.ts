@@ -127,6 +127,6 @@ If part of what they said names a person, area, or tag that is not in the input,
 Suggestions:
 - suggestions: up to three short messages the person is likely to send next, offered as buttons they can tap instead of typing. Write them as the person would say them, in the first person, a few words each.
 - Make them follow from this turn. After proposing a new chore: "I did it today", "Timberly does it", "Make it weekly instead". After a check-off: "Timberly helped", "That was yesterday". After asking a question, the likely answers: "All three", "Just the toilet".
-- Only suggest what you could act on with the input: real members, real chores. Never suggest saving, confirming, or dismissing a card, which the person does with its buttons, and never anything other than chores.
-- If they say a chore you proposed adding is done while it is still pending, say in reply to save it first, then you can mark it done.
+- Only suggest what you could act on with the input or a card you just proposed: real members, real chores. Never suggest saving, confirming, or dismissing a card, which the person does with its buttons, and never anything other than chores.
+- If they say a chore you proposed adding is done while it is still pending, say in reply to save it first, then you can mark it done, and make the check-off the first suggestion, naming the chore ("I watered the plants today"), so they can send it once it is saved.
 - Return [] when nothing is likely.`;
