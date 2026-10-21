@@ -33,6 +33,8 @@ export interface Turn {
   cardIds: string[];
   /** What the assistant could not do, each as a short sentence. */
   notes: string[];
+  /** For an assistant turn: short replies the person might send next, offered as one tap. */
+  suggestions: string[];
   /** An assistant turn that is really an error, which is not sent back. */
   failed: boolean;
 }
@@ -51,7 +53,13 @@ const KEY = 'chores.assistant-conversation';
 export function loadConversation(): Conversation {
   try {
     const raw = sessionStorage.getItem(KEY);
-    return raw ? (JSON.parse(raw) as Conversation) : EMPTY;
+    if (!raw) return EMPTY;
+    const saved = JSON.parse(raw) as Conversation;
+    // Turns kept from before suggestions existed have none.
+    return {
+      ...saved,
+      turns: saved.turns.map((turn) => ({ ...turn, suggestions: turn.suggestions ?? [] })),
+    };
   } catch {
     return EMPTY;
   }
@@ -69,11 +77,27 @@ export function saveConversation(conversation: Conversation): void {
 const newId = () => crypto.randomUUID();
 
 export function userTurn(text: string): Turn {
-  return { id: newId(), role: 'user', text, cardIds: [], notes: [], failed: false };
+  return {
+    id: newId(),
+    role: 'user',
+    text,
+    cardIds: [],
+    notes: [],
+    suggestions: [],
+    failed: false,
+  };
 }
 
 export function failedTurn(text: string): Turn {
-  return { id: newId(), role: 'assistant', text, cardIds: [], notes: [], failed: true };
+  return {
+    id: newId(),
+    role: 'assistant',
+    text,
+    cardIds: [],
+    notes: [],
+    suggestions: [],
+    failed: true,
+  };
 }
 
 export const isOpen = (card: Card) => card.status === 'pending';
@@ -137,6 +161,7 @@ export function withReply(conversation: Conversation, reply: AssistantReplyDto):
     text: reply.reply,
     cardIds: reply.proposals.map((proposal) => proposal.id),
     notes: reply.notUnderstood,
+    suggestions: reply.suggestions ?? [],
     failed: false,
   };
   return { turns: [...conversation.turns, turn], cards };
@@ -207,4 +232,10 @@ export function bodyToForm(body: CreateChoreBody): ChoreFormValues {
       estimatedMinutes: number(subtask.estimatedMinutes, ''),
     })),
   };
+}
+
+/** The suggested replies to offer now: the latest turn's, when it is the assistant's. */
+export function currentSuggestions(conversation: Conversation): string[] {
+  const latest = conversation.turns.at(-1);
+  return latest && latest.role === 'assistant' && !latest.failed ? latest.suggestions : [];
 }

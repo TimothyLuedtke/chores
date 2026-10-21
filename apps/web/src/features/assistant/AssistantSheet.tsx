@@ -18,7 +18,14 @@ import {
 } from '@/features/chores/choreFormValues';
 import type { AssistantControls } from './AssistantProvider';
 import { ProposalCard } from './ProposalCard';
-import { bodyToForm, hasSomethingToSave, isOpen, withChanges, type Card } from './conversation';
+import {
+  bodyToForm,
+  currentSuggestions,
+  hasSomethingToSave,
+  isOpen,
+  withChanges,
+  type Card,
+} from './conversation';
 import { useDictation } from './useDictation';
 
 const EXAMPLES = [
@@ -128,11 +135,14 @@ export const PAUSE_TO_SEND_MS = 1500;
 function Composer({
   sending,
   voice,
+  suggestions,
   onSend,
 }: {
   sending: boolean;
   /** Listening starts by itself, a pause in speech sends, and a big button offers the next turn. */
   voice: boolean;
+  /** Short replies the assistant expects, each sent with one tap. */
+  suggestions: string[];
   onSend: (text: string) => void;
 }) {
   const [text, setText] = useState('');
@@ -151,6 +161,15 @@ function Composer({
     onSend(text);
     setText('');
   }, [onSend, sending, stop, text]);
+
+  // A suggestion is sent as it stands; anything half said or typed is set aside.
+  const sendSuggestion = (suggestion: string) => {
+    if (sending) return;
+    heard.current = false;
+    stop();
+    setText('');
+    onSend(suggestion);
+  };
 
   // Opened to talk: start listening straight away. Where the browser needs a
   // tap first, it does not start, and the big button below offers one.
@@ -177,6 +196,21 @@ function Composer({
         submit();
       }}
     >
+      {suggestions.length > 0 && !sending ? (
+        <ul aria-label="Suggested replies" className="mb-3 flex flex-wrap gap-2">
+          {suggestions.map((suggestion) => (
+            <li key={suggestion}>
+              <button
+                type="button"
+                onClick={() => sendSuggestion(suggestion)}
+                className="rounded-full border border-cobalt/40 bg-cobalt-wash px-3 py-1.5 text-left text-sm font-medium text-cobalt hover:border-cobalt"
+              >
+                {suggestion}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {voice && dictation.supported ? (
         <div className="mb-3 flex flex-col items-center gap-1.5">
           <button
@@ -323,7 +357,12 @@ export function AssistantSheet({
               </Button>
             </div>
           ) : null}
-          <Composer sending={sending} voice={controls.voice} onSend={controls.send} />
+          <Composer
+            sending={sending}
+            voice={controls.voice}
+            suggestions={currentSuggestions(conversation)}
+            onSend={controls.send}
+          />
         </div>
       }
     >

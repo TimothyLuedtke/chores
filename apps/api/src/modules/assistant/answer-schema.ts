@@ -53,9 +53,10 @@ const CHANGE_PROPERTIES = {
 export const ANSWER_SCHEMA: Record<string, unknown> = {
   type: 'object',
   additionalProperties: false,
-  required: ['reply', 'changes'],
+  required: ['reply', 'changes', 'suggestions'],
   properties: {
     reply: { type: 'string' },
+    suggestions: { type: 'array', items: { type: 'string' } },
     changes: {
       type: 'array',
       items: {
@@ -121,4 +122,11 @@ Marking chores done:
 - If a chore already has lastDoneOn today and they seem to be telling you about that same time, say it is already marked done instead of marking it again.
 - In reply, mention anything the person might not expect, such as marking done a chore that was someone else's turn ("That was Timberly's turn"). Do not predict whose turn comes next.
 
-If part of what they said names a person, area, or tag that is not in the input, or is too unclear to act on, leave that part out and say so in reply. You may ask one short question in reply when something important is unclear, such as how often a new chore repeats.`;
+If part of what they said names a person, area, or tag that is not in the input, or is too unclear to act on, leave that part out and say so in reply. You may ask one short question in reply when something important is unclear, such as how often a new chore repeats.
+
+Suggestions:
+- suggestions: up to three short messages the person is likely to send next, offered as buttons they can tap instead of typing. Write them as the person would say them, in the first person, a few words each.
+- Make them follow from this turn. After proposing a new chore: "I did it today", "Timberly does it", "Make it weekly instead". After a check-off: "Timberly helped", "That was yesterday". After asking a question, the likely answers: "All three", "Just the toilet".
+- Only suggest what you could act on with the input: real members, real chores. Never suggest saving, confirming, or dismissing a card, which the person does with its buttons, and never anything other than chores.
+- If they say a chore you proposed adding is done while it is still pending, say in reply to save it first, then you can mark it done.
+- Return [] when nothing is likely.`;

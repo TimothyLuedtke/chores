@@ -165,7 +165,8 @@ export class AssistantService {
     // The words themselves are never logged.
     this.logger.log(
       `${this.provider.label}: ${checked.proposals.length} proposals, ` +
-        `${checked.notUnderstood.length} notes, ${Date.now() - started} ms`,
+        `${checked.notUnderstood.length} notes, ${checked.suggestions.length} suggestions, ` +
+        `${Date.now() - started} ms`,
     );
 
     const proposals: AssistantProposalDto[] = await Promise.all(
@@ -179,6 +180,7 @@ export class AssistantService {
       reply: checked.reply || fallbackReply(proposals.length, checked.notUnderstood.length),
       proposals,
       notUnderstood: checked.notUnderstood,
+      suggestions: checked.suggestions,
     };
   }
 

@@ -70,6 +70,7 @@ const firstReply: AssistantReplyDto = {
     },
   ],
   notUnderstood: [],
+  suggestions: ['I did the gutters today', 'Timberly does the gutters'],
 };
 
 /** A stand-in for the browser's speech recognition, driven by the test. */
@@ -127,7 +128,12 @@ describe('the assistant', () => {
       const path = String(url);
       if (path.endsWith('/assistant')) return json({ available: true });
       if (path.endsWith('/assistant/messages')) {
-        const next = replies.shift() ?? { reply: 'Done.', proposals: [], notUnderstood: [] };
+        const next = replies.shift() ?? {
+          reply: 'Done.',
+          proposals: [],
+          notUnderstood: [],
+          suggestions: [],
+        };
         return next instanceof Response ? next : json(next);
       }
       if (init?.method === 'POST' && path.endsWith('/completions')) {
@@ -235,6 +241,7 @@ describe('the assistant', () => {
         },
       ],
       notUnderstood: ['Removing chores has to be done in the app.'],
+      suggestions: [],
     });
     await say(user, 'make the gutters every 3 months');
 
@@ -287,6 +294,7 @@ describe('the assistant', () => {
       {
         reply: 'Here’s the vacuuming to mark done by Timberly. That was your turn.',
         notUnderstood: [],
+        suggestions: [],
         proposals: [
           {
             kind: 'complete',
@@ -344,6 +352,30 @@ describe('the assistant', () => {
     });
   });
 
+  it('offers the assistant’s suggested replies, and sends one with a tap', async () => {
+    const user = open();
+    await user.click(await screen.findByRole('button', { name: 'Ask the assistant' }));
+    expect(screen.queryByRole('list', { name: 'Suggested replies' })).not.toBeInTheDocument();
+    await say(user, 'gutters and vacuuming');
+
+    const offered = await screen.findByRole('list', { name: 'Suggested replies' });
+    expect(
+      within(offered)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['I did the gutters today', 'Timberly does the gutters']);
+    await user.click(within(offered).getByRole('button', { name: 'Timberly does the gutters' }));
+
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect(sent()[1]?.body.messages.at(-1)).toEqual({
+      role: 'user',
+      text: 'Timberly does the gutters',
+    });
+    // The next reply had none to offer, so the old ones are gone.
+    await screen.findByText('Done.');
+    expect(screen.queryByRole('list', { name: 'Suggested replies' })).not.toBeInTheDocument();
+  });
+
   it('turns speech into text to send, where the browser can', async () => {
     vi.stubGlobal('webkitSpeechRecognition', FakeRecognition);
     const user = open();
@@ -398,7 +430,12 @@ describe('the talk link and voice mode', () => {
     fetchMock.mockImplementation(async (url) =>
       String(url).endsWith('/assistant')
         ? json({ available: true })
-        : json({ reply: 'Here’s the dishes to mark done.', proposals: [], notUnderstood: [] }),
+        : json({
+            reply: 'Here’s the dishes to mark done.',
+            proposals: [],
+            notUnderstood: [],
+            suggestions: ['Timberly helped', 'That was yesterday'],
+          }),
     );
   });
   afterEach(() => {
@@ -432,6 +469,22 @@ describe('the talk link and voice mode', () => {
     expect(sent()[0].messages).toEqual([{ role: 'user', text: 'I did the dishes' }]);
     expect(await screen.findByText('Here’s the dishes to mark done.')).toBeInTheDocument();
     // Listening stopped with the send; the next turn is one tap away.
+    expect(screen.getByRole('button', { name: 'Tap to talk' })).toBeInTheDocument();
+  });
+
+  it('stops listening and sends only the suggestion when one is tapped', async () => {
+    const user = userEvent.setup();
+    talk();
+    await screen.findByRole('dialog', { name: 'Assistant' });
+    act(() => FakeRecognition.last?.hear('I did the dishes', true));
+    await waitFor(() => expect(sent()).toHaveLength(1), { timeout: PAUSE_TO_SEND_MS + 1000 });
+    const offered = await screen.findByRole('list', { name: 'Suggested replies' });
+
+    await user.click(screen.getByRole('button', { name: 'Tap to talk' }));
+    act(() => FakeRecognition.last?.hear('half a', false));
+    await user.click(within(offered).getByRole('button', { name: 'Timberly helped' }));
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect(sent()[1].messages.at(-1)).toEqual({ role: 'user', text: 'Timberly helped' });
     expect(screen.getByRole('button', { name: 'Tap to talk' })).toBeInTheDocument();
   });
 
@@ -511,6 +564,7 @@ describe('the conversation sent to the assistant', () => {
         text: `message ${i}`,
         cardIds: [],
         notes: [],
+        suggestions: [],
         failed: i === 39,
       })),
       cards: {},

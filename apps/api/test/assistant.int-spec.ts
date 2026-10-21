@@ -192,6 +192,7 @@ describe('Assistant', () => {
       reply: 'I could not do that.',
       proposals: [],
       notUnderstood: ['Could not find the chore to change: "bins".'],
+      suggestions: [],
     });
   });
 
@@ -200,6 +201,7 @@ describe('Assistant', () => {
     ai.answer = {
       reply: 'Made it 25 minutes.',
       changes: [change({ action: 'update', choreId: vacuum.id, estimatedMinutes: 25 })],
+      suggestions: ['I did it today', 'Timberly does it'],
     };
     const res = await tim.client
       .post('/assistant/messages', {
@@ -224,6 +226,7 @@ describe('Assistant', () => {
     });
     expect(res.body).toMatchObject({
       reply: 'Made it 25 minutes.',
+      suggestions: ['I did it today', 'Timberly does it'],
       proposals: [{ kind: 'update', replaces: 'draft-1', changes: { estimatedMinutes: 25 } }],
     });
   });

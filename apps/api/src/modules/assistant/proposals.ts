@@ -47,6 +47,7 @@ export interface CheckedAnswer {
   reply: string;
   proposals: CheckedProposal[];
   notUnderstood: string[];
+  suggestions: string[];
 }
 
 /** An unsaved proposal still on screen, as far as the checks need to know. */
@@ -61,6 +62,9 @@ const MAX_PROPOSALS = 50;
 const MAX_NOTES = 20;
 const MAX_NOTE_LENGTH = 300;
 const MAX_REPLY_LENGTH = 1000;
+/** As many as fit on a phone above the text box, each short enough to read at a glance. */
+const MAX_SUGGESTIONS = 3;
+const MAX_SUGGESTION_LENGTH = 80;
 
 const SCHEDULE_KEYS = [
   'startDate',
@@ -452,7 +456,12 @@ export function checkAnswer(
   const notUnderstood: string[] = [];
   const proposals: CheckedProposal[] = [];
   if (!isRecord(answer)) {
-    return { reply: '', proposals, notUnderstood: ['The answer could not be read.'] };
+    return {
+      reply: '',
+      proposals,
+      notUnderstood: ['The answer could not be read.'],
+      suggestions: [],
+    };
   }
 
   const pendingIds = new Set(pending.map((draft) => draft.id));
@@ -509,9 +518,17 @@ export function checkAnswer(
     proposals.push({ ...result, replaces });
   }
 
+  // Each is sent as the person's own words if tapped, so only short, distinct ones are kept.
+  const suggestions = [
+    ...new Set(
+      (strs(answer.suggestions) ?? []).filter((text) => text.length <= MAX_SUGGESTION_LENGTH),
+    ),
+  ].slice(0, MAX_SUGGESTIONS);
+
   return {
     reply: clip(str(answer.reply) ?? '', MAX_REPLY_LENGTH),
     proposals,
     notUnderstood: notUnderstood.slice(0, MAX_NOTES),
+    suggestions,
   };
 }

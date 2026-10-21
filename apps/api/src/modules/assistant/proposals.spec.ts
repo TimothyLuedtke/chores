@@ -484,12 +484,35 @@ describe('checking the model’s answer', () => {
       reply: '',
       proposals: [],
       notUnderstood: ['The answer could not be read.'],
+      suggestions: [],
     });
-    expect(checkAnswer({ reply: 7, changes: 'lots' }, facts)).toEqual({
+    expect(checkAnswer({ reply: 7, changes: 'lots', suggestions: 'yes' }, facts)).toEqual({
       reply: '',
       proposals: [],
       notUnderstood: [],
+      suggestions: [],
     });
+  });
+
+  it('keeps up to three short, different suggestions for what to say next', () => {
+    const { suggestions } = checkAnswer(
+      {
+        reply: 'Here is a chore to add.',
+        changes: [],
+        suggestions: [
+          ' I did it today ',
+          '',
+          'I did it today',
+          'x'.repeat(81),
+          7,
+          'Timberly does it',
+          'Make it weekly instead',
+          'One too many',
+        ],
+      },
+      facts,
+    );
+    expect(suggestions).toEqual(['I did it today', 'Timberly does it', 'Make it weekly instead']);
   });
 
   it('asks for an answer shape structured outputs can compile', () => {

@@ -714,6 +714,11 @@ export interface AssistantReplyDto {
   proposals: AssistantProposalDto[];
   /** Parts that could not be turned into a change, each as a short sentence. */
   notUnderstood: string[];
+  /**
+   * Up to three short things the person is likely to say next, in their own
+   * voice ("I did it today"), offered as replies to send with one tap.
+   */
+  suggestions: string[];
 }
 
 // ---------------------------------------------------------------------------
