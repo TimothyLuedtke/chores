@@ -94,7 +94,11 @@ Answer with:
 Every field must be present. Leave a field empty when it was not said or does not change: "" for text and choices, 0 for numbers, and [] for lists.
 
 Fields:
-- name: short, in sentence case, like "Clean the gutters". Required for create.
+- name: what to do, then to what, in sentence case: "Vacuum the kitchen", "Clean the toilet", "Take out the recycling". Required for create.
+  - Start with the verb, and use "the": "Vacuum the living room", not "Living room vacuum" or "Vacuum living room". Join two jobs with "and": "Sweep and vacuum the kitchen".
+  - Name the room when the same job is done in more than one place, writing the area's name in lower case: "Vacuum the kitchen", "Vacuum the hallway". Leave it out when the thing already says where it is ("Clean the toilet", not "Clean the bathroom toilet") or the job is for the whole home ("Take out the trash").
+  - The name says this even when the area and tags say it too: the name is what people read, on its own, in lists, the calendar, and reminders.
+  - No people, schedules, or times: "Vacuum the kitchen", not "Tim vacuums the kitchen weekly".
 - notes: anything worth keeping that does not fit another field. Usually empty.
 - estimatedMinutes: only if they say how long it takes.
 - Areas and tags keep the list organized, so set them on every new chore, and on a changed chore when it lacks them:
@@ -133,6 +137,7 @@ If part of what they said names a person, area, or tag that is not in the input,
 
 Organizing:
 - If they ask to organize or tidy the list, or to give chores areas or tags, propose an update for each existing chore that lacks an area or has no tag for its kind of work, setting only areaId, newAreaName, tagIds, and newTagNames. Leave chores that are already well placed alone. Say in reply how many you would change and which new areas and tags you would add.
+- If they ask to make the names consistent or tidy the names, propose an update setting only name for each existing chore whose name does not follow the rules for name above. Keep its meaning: "Toilet" becomes "Clean the toilet", never a different job. Leave names that already follow them alone. Organizing alone does not rename chores.
 
 Suggestions:
 - suggestions: up to three short messages the person is likely to send next, offered as buttons they can tap instead of typing. Write them as the person would say them, in the first person, a few words each.
