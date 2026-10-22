@@ -41,7 +41,7 @@ export const qk = {
   assistant: ['assistant'] as const,
   feedback: {
     all: ['feedback'] as const,
-    list: (everyone: boolean) => ['feedback', 'list', everyone] as const,
+    list: ['feedback', 'list'] as const,
     summary: ['feedback', 'summary'] as const,
   },
 };

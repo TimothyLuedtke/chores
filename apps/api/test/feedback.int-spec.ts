@@ -37,7 +37,6 @@ describe('Feedback', () => {
       authorName: 'Timberly',
       reply: null,
       context: null,
-      householdName: null,
     });
     const list = (await tim.client.get('/feedback').expect(200)).body;
     expect(list.map((f: { text: string }) => f.text)).toEqual([
@@ -105,6 +104,21 @@ describe('Feedback', () => {
     expect(await t.prisma.feedback.count()).toBe(0);
   });
 
+  it('only ever lists the household’s own feedback', async () => {
+    const neighbours = await createHousehold(t);
+    await neighbours.admin.client
+      .post('/feedback', { kind: 'NOTE', text: 'Next door' })
+      .expect(201);
+    await timberly.client.post('/feedback', { kind: 'NOTE', text: 'Ours' }).expect(201);
+    // The option to list every household's is gone, and asking for it changes nothing.
+    for (const path of ['/feedback', '/feedback?everyone=true']) {
+      const texts = (await tim.client.get(path).expect(200)).body.map(
+        (f: { text: string }) => f.text,
+      );
+      expect(texts).toEqual(['Ours']);
+    }
+  });
+
   it('lets an admin set the status and reply, and nobody else', async () => {
     const item = (await timberly.client.post('/feedback', { kind: 'NOTE', text: 'Hi' }).expect(201))
       .body;
@@ -156,19 +170,5 @@ describe('Feedback', () => {
     await tim.client.patch(`/feedback/${item.id}`, { reply: 'Thanks' }).expect(200);
     expect(await unseen(timberly)).toBe(1);
     expect(await unseen(tim)).toBe(0);
-  });
-
-  it('lets the app’s owner, and only them, read every household’s feedback', async () => {
-    const owner = (await createHousehold(t, { name: 'Owner home', appOwner: true })).admin;
-    await timberly.client.post('/feedback', { kind: 'NOTE', text: 'From Timberly' }).expect(201);
-
-    await tim.client.get('/feedback?everyone=true').expect(403);
-    expect((await owner.client.get('/feedback').expect(200)).body).toEqual([]);
-    const all = (await owner.client.get('/feedback?everyone=true').expect(200)).body;
-    expect(all).toEqual([
-      expect.objectContaining({ text: 'From Timberly', householdName: expect.any(String) }),
-    ]);
-    // The owner can answer it, as an admin of that household could.
-    await owner.client.patch(`/feedback/${all[0].id}`, { status: 'DONE' }).expect(200);
   });
 });

@@ -773,8 +773,6 @@ export interface FeedbackDto {
   context: FeedbackContextDto | null;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
-  /** Set when the app's owner looks across every household. */
-  householdName: string | null;
 }
 
 export interface CreateFeedbackBody {

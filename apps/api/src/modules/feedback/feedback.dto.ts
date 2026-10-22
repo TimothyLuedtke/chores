@@ -2,7 +2,6 @@ import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
-  IsBoolean,
   IsDateString,
   IsIn,
   IsOptional,
@@ -26,8 +25,6 @@ import {
 } from '@chores/shared';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
-const toBoolean = ({ value }: { value: unknown }) =>
-  value === 'true' || value === true ? true : value === 'false' || value === false ? false : value;
 
 class FeedbackVisitDto implements FeedbackVisit {
   @IsDateString()
@@ -105,12 +102,4 @@ export class UpdateFeedbackDto implements UpdateFeedbackBody {
   @IsString()
   @MaxLength(LIMITS.feedbackText)
   reply?: string | null;
-}
-
-export class FeedbackListQueryDto {
-  /** The app's owner only: every household's feedback, not just their own. */
-  @IsOptional()
-  @Transform(toBoolean)
-  @IsBoolean()
-  everyone?: boolean;
 }

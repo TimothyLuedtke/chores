@@ -152,7 +152,7 @@ To switch it on you need a Google Cloud project of your own:
 - **Reporting a problem where it happens.** Every error the app shows (an error note, an error toast, or a failed reply or card in the assistant) has **Report this**, which opens the form there with that error filled in.
 - **What led up to it.** For this browser tab only, the app remembers the last ten screens visited and errors shown, in session storage, cleared when the tab closes. A problem report lists them with checkboxes, so the person sees and chooses what is sent. A form's own complaints, such as a missing name, are not counted as errors.
 - **Added by the server:** the running version (`APP_VERSION`) and the browser, from the request itself.
-- **Who sees what.** Members see their own household's feedback. The app's owner can also switch to every household's, and answer any of it.
+- **Who sees what.** Members see their own household's feedback, and only that; another household's is not found.
 
 ## The assistant
 

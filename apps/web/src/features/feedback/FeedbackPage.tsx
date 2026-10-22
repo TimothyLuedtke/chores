@@ -17,7 +17,6 @@ import { plural } from '@/lib/describe';
 import { qk } from '@/lib/queryKeys';
 import { useReport } from '@/lib/trail';
 import { Button, IconButton } from '@/components/Button';
-import { Segmented } from '@/components/Choice';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { SelectField, TextArea } from '@/components/Field';
 import { EmptyState, ErrorNote, Loaded, Page, PageHeader, Section } from '@/components/Page';
@@ -38,9 +37,8 @@ export function useFeedbackUnseen(): number {
 export function feedbackAsText(items: FeedbackDto[]): string {
   const lines = [`Chores feedback: ${plural(items.length, 'open item')}`, ''];
   items.forEach((item, index) => {
-    const from = item.householdName ? ` (${item.householdName})` : '';
     lines.push(
-      `${index + 1}. [${KINDS[item.kind].label}] from ${item.authorName}${from}, ${formatTimestamp(item.createdAt)}, ${STATUSES[item.status]}`,
+      `${index + 1}. [${KINDS[item.kind].label}] from ${item.authorName}, ${formatTimestamp(item.createdAt)}, ${STATUSES[item.status]}`,
     );
     for (const line of item.text.split('\n')) lines.push(`   ${line}`);
     if (item.reply) lines.push(`   Reply from ${item.repliedByName ?? 'an admin'}: ${item.reply}`);
@@ -187,9 +185,7 @@ function FeedbackItem({
             </span>
           </p>
           <p className="mt-0.5 text-sm text-ink-faint">
-            {item.authorName}
-            {item.householdName ? `, ${item.householdName}` : ''} ·{' '}
-            {formatTimestamp(item.createdAt)}
+            {item.authorName} · {formatTimestamp(item.createdAt)}
           </p>
         </div>
         {canRemove ? (
@@ -232,17 +228,16 @@ function FeedbackItem({
  * came of each. Admins set the status and reply.
  */
 export function FeedbackPage() {
-  const { member, user } = useSession();
+  const { member } = useSession();
   const isAdmin = useIsAdmin();
   const report = useReport();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const [everyone, setEveryone] = useState(false);
   const [removing, setRemoving] = useState<FeedbackDto | null>(null);
 
   const list = useQuery({
-    queryKey: qk.feedback.list(everyone),
-    queryFn: () => api.get<FeedbackDto[]>(everyone ? '/feedback?everyone=true' : '/feedback'),
+    queryKey: qk.feedback.list,
+    queryFn: () => api.get<FeedbackDto[]>('/feedback'),
   });
 
   // Opening the page, and anything new arriving while it is open, counts as seen.
@@ -273,8 +268,7 @@ export function FeedbackPage() {
     }
   };
 
-  // An admin, or the app's owner, who can see other households' feedback too.
-  const canManage = user.isAppOwner || isAdmin;
+  const canManage = isAdmin;
 
   return (
     <Page>
@@ -294,19 +288,6 @@ export function FeedbackPage() {
           ) : null
         }
       />
-      {user.isAppOwner ? (
-        <Segmented
-          label="Whose feedback"
-          className="mb-4"
-          size="sm"
-          options={[
-            { value: 'mine', label: 'This household' },
-            { value: 'all', label: 'Every household' },
-          ]}
-          value={everyone ? 'all' : 'mine'}
-          onChange={(value) => setEveryone(value === 'all')}
-        />
-      ) : null}
       <Loaded query={list}>
         {(items) => {
           const open = items.filter((item) => isOpenStatus(item.status));

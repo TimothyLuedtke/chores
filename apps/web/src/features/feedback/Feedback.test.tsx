@@ -38,7 +38,6 @@ const problem: FeedbackDto = {
   },
   createdAt: '2026-10-07T20:13:00.000Z',
   updatedAt: '2026-10-07T20:13:00.000Z',
-  householdName: null,
 };
 const suggestion: FeedbackDto = {
   ...problem,

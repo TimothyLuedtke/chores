@@ -8,12 +8,11 @@ import {
   Param,
   Patch,
   Post,
-  Query,
 } from '@nestjs/common';
 import type { FeedbackDto, FeedbackSummaryDto } from '@chores/shared';
 import type { AuthContext } from '../../common/auth-context.js';
 import { CurrentMember } from '../../common/decorators/current-member.decorator.js';
-import { CreateFeedbackDto, FeedbackListQueryDto, UpdateFeedbackDto } from './feedback.dto.js';
+import { CreateFeedbackDto, UpdateFeedbackDto } from './feedback.dto.js';
 import { FeedbackService } from './feedback.service.js';
 
 @Controller('feedback')
@@ -21,11 +20,8 @@ export class FeedbackController {
   constructor(private readonly feedback: FeedbackService) {}
 
   @Get()
-  list(
-    @CurrentMember() auth: AuthContext,
-    @Query() query: FeedbackListQueryDto,
-  ): Promise<FeedbackDto[]> {
-    return this.feedback.list(auth, query.everyone === true);
+  list(@CurrentMember() auth: AuthContext): Promise<FeedbackDto[]> {
+    return this.feedback.list(auth);
   }
 
   @Post()

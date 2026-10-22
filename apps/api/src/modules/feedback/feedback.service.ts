@@ -12,7 +12,6 @@ import type { CreateFeedbackDto, UpdateFeedbackDto } from './feedback.dto.js';
 const WITH_NAMES = {
   author: { select: { displayName: true } },
   repliedBy: { select: { displayName: true } },
-  household: { select: { name: true } },
 } as const;
 
 type FeedbackRow = Prisma.FeedbackGetPayload<{ include: typeof WITH_NAMES }>;
@@ -34,7 +33,7 @@ function contextOf(value: Prisma.JsonValue | null): FeedbackContextDto | null {
   };
 }
 
-function toDto(row: FeedbackRow, withHousehold: boolean): FeedbackDto {
+function toDto(row: FeedbackRow): FeedbackDto {
   return {
     id: row.id,
     kind: row.kind,
@@ -48,14 +47,13 @@ function toDto(row: FeedbackRow, withHousehold: boolean): FeedbackDto {
     context: contextOf(row.context),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
-    householdName: withHousehold ? row.household.name : null,
   };
 }
 
 /**
  * Suggestions, notes, and problem reports. Every member of a household sees
- * that household's feedback; its admins, and the app's owner, set the status
- * and reply. Nothing here leaves the server.
+ * that household's feedback, and its admins set the status and reply. Nothing
+ * here leaves the server.
  */
 @Injectable()
 export class FeedbackService {
@@ -66,15 +64,14 @@ export class FeedbackService {
     private readonly events: DomainEvents,
   ) {}
 
-  async list(auth: AuthContext, everyone: boolean): Promise<FeedbackDto[]> {
-    if (everyone && !auth.isAppOwner) throw forbidden();
+  async list(auth: AuthContext): Promise<FeedbackDto[]> {
     const rows = await this.prisma.feedback.findMany({
-      where: everyone ? {} : { householdId: auth.householdId },
+      where: { householdId: auth.householdId },
       include: WITH_NAMES,
       orderBy: { createdAt: 'desc' },
       take: MAX_LISTED,
     });
-    return rows.map((row) => toDto(row, everyone));
+    return rows.map(toDto);
   }
 
   async create(
@@ -109,26 +106,26 @@ export class FeedbackService {
       include: WITH_NAMES,
     });
     this.events.emit(auth.householdId, 'feedback', row.id, 'created');
-    return toDto(row, false);
+    return toDto(row);
   }
 
-  /** Feedback the caller may see: their own household's, or any, for the app's owner. */
+  /** Feedback in the caller's household. Another household's is not found. */
   private async find(auth: AuthContext, id: string): Promise<FeedbackRow> {
     const row = await this.prisma.feedback.findFirst({
-      where: auth.isAppOwner ? { id } : { id, householdId: auth.householdId },
+      where: { id, householdId: auth.householdId },
       include: WITH_NAMES,
     });
     if (!row) throw notFound('Feedback');
     return row;
   }
 
-  private canManage(auth: AuthContext, row: FeedbackRow): boolean {
-    return auth.isAppOwner || (auth.role === 'ADMIN' && row.householdId === auth.householdId);
+  private canManage(auth: AuthContext): boolean {
+    return auth.role === 'ADMIN';
   }
 
   async update(auth: AuthContext, id: string, dto: UpdateFeedbackDto): Promise<FeedbackDto> {
     const row = await this.find(auth, id);
-    if (!this.canManage(auth, row)) throw forbidden('Only an admin can change this.');
+    if (!this.canManage(auth)) throw forbidden('Only an admin can change this.');
     const now = this.clock.now();
     const reply = dto.reply === undefined ? undefined : dto.reply || null;
     const replyChanged = reply !== undefined && reply !== row.reply;
@@ -149,12 +146,12 @@ export class FeedbackService {
       include: WITH_NAMES,
     });
     this.events.emit(row.householdId, 'feedback', row.id, 'updated');
-    return toDto(updated, row.householdId !== auth.householdId);
+    return toDto(updated);
   }
 
   async remove(auth: AuthContext, id: string): Promise<void> {
     const row = await this.find(auth, id);
-    if (row.authorMemberId !== auth.memberId && !this.canManage(auth, row)) {
+    if (row.authorMemberId !== auth.memberId && !this.canManage(auth)) {
       throw forbidden('Only whoever wrote it, or an admin, can remove this.');
     }
     await this.prisma.feedback.delete({ where: { id: row.id } });
