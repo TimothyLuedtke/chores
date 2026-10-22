@@ -22,4 +22,8 @@ export const LIMITS = {
   assistantConversation: 30_000,
   /** Unsaved proposals sent back with each request. */
   assistantDrafts: 50,
+  /** Characters in one piece of feedback, or in a reply to it. */
+  feedbackText: 5000,
+  /** Screens, and errors, a problem report can carry. */
+  feedbackTrail: 10,
 } as const;

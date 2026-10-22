@@ -39,6 +39,11 @@ export const qk = {
   },
   google: ['google'] as const,
   assistant: ['assistant'] as const,
+  feedback: {
+    all: ['feedback'] as const,
+    list: (everyone: boolean) => ['feedback', 'list', everyone] as const,
+    summary: ['feedback', 'summary'] as const,
+  },
 };
 
 type Key = readonly unknown[];
@@ -75,4 +80,5 @@ export const LIVE_INVALIDATIONS: Record<LiveEntity, Key[]> = {
     qk.reports.all,
   ],
   household: [],
+  feedback: [qk.feedback.all],
 };

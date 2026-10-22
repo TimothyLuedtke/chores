@@ -5,6 +5,8 @@ import type {
   ChoreSort,
   ChoreStatus,
   ErrorCode,
+  FeedbackKind,
+  FeedbackStatus,
   FrequencyClass,
   IntervalUnit,
   InviteKind,
@@ -719,6 +721,79 @@ export interface AssistantReplyDto {
    * voice ("I did it today"), offered as replies to send with one tap.
    */
   suggestions: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Feedback: suggestions, notes, and problem reports from members
+// ---------------------------------------------------------------------------
+
+/** A screen the person visited before reporting a problem. */
+export interface FeedbackVisit {
+  at: ISODateTime;
+  path: string;
+  /** The screen's title, such as "Vacuum the living room". */
+  title: string | null;
+}
+
+/** An error the app showed before the person reported a problem. */
+export interface FeedbackError {
+  at: ISODateTime;
+  path: string;
+  message: string;
+}
+
+/** What a problem report carries, as the person chose to include it. */
+export interface FeedbackContextBody {
+  visits?: FeedbackVisit[];
+  errors?: FeedbackError[];
+  /** The window's size, such as "390×844". */
+  screen?: string | null;
+}
+
+export interface FeedbackContextDto {
+  visits: FeedbackVisit[];
+  errors: FeedbackError[];
+  screen: string | null;
+  /** Added by the server: the app's version, and the browser it was sent from. */
+  appVersion: string | null;
+  browser: string | null;
+}
+
+export interface FeedbackDto {
+  id: string;
+  kind: FeedbackKind;
+  text: string;
+  status: FeedbackStatus;
+  authorMemberId: string;
+  authorName: string;
+  reply: string | null;
+  repliedByName: string | null;
+  repliedAt: ISODateTime | null;
+  /** Problem reports only. */
+  context: FeedbackContextDto | null;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+  /** Set when the app's owner looks across every household. */
+  householdName: string | null;
+}
+
+export interface CreateFeedbackBody {
+  kind: FeedbackKind;
+  text: string;
+  /** Problem reports only; ignored for the others. */
+  context?: FeedbackContextBody;
+}
+
+/** For an admin of the household, or the app's owner. */
+export interface UpdateFeedbackBody {
+  status?: FeedbackStatus;
+  /** Empty or null removes the reply. */
+  reply?: string | null;
+}
+
+export interface FeedbackSummaryDto {
+  /** Feedback others added or changed since this member last opened the page. */
+  unseen: number;
 }
 
 // ---------------------------------------------------------------------------

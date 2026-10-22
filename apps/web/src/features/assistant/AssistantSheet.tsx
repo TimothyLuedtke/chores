@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { LIMITS } from '@chores/shared';
 import { cn } from '@/lib/cn';
 import { useMembers, useSession } from '@/lib/data';
+import { useReport } from '@/lib/trail';
 import { plural } from '@/lib/describe';
 import { Button, IconButton } from '@/components/Button';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
@@ -327,6 +328,7 @@ export function AssistantSheet({
   controls: AssistantControls;
 }) {
   const { conversation, sending } = controls;
+  const report = useReport();
   const [editing, setEditing] = useState<string | null>(null);
   const [confirmStartOver, setConfirmStartOver] = useState(false);
 
@@ -435,15 +437,27 @@ export function AssistantSheet({
                 <span className="sr-only">Assistant: </span>
                 {turn.text}
                 {turn.failed ? (
-                  <Button
-                    size="sm"
-                    variant="quiet"
-                    className="mt-1 -ml-3 block text-iron hover:bg-iron/10"
-                    onClick={controls.retry}
-                    disabled={sending}
-                  >
-                    Try again
-                  </Button>
+                  <span className="mt-1 -ml-3 flex flex-wrap gap-1">
+                    <Button
+                      size="sm"
+                      variant="quiet"
+                      className="text-iron hover:bg-iron/10"
+                      onClick={controls.retry}
+                      disabled={sending}
+                    >
+                      Try again
+                    </Button>
+                    {report ? (
+                      <Button
+                        size="sm"
+                        variant="quiet"
+                        className="text-iron hover:bg-iron/10"
+                        onClick={() => report({ kind: 'PROBLEM', error: turn.text })}
+                      >
+                        Report this
+                      </Button>
+                    ) : null}
+                  </span>
                 ) : null}
               </div>
               {turn.cardIds.map((id) => {

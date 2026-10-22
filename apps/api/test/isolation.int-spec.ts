@@ -23,7 +23,16 @@ import { registeredRoutes } from './support/routes.js';
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 /** Which of the other household's records fills the `:id` in a path. */
 type Target =
-  'member' | 'area' | 'tag' | 'preset' | 'project' | 'chore' | 'subtask' | 'completion' | 'away';
+  | 'member'
+  | 'area'
+  | 'tag'
+  | 'preset'
+  | 'project'
+  | 'chore'
+  | 'subtask'
+  | 'completion'
+  | 'away'
+  | 'feedback';
 
 const ID_ROUTES: [Method, string, Target, Record<string, unknown>?][] = [
   ['patch', '/members/:id', 'member', { displayName: 'Renamed' }],
@@ -58,6 +67,8 @@ const ID_ROUTES: [Method, string, Target, Record<string, unknown>?][] = [
   ['delete', '/chores/:id/snooze', 'chore'],
   ['post', '/chores/:id/suggestion/accept', 'chore'],
   ['post', '/chores/:id/suggestion/dismiss', 'chore'],
+  ['patch', '/feedback/:id', 'feedback', { status: 'DONE' }],
+  ['delete', '/feedback/:id', 'feedback'],
 ];
 
 /** Endpoints that return rows. None may contain anything from the other household. */
@@ -85,6 +96,7 @@ const LIST_ROUTES: string[] = [
   '/google/connection',
   '/auth/me',
   '/household/invite',
+  '/feedback',
 ];
 
 /**
@@ -124,6 +136,9 @@ const SELF_SCOPED_ROUTES: string[] = [
   // Proposals only ever name the caller's own chores: see assistant.int-spec.ts.
   'GET /assistant',
   'POST /assistant/messages',
+  'POST /feedback',
+  'GET /feedback/summary',
+  'POST /feedback/seen',
 ];
 
 const MARKER = 'ZZ-OTHER-HOUSEHOLD';
@@ -191,6 +206,11 @@ describe('household isolation', () => {
         .expect(201)
     ).body;
     await them.client.put('/me/calendar-filter', { areaIds: [area.id] }).expect(200);
+    const feedback = (
+      await them.client
+        .post('/feedback', { kind: 'PROBLEM', text: `${MARKER} feedback` })
+        .expect(201)
+    ).body;
 
     ids = {
       member: theirSecond.id,
@@ -202,6 +222,7 @@ describe('household isolation', () => {
       subtask: chore.subtasks[0].id,
       completion: completion.id,
       away: away.id,
+      feedback: feedback.id,
     };
     theirIds = [theirs.id, them.id, archived.id, ...Object.values(ids)];
   });

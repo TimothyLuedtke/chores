@@ -16,6 +16,7 @@ import { AppConfigModule } from './config/app-config.module.js';
 import { AppConfig } from './config/app-config.service.js';
 import { ActivityModule } from './modules/activity/activity.module.js';
 import { AssistantModule } from './modules/assistant/assistant.module.js';
+import { FeedbackModule } from './modules/feedback/feedback.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { ChoresModule } from './modules/chores/chores.module.js';
 import { GoogleCalendarModule } from './modules/google-calendar/google-calendar.module.js';
@@ -76,6 +77,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     LiveModule,
     GoogleCalendarModule,
     AssistantModule,
+    FeedbackModule,
     MaintenanceModule,
     HealthModule,
   ],

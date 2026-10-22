@@ -157,6 +157,13 @@ export const routes: RouteObject[] = [
                   })),
               },
               {
+                path: '/feedback',
+                lazy: () =>
+                  import('@/features/feedback/FeedbackPage').then((m) => ({
+                    Component: m.FeedbackPage,
+                  })),
+              },
+              {
                 path: '/lists',
                 lazy: () =>
                   import('@/features/settings/ListsPage').then((m) => ({ Component: m.ListsPage })),

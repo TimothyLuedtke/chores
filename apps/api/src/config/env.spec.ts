@@ -105,6 +105,7 @@ describe('validateEnv', () => {
       aiModel: null,
       aiApiKey: null,
       aiHourlyLimit: 30,
+      appVersion: null,
     });
     expect(() => validateEnv(production({ AI_PROVIDER: 'anthropic' }))).toThrow(/AI_API_KEY/);
     expect(() => validateEnv(production({ AI_PROVIDER: 'someone', AI_API_KEY: 'k' }))).toThrow(
@@ -116,6 +117,7 @@ describe('validateEnv', () => {
         production({ AI_PROVIDER: 'Anthropic', AI_API_KEY: 'k', AI_MODEL: 'claude-sonnet-5-5' }),
       ),
     ).toMatchObject({ aiProvider: 'anthropic', aiModel: 'claude-sonnet-5-5', aiApiKey: 'k' });
+    expect(validateEnv(production({ APP_VERSION: 'abc1234' })).appVersion).toBe('abc1234');
   });
 
   it('reads how many proxies to trust, and trusts none by default', () => {

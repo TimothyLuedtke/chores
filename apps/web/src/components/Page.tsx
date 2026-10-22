@@ -2,7 +2,8 @@ import { useEffect, useId, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ChevronLeft, CircleAlert } from 'lucide-react';
 import type { UseQueryResult } from '@tanstack/react-query';
-import { errorMessage } from '@/lib/apiClient';
+import { ApiError, errorMessage } from '@/lib/apiClient';
+import { recordError, recordTitle, useReport } from '@/lib/trail';
 import { cn } from '@/lib/cn';
 import { Button } from './Button';
 
@@ -44,6 +45,7 @@ export function PageHeader({
 }) {
   useEffect(() => {
     document.title = `${title} – Chores`;
+    recordTitle(title);
   }, [title]);
 
   return (
@@ -118,7 +120,20 @@ export function EmptyState({
   );
 }
 
+/** A form's own complaint, such as a missing name, is not a fault worth reporting. */
+const isFault = (error: unknown) =>
+  !(error instanceof ApiError && error.code === 'VALIDATION_FAILED');
+
 export function ErrorNote({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  const message = errorMessage(error);
+  const report = useReport();
+  const fault = isFault(error);
+
+  // Remembered, so a problem report can say what went wrong and where.
+  useEffect(() => {
+    if (fault) recordError(message);
+  }, [fault, message]);
+
   return (
     <div
       role="alert"
@@ -126,16 +141,30 @@ export function ErrorNote({ error, onRetry }: { error: unknown; onRetry?: () => 
     >
       <CircleAlert aria-hidden size={20} className="mt-0.5 shrink-0" />
       <div className="min-w-0 flex-1">
-        <p className="font-medium">{errorMessage(error)}</p>
-        {onRetry ? (
-          <Button
-            variant="quiet"
-            size="sm"
-            className="mt-1 -ml-3 text-iron hover:bg-iron/10"
-            onClick={onRetry}
-          >
-            Try again
-          </Button>
+        <p className="font-medium">{message}</p>
+        {onRetry || (report && fault) ? (
+          <div className="mt-1 -ml-3 flex flex-wrap gap-1">
+            {onRetry ? (
+              <Button
+                variant="quiet"
+                size="sm"
+                className="text-iron hover:bg-iron/10"
+                onClick={onRetry}
+              >
+                Try again
+              </Button>
+            ) : null}
+            {report && fault ? (
+              <Button
+                variant="quiet"
+                size="sm"
+                className="text-iron hover:bg-iron/10"
+                onClick={() => report({ kind: 'PROBLEM', error: message })}
+              >
+                Report this
+              </Button>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </div>

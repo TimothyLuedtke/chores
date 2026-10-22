@@ -12,6 +12,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { AssistantReplyDto, ChoreDetailDto, CompletionResultDto } from '@chores/shared';
 import { api, errorMessage } from '@/lib/apiClient';
 import { qk } from '@/lib/queryKeys';
+import { recordError } from '@/lib/trail';
 import { useToast } from '@/components/Toast';
 import { invalidateChoreData } from '@/features/chores/mutations';
 import { AssistantSheet } from './AssistantSheet';
@@ -108,10 +109,9 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
       });
       update((current) => withReply(current, reply));
     } catch (error) {
-      update((current) => ({
-        ...current,
-        turns: [...current.turns, failedTurn(errorMessage(error))],
-      }));
+      const message = errorMessage(error);
+      recordError(message);
+      update((current) => ({ ...current, turns: [...current.turns, failedTurn(message)] }));
     } finally {
       setSending(false);
     }
@@ -164,9 +164,9 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
         }
         return true;
       } catch (error) {
-        update((current) =>
-          withCard(current, cardId, { status: 'pending', error: errorMessage(error) }),
-        );
+        const message = errorMessage(error);
+        recordError(message);
+        update((current) => withCard(current, cardId, { status: 'pending', error: message }));
         return false;
       }
     },
@@ -212,7 +212,9 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
           withCard(current, cardId, { status: 'pending', completionId: null, error: null }),
         );
       } catch (error) {
-        update((current) => withCard(current, cardId, { error: errorMessage(error) }));
+        const message = errorMessage(error);
+        recordError(message);
+        update((current) => withCard(current, cardId, { error: message }));
       }
       void invalidateChoreData(queryClient);
     },

@@ -5,6 +5,7 @@ import type { AssistantChanges, ChoreDetailDto, ChoreDto } from '@chores/shared'
 import { cn } from '@/lib/cn';
 import { useAreas, useMembers, useSession, useTags } from '@/lib/data';
 import { addDays, formatDay } from '@/lib/dates';
+import { useReport } from '@/lib/trail';
 import { describeAssignment, describeSchedule, formatMinutes, joinList } from '@/lib/describe';
 import { Button, IconButton } from '@/components/Button';
 import { scheduleOf } from '@/features/chores/choreFormValues';
@@ -244,6 +245,7 @@ export function ProposalCard({
   onUndo: () => void;
 }) {
   const names = useNames();
+  const report = useReport();
   const kind = KINDS[card.kind];
   const title = card.kind === 'create' ? card.body.name : card.current.name;
   const open = card.status === 'pending';
@@ -303,9 +305,18 @@ export function ProposalCard({
       )}
 
       {card.error ? (
-        <p role="alert" className="px-3.5 pb-1 text-sm font-medium text-iron">
+        <div role="alert" className="px-3.5 pb-1 text-sm font-medium text-iron">
           {card.error}
-        </p>
+          {report ? (
+            <button
+              type="button"
+              onClick={() => report({ kind: 'PROBLEM', error: card.error ?? undefined })}
+              className="ml-2 font-semibold underline underline-offset-2"
+            >
+              Report this
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
       <div className="flex items-center gap-1 border-t border-line px-2 py-1.5">

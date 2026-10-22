@@ -33,6 +33,8 @@ export interface Env {
   aiApiKey: string | null;
   /** Requests one member may send to the AI provider per hour. */
   aiHourlyLimit: number;
+  /** The running version, such as a commit, kept with problem reports. */
+  appVersion: string | null;
 }
 
 export const AI_PROVIDERS = ['anthropic'] as const;
@@ -170,5 +172,6 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     aiModel: get('AI_MODEL') ?? null,
     aiApiKey,
     aiHourlyLimit,
+    appVersion: get('APP_VERSION') ?? null,
   };
 }

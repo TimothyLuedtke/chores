@@ -57,6 +57,7 @@ export const LIVE_ENTITIES = [
   'away',
   'list',
   'household',
+  'feedback',
 ] as const;
 export type LiveEntity = (typeof LIVE_ENTITIES)[number];
 
@@ -93,3 +94,10 @@ export type CalendarEntryKind = (typeof CALENDAR_ENTRY_KINDS)[number];
 
 export const CALENDAR_TIMEFRAMES = ['ALL', 'NEXT_7', 'NEXT_30', 'OVERDUE'] as const;
 export type CalendarTimeframe = (typeof CALENDAR_TIMEFRAMES)[number];
+
+export const FEEDBACK_KINDS = ['SUGGESTION', 'PROBLEM', 'NOTE'] as const;
+export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
+
+/** Open while NEW or PLANNED; DONE and WONT_DO close it. */
+export const FEEDBACK_STATUSES = ['NEW', 'PLANNED', 'DONE', 'WONT_DO'] as const;
+export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];

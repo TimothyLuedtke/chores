@@ -77,6 +77,19 @@ enum SyncStatus {
   ERROR
 }
 
+enum FeedbackKind {
+  SUGGESTION
+  PROBLEM
+  NOTE
+}
+
+enum FeedbackStatus {
+  NEW
+  PLANNED
+  DONE
+  WONT_DO
+}
+
 // ---------------------------------------------------------------------------
 // Accounts and households
 // ---------------------------------------------------------------------------
@@ -97,6 +110,7 @@ model Household {
   chores         Chore[]
   completions    Completion[]
   awayPeriods    AwayPeriod[]
+  feedback       Feedback[]
 }
 
 /// A login. A user belongs to at most one household, through `Member`.
@@ -126,6 +140,8 @@ model Member {
   targetSharePct Int?
   isActive       Boolean    @default(true)
   createdAt      DateTime   @default(now())
+  /// When this member last opened the Feedback page. Newer changes by others make the badge.
+  feedbackSeenAt DateTime?
 
   household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
   user      User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
@@ -143,6 +159,8 @@ model Member {
   issuedResets      PasswordReset[]
   googleConnection  GoogleConnection?
   calendarFilter    CalendarFilter?
+  feedback          Feedback[]              @relation("FeedbackAuthor")
+  feedbackReplies   Feedback[]              @relation("FeedbackReplier")
 
   @@index([householdId])
 }
@@ -531,4 +549,31 @@ model CalendarFilter {
   updatedAt DateTime @updatedAt
 
   member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+}
+
+/// A suggestion, note, or problem report from a member, for the household and
+/// whoever runs the app to read. A problem report can carry what led up to it.
+model Feedback {
+  id                    String         @id @default(uuid(7))
+  householdId           String
+  authorMemberId        String
+  kind                  FeedbackKind
+  text                  String
+  status                FeedbackStatus @default(NEW)
+  reply                 String?
+  repliedByMemberId     String?
+  repliedAt             DateTime?
+  /// Problem reports only: the screens and errors the person chose to include,
+  /// the app version, and the browser, as checked by the API.
+  context               Json?
+  /// Who made the latest change, so their own change does not light their badge.
+  lastChangedByMemberId String
+  createdAt             DateTime
+  updatedAt             DateTime
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  author    Member    @relation("FeedbackAuthor", fields: [authorMemberId], references: [id], onDelete: Cascade)
+  repliedBy Member?   @relation("FeedbackReplier", fields: [repliedByMemberId], references: [id], onDelete: SetNull)
+
+  @@index([householdId, updatedAt])
 }

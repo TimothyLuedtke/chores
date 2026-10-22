@@ -3,7 +3,7 @@ import { ChevronRight, LogOut } from 'lucide-react';
 import { useHouseholdLists, useSession } from '@/lib/data';
 import { Avatar } from '@/components/Avatar';
 import { Page, PageHeader } from '@/components/Page';
-import { SETUP_NAV, VIEW_NAV, useSignOut } from '@/app/AppShell';
+import { FeedbackBadge, SETUP_NAV, VIEW_NAV, useSignOut } from '@/app/AppShell';
 
 const DESCRIPTIONS: Record<string, string> = {
   '/areas': 'How each part of the home is doing',
@@ -11,6 +11,7 @@ const DESCRIPTIONS: Record<string, string> = {
   '/as-needed': 'Chores with no schedule',
   '/lists': 'Areas, tags, presets, and projects',
   '/household': 'Members, invites, and the fair split',
+  '/feedback': 'Suggestions, notes, and problems to report',
   '/settings': 'Your name, password, away dates, and Google Calendar',
 };
 
@@ -37,6 +38,7 @@ export function MorePage() {
                 <span className="block font-medium">{item.label}</span>
                 <span className="block text-sm text-ink-soft">{DESCRIPTIONS[item.to]}</span>
               </span>
+              {item.to === '/feedback' ? <FeedbackBadge className="shrink-0" /> : null}
               <ChevronRight aria-hidden size={18} className="shrink-0 text-ink-faint" />
             </Link>
           </li>

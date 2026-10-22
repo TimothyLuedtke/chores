@@ -76,4 +76,7 @@ export class AppConfig {
   get aiHourlyLimit(): number {
     return this.config.get('aiHourlyLimit', { infer: true });
   }
+  get appVersion(): string | null {
+    return this.config.get('appVersion', { infer: true });
+  }
 }

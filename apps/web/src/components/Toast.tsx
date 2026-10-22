@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { currentReporter, recordError } from '@/lib/trail';
 
 interface ToastOptions {
   message: string;
@@ -46,8 +47,23 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const toast = useCallback(
-    (options: ToastOptions) => {
+    (given: ToastOptions) => {
       const id = nextId.current++;
+      // An error is remembered for problem reports, and offers one when it has no other action.
+      let options = given;
+      if (given.tone === 'error') {
+        recordError(given.message);
+        const report = currentReporter();
+        if (report && !given.action) {
+          options = {
+            ...given,
+            action: {
+              label: 'Report',
+              onClick: () => report({ kind: 'PROBLEM', error: given.message }),
+            },
+          };
+        }
+      }
       // Two at most, so an Undo is never buried under newer messages.
       setItems((current) => [...current.slice(-1), { ...options, id }]);
       const duration = options.duration ?? (options.action ? 7000 : 4000);

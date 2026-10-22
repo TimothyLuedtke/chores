@@ -15,6 +15,7 @@ import {
   Users,
   WifiOff,
   Layers,
+  MessageSquareText,
 } from 'lucide-react';
 import { ApiError, api } from '@/lib/apiClient';
 import { cn } from '@/lib/cn';
@@ -25,6 +26,8 @@ import { Brand } from '@/components/Brand';
 import { Button } from '@/components/Button';
 import { useToast } from '@/components/Toast';
 import { AssistantProvider } from '@/features/assistant/AssistantProvider';
+import { FeedbackProvider } from '@/features/feedback/FeedbackProvider';
+import { useFeedbackUnseen } from '@/features/feedback/FeedbackPage';
 import { ChoreActionsProvider } from '@/features/chores/ChoreActions';
 import { useAppUpdate } from './pwa';
 
@@ -51,8 +54,26 @@ export const VIEW_NAV: NavItem[] = [
 export const SETUP_NAV: NavItem[] = [
   { to: '/lists', label: 'Lists', icon: Layers },
   { to: '/household', label: 'Household', icon: Users },
+  { to: '/feedback', label: 'Feedback', icon: MessageSquareText },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
+
+/** A count of feedback others added or changed since you last looked, for the Feedback link. */
+export function FeedbackBadge({ className }: { className?: string }) {
+  const unseen = useFeedbackUnseen();
+  if (unseen === 0) return null;
+  return (
+    <span
+      className={cn(
+        'tabular inline-flex min-w-5 items-center justify-center rounded-full bg-iron px-1.5 text-xs font-semibold text-slip',
+        className,
+      )}
+    >
+      {unseen}
+      <span className="sr-only"> new</span>
+    </span>
+  );
+}
 
 const MORE_PATHS = ['/more', ...VIEW_NAV.map((i) => i.to), ...SETUP_NAV.map((i) => i.to)];
 
@@ -96,6 +117,7 @@ function RailLink({ item }: { item: NavItem }) {
     >
       <Icon aria-hidden size={18} />
       {item.label}
+      {item.to === '/feedback' ? <FeedbackBadge className="ml-auto" /> : null}
     </NavLink>
   );
 }
@@ -176,7 +198,10 @@ function TabBar() {
         })}
         {/* A plain link: "More" also stands for the screens reached through it. */}
         <Link to="/more" className={tab(moreActive)} aria-current={moreActive ? 'page' : undefined}>
-          <Ellipsis aria-hidden size={22} strokeWidth={moreActive ? 2.4 : 1.9} />
+          <span className="relative">
+            <Ellipsis aria-hidden size={22} strokeWidth={moreActive ? 2.4 : 1.9} />
+            <FeedbackBadge className="absolute -top-1.5 -right-3 min-w-4 px-1 text-[0.625rem]" />
+          </span>
           More
         </Link>
       </div>
@@ -218,23 +243,25 @@ function Banners() {
 export function AppShell() {
   return (
     <ChoreActionsProvider>
-      <AssistantProvider>
-        <div className="min-h-dvh lg:pl-60">
-          <a
-            href="#main"
-            className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:shadow-sheet"
-          >
-            Skip to content
-          </a>
-          <SideRail />
-          <Banners />
-          <main id="main" className="pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
-            <Outlet />
-          </main>
-          <TabBar />
-          <ScrollRestoration />
-        </div>
-      </AssistantProvider>
+      <FeedbackProvider>
+        <AssistantProvider>
+          <div className="min-h-dvh lg:pl-60">
+            <a
+              href="#main"
+              className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:shadow-sheet"
+            >
+              Skip to content
+            </a>
+            <SideRail />
+            <Banners />
+            <main id="main" className="pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
+              <Outlet />
+            </main>
+            <TabBar />
+            <ScrollRestoration />
+          </div>
+        </AssistantProvider>
+      </FeedbackProvider>
     </ChoreActionsProvider>
   );
 }
