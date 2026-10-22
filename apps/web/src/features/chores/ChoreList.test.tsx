@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, vi } from 'vitest';
 import type { ChoreDto, ChoreState } from '@chores/shared';
 import { dishLevel } from '@/components/Dish';
+import { addDays } from '@/lib/dates';
 import { TIMBERLY, TIM, TODAY, renderApp } from '@/test/render';
 import { ChoreList, dueText } from './ChoreList';
 
@@ -201,6 +202,36 @@ describe('ChoreList', () => {
     expect(within(rows[1] as HTMLElement).getByText('Timberly')).toBeInTheDocument();
     expect(within(rows[2] as HTMLElement).getByText('Anyone')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Vacuum/ })).toHaveAttribute('href', '/chores/c2');
+  });
+
+  it('says who did each chore last, and when, where asked', () => {
+    const chores = [
+      chore({ state: state({ lastDoneOn: addDays(TODAY, -1), lastDoneBy: [TIMBERLY.id] }) }),
+      chore({
+        id: 'c2',
+        name: 'Vacuum',
+        state: state({ lastDoneOn: addDays(TODAY, -3), lastDoneBy: [TIM.id, TIMBERLY.id] }),
+      }),
+      chore({
+        id: 'c3',
+        name: 'Defrost the freezer',
+        repeatKind: 'AS_NEEDED',
+        state: state({ status: 'NO_DATE', lastDoneOn: addDays(TODAY, -2), lastDoneBy: [TIM.id] }),
+      }),
+      chore({ id: 'c4', name: 'Water the plants' }),
+    ];
+    const { unmount } = renderApp(<ChoreList today={TODAY} chores={chores} />);
+    expect(screen.queryByText(/Last:/)).not.toBeInTheDocument();
+    unmount();
+
+    renderApp(<ChoreList today={TODAY} chores={chores} showLastDone />);
+    const rows = screen.getAllByRole('listitem') as HTMLElement[];
+    expect(rows[0]).toHaveTextContent('Last: Timberly, yesterday');
+    expect(rows[1]).toHaveTextContent('Last: You and Timberly, 3 days ago');
+    // The day is already at the right, as "Done 2 days ago".
+    expect(rows[2]).toHaveTextContent('Last: You');
+    expect(rows[2]).not.toHaveTextContent('You, 2 days ago');
+    expect(rows[3]).not.toHaveTextContent('Last');
   });
 
   it('checks a chore off with one press, naming the occurrence, and offers Undo', async () => {

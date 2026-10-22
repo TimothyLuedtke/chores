@@ -299,6 +299,7 @@ export function ChoreListPage() {
                 chores={shown}
                 today={today}
                 label="Chores"
+                showLastDone
                 highlights={
                   hits ? new Map(hits.map((hit) => [hit.chore.id, hit.ranges])) : undefined
                 }

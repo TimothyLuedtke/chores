@@ -1,11 +1,19 @@
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { AlarmClock, AlarmClockOff, ListChecks, Pencil, SkipForward, Users } from 'lucide-react';
+import {
+  AlarmClock,
+  AlarmClockOff,
+  History,
+  ListChecks,
+  Pencil,
+  SkipForward,
+  Users,
+} from 'lucide-react';
 import type { ChoreDto, ISODate } from '@chores/shared';
 import { cn } from '@/lib/cn';
 import { useHouseholdLists, useSession, type HouseholdLists } from '@/lib/data';
 import { agoPhrase, dueLabel, formatDate } from '@/lib/dates';
-import { awayNote, formatMinutes } from '@/lib/describe';
+import { awayNote, formatMinutes, joinList } from '@/lib/describe';
 import { useOnline } from '@/lib/useOnline';
 import type { Range } from '@/lib/fuzzy';
 import { MemberName } from '@/components/Avatar';
@@ -69,6 +77,26 @@ export interface ChoreRowProps {
   hideArea?: boolean;
   /** The parts of the name a search matched, to mark. */
   highlight?: Range[];
+  /** Says who did it last, and when. */
+  showLastDone?: boolean;
+}
+
+/** Who did a chore last and when: "You, yesterday". Null when nobody has. */
+export function lastDoneText(
+  chore: Pick<ChoreDto, 'state'>,
+  lists: Pick<HouseholdLists, 'members'>,
+  meId: string,
+  today: ISODate,
+): string | null {
+  const { lastDoneOn, lastDoneBy, status } = chore.state;
+  if (!lastDoneOn || lastDoneBy.length === 0) return null;
+  const who = joinList(
+    lastDoneBy.map((id) =>
+      id === meId ? 'You' : (lists.members.find((m) => m.id === id)?.displayName ?? 'Someone'),
+    ),
+  );
+  // An as-needed chore already says when it was done, at the right.
+  return status === 'NO_DATE' ? who : `${who}, ${agoPhrase(lastDoneOn, today)}`;
 }
 
 export function ChoreRow({
@@ -82,6 +110,7 @@ export function ChoreRow({
   canAct,
   hideArea,
   highlight,
+  showLastDone,
 }: ChoreRowProps) {
   const due = dueText(chore, today);
   const area = hideArea ? null : lists.areaName(chore.areaId);
@@ -96,6 +125,7 @@ export function ChoreRow({
     today,
   );
   const archived = Boolean(chore.archivedAt);
+  const lastDone = showLastDone ? lastDoneText(chore, lists, meId, today) : null;
 
   return (
     <li
@@ -148,6 +178,14 @@ export function ChoreRow({
               {chore.subtasksTicked} of {chore.subtaskCount}
             </span>
           ) : null}
+          {lastDone ? (
+            <span className="inline-flex items-center gap-1">
+              <History aria-hidden size={14} />
+              <span className="sr-only">Last done by </span>
+              <span aria-hidden>Last: </span>
+              {lastDone}
+            </span>
+          ) : null}
         </span>
       </Link>
       <Menu label={`More for ${chore.name}`} items={menuItems} className="-mr-2" />
@@ -166,6 +204,7 @@ export function ChoreList({
   label,
   footer,
   highlights,
+  showLastDone,
 }: {
   chores: ChoreDto[];
   today: ISODate;
@@ -175,6 +214,8 @@ export function ChoreList({
   footer?: ReactNode;
   /** For each chore a search found by name, the parts that matched. */
   highlights?: ReadonlyMap<string, Range[]>;
+  /** Says on each row who did it last, and when. */
+  showLastDone?: boolean;
 }) {
   const { member } = useSession();
   const lists = useHouseholdLists();
@@ -234,6 +275,7 @@ export function ChoreList({
             meId={member.id}
             hideArea={hideArea}
             highlight={highlights?.get(chore.id)}
+            showLastDone={showLastDone}
             canAct={online}
             checking={actions.isBusy(chore.id)}
             onCheck={() => actions.checkOff(chore)}
