@@ -7,6 +7,7 @@ import { useMembers, useSession } from '@/lib/data';
 import { useReport } from '@/lib/trail';
 import { plural } from '@/lib/describe';
 import { Button, IconButton } from '@/components/Button';
+import { Chip } from '@/components/Choice';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { Sheet } from '@/components/Sheet';
 import { CheckOffSheet } from '@/features/chores/CheckOffSheet';
@@ -24,6 +25,7 @@ import {
   currentSuggestions,
   hasSomethingToSave,
   isOpen,
+  newNamesOf,
   withChanges,
   type Card,
 } from './conversation';
@@ -91,15 +93,38 @@ function EditChore({ card, onDone, onClose }: EditProps<'create' | 'update'>) {
         },
   );
 
+  // The new area and tags the assistant proposed, each kept unless turned off here.
+  const [proposed] = useState(() => newNamesOf(card));
+  const [keep, setKeep] = useState<Set<string>>(
+    () => new Set([proposed.newAreaName ?? '', ...proposed.newTagNames].filter(Boolean)),
+  );
+  const toggle = (name: string) =>
+    setKeep((current) => {
+      const next = new Set(current);
+      if (!next.delete(name)) next.add(name);
+      return next;
+    });
+
   const submit = (values: ChoreFormValues) => {
+    const newTagNames = proposed.newTagNames.filter((name) => keep.has(name));
+    const keepArea = proposed.newAreaName !== null && keep.has(proposed.newAreaName);
     if (card.kind === 'create') {
-      onDone({ body: formToBody(values, today, true) });
-    } else {
+      const body = formToBody(values, today, true);
+      // An area picked in the form wins over making a new one.
       onDone({
-        changes: changedFields(
-          formToBody(start.baseline as ChoreFormValues, today, false),
-          formToBody(values, today, false),
-        ),
+        body,
+        newAreaName: keepArea && !body.areaId ? proposed.newAreaName : null,
+        newTagNames,
+      });
+    } else {
+      const changes = changedFields(
+        formToBody(start.baseline as ChoreFormValues, today, false),
+        formToBody(values, today, false),
+      );
+      onDone({
+        changes,
+        newAreaName: keepArea && !('areaId' in changes) ? proposed.newAreaName : null,
+        newTagNames,
       });
     }
   };
@@ -116,6 +141,29 @@ function EditChore({ card, onDone, onClose }: EditProps<'create' | 'update'>) {
       }
       description="Nothing is saved yet. Save it from its card in the conversation."
     >
+      {proposed.newAreaName || proposed.newTagNames.length ? (
+        <div className="mb-4 rounded-md bg-sunken px-3 py-2.5">
+          <p className="text-sm text-ink-soft">
+            New, made when you save. Turn one off to leave it out
+            {proposed.newAreaName ? ', or pick an area below instead' : ''}.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {proposed.newAreaName ? (
+              <Chip
+                selected={keep.has(proposed.newAreaName)}
+                onToggle={() => toggle(proposed.newAreaName as string)}
+              >
+                Area: {proposed.newAreaName}
+              </Chip>
+            ) : null}
+            {proposed.newTagNames.map((name) => (
+              <Chip key={name} selected={keep.has(name)} onToggle={() => toggle(name)}>
+                Tag: {name}
+              </Chip>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <ChoreForm
         mode={card.kind === 'create' ? 'create' : 'edit'}
         initial={start.initial}

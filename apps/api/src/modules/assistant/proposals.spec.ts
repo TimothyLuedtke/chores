@@ -50,6 +50,8 @@ const facts: HouseholdFacts = {
   memberIds: new Set([TIM, TIMBERLY]),
   areaIds: new Set(['area-kitchen']),
   tagIds: new Set(['tag-weekly']),
+  areaByName: new Map([['kitchen', 'area-kitchen']]),
+  tagByName: new Map([['weekly', 'tag-weekly']]),
   chores: new Map([
     ['chore-vacuum', chore()],
     [
@@ -93,6 +95,8 @@ function change(overrides: Record<string, unknown>): Record<string, unknown> {
     estimatedMinutes: 0,
     areaId: '',
     tagIds: [],
+    newAreaName: '',
+    newTagNames: [],
     startDate: '',
     repeatKind: '',
     intervalCount: 0,
@@ -399,6 +403,102 @@ describe('checking the model’s answer', () => {
           doneOn: '2026-10-14',
           minutesTaken: 5,
         },
+      ]);
+    });
+  });
+
+  describe('areas and tags', () => {
+    it('proposes a new area and tags when none fit, and uses ones that already exist', () => {
+      const { proposals } = checkAnswer(
+        answer(
+          change({
+            name: 'Vacuum the dining room',
+            newAreaName: 'Dining room',
+            tagIds: ['tag-weekly'],
+            newTagNames: ['vacuum', 'Weekly', 'vacuum'],
+          }),
+          change({ name: 'Wipe the counters', newAreaName: 'KITCHEN' }),
+        ),
+        facts,
+      );
+      expect(proposals[0]).toMatchObject({
+        kind: 'create',
+        body: { areaId: null, tagIds: ['tag-weekly'] },
+        newAreaName: 'Dining room',
+        newTagNames: ['vacuum'],
+      });
+      // A "new" name that is already there is the one that is there.
+      expect(proposals[1]).toMatchObject({
+        body: { areaId: 'area-kitchen' },
+        newAreaName: null,
+        newTagNames: [],
+      });
+    });
+
+    it('prefers a chosen area to a new one, and keeps to three short new tags', () => {
+      const { proposals } = checkAnswer(
+        answer(
+          change({
+            name: 'Mop',
+            areaId: 'area-kitchen',
+            newAreaName: 'Utility room',
+            newTagNames: ['mop', 'floors', 'wet', 'extra', 'x'.repeat(61)],
+          }),
+        ),
+        facts,
+      );
+      expect(proposals[0]).toMatchObject({
+        body: { areaId: 'area-kitchen' },
+        newAreaName: null,
+        newTagNames: ['mop', 'floors', 'wet'],
+      });
+    });
+
+    it('organizes a chore with only a new area or tags, keeping the tags it has', () => {
+      const tagged = new Map(facts.chores);
+      tagged.set('chore-vacuum', chore({ tagIds: ['tag-weekly'] }));
+      const { proposals } = checkAnswer(
+        answer(
+          change({
+            action: 'update',
+            choreId: 'chore-vacuum',
+            newAreaName: 'Hallway',
+            newTagNames: ['vacuum'],
+          }),
+        ),
+        { ...facts, chores: tagged },
+      );
+      expect(proposals).toEqual([
+        expect.objectContaining({
+          kind: 'update',
+          changes: { tagIds: ['tag-weekly'] },
+          newAreaName: 'Hallway',
+          newTagNames: ['vacuum'],
+        }),
+      ]);
+    });
+
+    it('shows the model the new names on drafts still waiting to be saved', () => {
+      expect(
+        readDrafts(
+          [
+            {
+              id: 'draft-oven',
+              kind: 'create',
+              body: { name: 'Clean the oven' },
+              newAreaName: 'Utility room',
+              newTagNames: ['scrub', 7],
+            },
+          ],
+          facts,
+        ).forModel,
+      ).toEqual([
+        expect.objectContaining({
+          id: 'draft-oven',
+          name: 'Clean the oven',
+          newAreaName: 'Utility room',
+          newTagNames: ['scrub'],
+        }),
       ]);
     });
   });

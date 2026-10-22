@@ -123,6 +123,8 @@ export class AssistantService {
       memberIds: new Set(members.map((m) => m.id)),
       areaIds: new Set(areas.map((a) => a.id)),
       tagIds: new Set(tags.map((t) => t.id)),
+      areaByName: new Map(areas.map((a) => [a.name.toLowerCase(), a.id])),
+      tagByName: new Map(tags.map((t) => [t.name.toLowerCase(), t.id])),
       chores: new Map(chores.map((chore) => [chore.id, chore])),
     };
     const drafts = readDrafts(request.drafts ?? [], facts);

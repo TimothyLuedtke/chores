@@ -30,6 +30,7 @@ import {
   type Card,
   type Conversation,
 } from './conversation';
+import { hasNewNames, makeNewNames, withTags } from './newNames';
 import { useAssistantStatus } from './status';
 
 export interface OpenOptions {
@@ -136,10 +137,41 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   /** Saves one card through the usual chore endpoints. Resolves either way. */
   const saveOne = useCallback(
     async (cardId: string): Promise<boolean> => {
-      const card = latest.current.cards[cardId];
+      let card = latest.current.cards[cardId];
       if (!card || !isOpen(card)) return false;
       update((current) => withCard(current, cardId, { status: 'saving', error: null }));
       try {
+        if (card.kind !== 'complete' && hasNewNames(card)) {
+          // The new area and tags come first, so the chore can name them.
+          const made = await makeNewNames(card);
+          const ids: Partial<Card> =
+            card.kind === 'create'
+              ? {
+                  body: {
+                    ...card.body,
+                    areaId: made.areaId ?? card.body.areaId,
+                    tagIds: withTags(card.body.tagIds, made.tagIds),
+                  },
+                }
+              : {
+                  changes: {
+                    ...card.changes,
+                    ...(made.areaId ? { areaId: made.areaId } : {}),
+                    ...(made.tagIds.length
+                      ? {
+                          tagIds: withTags(card.changes.tagIds ?? card.current.tagIds, made.tagIds),
+                        }
+                      : {}),
+                  },
+                };
+          // Made now, so trying again after a failure does not look for them twice.
+          update((current) =>
+            withCard(current, cardId, { ...ids, newAreaName: null, newTagNames: [] }),
+          );
+          void queryClient.invalidateQueries({ queryKey: qk.areas });
+          void queryClient.invalidateQueries({ queryKey: qk.tags });
+          card = latest.current.cards[cardId] ?? card;
+        }
         if (card.kind === 'create') {
           const chore = await api.post<ChoreDetailDto>('/chores', card.body);
           update((current) =>
@@ -156,10 +188,11 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
             withCard(current, cardId, { status: 'saved', completionId: result.completion.id }),
           );
         } else {
-          const chore = await api.patch<ChoreDetailDto>(`/chores/${card.choreId}`, card.changes);
+          const { choreId } = card;
+          const chore = await api.patch<ChoreDetailDto>(`/chores/${choreId}`, card.changes);
           // A form showing this chore reloads from the saved version.
-          queryClient.setQueryData(qk.chores.detail(card.choreId), chore);
-          setSaves((counts) => ({ ...counts, [card.choreId]: (counts[card.choreId] ?? 0) + 1 }));
+          queryClient.setQueryData(qk.chores.detail(choreId), chore);
+          setSaves((counts) => ({ ...counts, [choreId]: (counts[choreId] ?? 0) + 1 }));
           update((current) => withCard(current, cardId, { status: 'saved' }));
         }
         return true;

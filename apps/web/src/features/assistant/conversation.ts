@@ -7,7 +7,9 @@ import {
   type AssistantReplyDto,
   type ChoreDetailDto,
   type CreateChoreBody,
+  type NewListNames,
 } from '@chores/shared';
+import { hasNewNames } from './newNames';
 import { emptyChoreForm, type ChoreFormValues } from '@/features/chores/choreFormValues';
 
 export type CardStatus = 'pending' | 'saving' | 'saved' | 'dismissed' | 'replaced';
@@ -76,6 +78,12 @@ export function saveConversation(conversation: Conversation): void {
 
 const newId = () => crypto.randomUUID();
 
+/** A card's new area and tags. Cards kept from before they existed have none. */
+export const newNamesOf = (card: NewListNames) => ({
+  newAreaName: card.newAreaName ?? null,
+  newTagNames: card.newTagNames ?? [],
+});
+
 export function userTurn(text: string): Turn {
   return {
     id: newId(),
@@ -104,7 +112,7 @@ export const isOpen = (card: Card) => card.status === 'pending';
 
 /** A change with nothing left in it has nothing to save. */
 export const hasSomethingToSave = (card: Card) =>
-  !(card.kind === 'update' && Object.keys(card.changes).length === 0);
+  !(card.kind === 'update' && Object.keys(card.changes).length === 0 && !hasNewNames(card));
 
 /**
  * What to send with the next message: the latest turns, as many as fit the
@@ -130,9 +138,15 @@ export function requestFor(conversation: Conversation): {
     .map((card): AssistantDraftInput => {
       switch (card.kind) {
         case 'create':
-          return { id: card.id, kind: 'create', body: card.body };
+          return { id: card.id, kind: 'create', body: card.body, ...newNamesOf(card) };
         case 'update':
-          return { id: card.id, kind: 'update', choreId: card.choreId, changes: card.changes };
+          return {
+            id: card.id,
+            kind: 'update',
+            choreId: card.choreId,
+            changes: card.changes,
+            ...newNamesOf(card),
+          };
         case 'complete':
           return { id: card.id, kind: 'complete', choreId: card.choreId, body: card.body };
       }

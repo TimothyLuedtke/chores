@@ -50,15 +50,25 @@ const gutters: CreateChoreBody = {
   tagIds: [],
 };
 
+const NO_NEW_NAMES = { newAreaName: null, newTagNames: [] };
+
 const firstReply: AssistantReplyDto = {
   reply: 'Here are two changes. There is no Sam in the household.',
   proposals: [
-    { kind: 'create', id: 'p1', heard: 'gutters', replaces: null, body: { ...gutters } },
+    {
+      kind: 'create',
+      id: 'p1',
+      heard: 'gutters',
+      replaces: null,
+      ...NO_NEW_NAMES,
+      body: { ...gutters },
+    },
     {
       kind: 'update',
       id: 'p2',
       heard: 'Timberly and I take turns',
       replaces: null,
+      ...NO_NEW_NAMES,
       choreId: vacuum.id,
       changes: {
         assignmentKind: 'ROTATING',
@@ -222,6 +232,76 @@ describe('the assistant', () => {
     );
   });
 
+  it('makes a proposed new area and tag before saving, and each new name only once', async () => {
+    const bins = { ...vacuum, id: 'c-bins', name: 'Take out the bins', tagIds: ['t-dust'] };
+    replies = [
+      {
+        reply: 'I would give these an area and tags.',
+        proposals: [
+          {
+            kind: 'update',
+            id: 'o1',
+            heard: 'organize',
+            replaces: null,
+            choreId: vacuum.id,
+            changes: {},
+            newAreaName: 'Dining room',
+            newTagNames: ['trash'],
+            current: vacuum,
+          },
+          {
+            kind: 'update',
+            id: 'o2',
+            heard: 'organize',
+            replaces: null,
+            choreId: bins.id,
+            changes: { tagIds: ['t-dust'] },
+            newAreaName: null,
+            newTagNames: ['Trash'],
+            current: bins,
+          },
+        ],
+        notUnderstood: [],
+        suggestions: [],
+      },
+    ];
+    const lists: Record<string, { id: string; name: string }[]> = { areas: [], tags: [] };
+    const fallback = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation(async (url, init) => {
+      const list = /\/(areas|tags)$/.exec(String(url))?.[1];
+      if (!list) return (fallback as typeof fetch)(url, init);
+      const items = lists[list] as { id: string; name: string }[];
+      if (init?.method === 'POST') {
+        const { name } = JSON.parse(String(init.body)) as { name: string };
+        const item = { id: `${list}-${name}`, name };
+        items.push(item);
+        return json(item, 201);
+      }
+      return json(items);
+    });
+
+    const user = open();
+    await user.click(await screen.findByRole('button', { name: 'Ask the assistant' }));
+    const dialog = screen.getByRole('dialog', { name: 'Assistant' });
+    await say(user, 'Give every chore an area and tags');
+
+    const card = await within(dialog).findByRole('article', { name: 'Change: Vacuum' });
+    expect(within(card).getByText('Dining room (new)')).toBeInTheDocument();
+    expect(within(card).getByText('trash (new)')).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save all 2' }));
+    await waitFor(() => expect(saves()).toHaveLength(2));
+    const made = requests().filter((r) => /\/(areas|tags)$/.test(r.url) && r.method === 'POST');
+    expect(made.map((r) => [r.url.split('/').at(-1), r.body])).toEqual([
+      ['areas', { name: 'Dining room' }],
+      ['tags', { name: 'trash' }],
+    ]);
+    expect(saves().map((r) => [r.url.split('/').at(-1), r.body])).toEqual([
+      ['c-vacuum', { areaId: 'areas-Dining room', tagIds: ['tags-trash'] }],
+      ['c-bins', { tagIds: ['t-dust', 'tags-trash'] }],
+    ]);
+  });
+
   it('sends what is still unsaved with the next message, and shows a revision in its place', async () => {
     const user = open();
     await user.click(await screen.findByRole('button', { name: 'Ask the assistant' }));
@@ -237,6 +317,7 @@ describe('the assistant', () => {
           id: 'p3',
           heard: 'every 3 months',
           replaces: 'p1',
+          ...NO_NEW_NAMES,
           body: { ...gutters, intervalCount: 3 },
         },
       ],
@@ -252,7 +333,7 @@ describe('the assistant', () => {
         { role: 'assistant', text: 'Here are two changes. There is no Sam in the household.' },
         { role: 'user', text: 'make the gutters every 3 months' },
       ],
-      drafts: [{ id: 'p1', kind: 'create', body: gutters }],
+      drafts: [{ id: 'p1', kind: 'create', body: gutters, ...NO_NEW_NAMES }],
       focusChoreId: null,
     });
     const [old, revised] = screen.getAllByRole('article', { name: 'New chore: Clean the gutters' });
@@ -301,6 +382,7 @@ describe('the assistant', () => {
             id: 'd1',
             heard: 'Timberly vacuumed yesterday',
             replaces: null,
+            ...NO_NEW_NAMES,
             choreId: vacuum.id,
             body: { doneBy: [TIMBERLY.id], doneOn: '2026-10-06', actualMinutes: null },
             current: myTurn as unknown as ChoreDetailDto,
@@ -575,6 +657,6 @@ describe('the conversation sent to the assistant', () => {
     expect(messages).toHaveLength(30);
     expect(messages.at(-1)?.text).toBe(firstReply.reply);
     expect(messages.some((m) => m.text === 'message 39')).toBe(false);
-    expect(drafts).toEqual([{ id: 'p1', kind: 'create', body: gutters }]);
+    expect(drafts).toEqual([{ id: 'p1', kind: 'create', body: gutters, ...NO_NEW_NAMES }]);
   });
 });

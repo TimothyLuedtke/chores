@@ -9,7 +9,7 @@ import { useReport } from '@/lib/trail';
 import { describeAssignment, describeSchedule, formatMinutes, joinList } from '@/lib/describe';
 import { Button, IconButton } from '@/components/Button';
 import { scheduleOf } from '@/features/chores/choreFormValues';
-import { bodyToForm, hasSomethingToSave, withChanges, type Card } from './conversation';
+import { bodyToForm, hasSomethingToSave, newNamesOf, withChanges, type Card } from './conversation';
 
 const SCHEDULE_KEYS = [
   'startDate',
@@ -34,10 +34,21 @@ function useNames() {
     member: (id: string) => members.find((m) => m.id === id)?.displayName ?? 'Someone',
     area: (id: string | null | undefined) =>
       id ? (areas.find((a) => a.id === id)?.name ?? 'An area') : 'No area',
-    tags: (ids: string[] | undefined) =>
-      ids?.length
-        ? joinList(ids.map((id) => tags.find((t) => t.id === id)?.name ?? 'A tag'))
-        : 'None',
+    /** The area, or the new one the card would make. */
+    areaOrNew: (id: string | null | undefined, added: string | null | undefined) =>
+      added
+        ? `${added} (new)`
+        : id
+          ? (areas.find((a) => a.id === id)?.name ?? 'An area')
+          : 'No area',
+    /** The tags, and after them any new ones the card would make. */
+    tags: (ids: string[] | undefined, added: string[] = []) => {
+      const all = [
+        ...(ids ?? []).map((id) => tags.find((t) => t.id === id)?.name ?? 'A tag'),
+        ...added.map((name) => `${name} (new)`),
+      ];
+      return all.length ? joinList(all) : 'None';
+    },
   };
 }
 type Names = ReturnType<typeof useNames>;
@@ -73,6 +84,7 @@ function NewChoreDetails({
   names: Names;
 }) {
   const { body } = card;
+  const { newAreaName, newTagNames } = newNamesOf(card);
   return (
     <dl>
       <Row label="When">{describeSchedule(scheduleOf(bodyToForm(body), body.startDate))}</Row>
@@ -90,8 +102,12 @@ function NewChoreDetails({
           names,
         )}
       </Row>
-      {body.areaId ? <Row label="Area">{names.area(body.areaId)}</Row> : null}
-      {body.tagIds?.length ? <Row label="Tags">{names.tags(body.tagIds)}</Row> : null}
+      {body.areaId || newAreaName ? (
+        <Row label="Area">{names.areaOrNew(body.areaId, newAreaName)}</Row>
+      ) : null}
+      {body.tagIds?.length || newTagNames.length ? (
+        <Row label="Tags">{names.tags(body.tagIds, newTagNames)}</Row>
+      ) : null}
       {body.estimatedMinutes ? (
         <Row label="Time">{formatMinutes(body.estimatedMinutes)}</Row>
       ) : null}
@@ -106,16 +122,19 @@ function NewChoreDetails({
 function ChangeDetails({
   current,
   changes,
+  added,
   names,
 }: {
   current: ChoreDetailDto;
   changes: AssistantChanges;
+  /** The new area and tags the change would make. */
+  added: { newAreaName: string | null; newTagNames: string[] };
   names: Names;
 }) {
   const after = withChanges(current, changes);
   const has = (keys: readonly string[]) => keys.some((key) => key in changes);
   const minutes = (value: number | null) => (value ? formatMinutes(value) : 'Not set');
-  if (Object.keys(changes).length === 0) {
+  if (Object.keys(changes).length === 0 && !added.newAreaName && !added.newTagNames.length) {
     return <p className="text-sm text-ink-soft">Nothing left to change.</p>;
   }
   return (
@@ -135,14 +154,20 @@ function ChangeDetails({
           <Change before={who(current, names)} after={who(after, names)} />
         </Row>
       ) : null}
-      {has(['areaId']) ? (
+      {has(['areaId']) || added.newAreaName ? (
         <Row label="Area">
-          <Change before={names.area(current.areaId)} after={names.area(after.areaId)} />
+          <Change
+            before={names.area(current.areaId)}
+            after={names.areaOrNew(after.areaId, added.newAreaName)}
+          />
         </Row>
       ) : null}
-      {has(['tagIds']) ? (
+      {has(['tagIds']) || added.newTagNames.length ? (
         <Row label="Tags">
-          <Change before={names.tags(current.tagIds)} after={names.tags(after.tagIds)} />
+          <Change
+            before={names.tags(current.tagIds)}
+            after={names.tags(after.tagIds, added.newTagNames)}
+          />
         </Row>
       ) : null}
       {has(['estimatedMinutes']) ? (
@@ -275,7 +300,12 @@ export function ProposalCard({
           ) : card.kind === 'complete' ? (
             <DoneDetails card={card} names={names} />
           ) : (
-            <ChangeDetails current={card.current} changes={card.changes} names={names} />
+            <ChangeDetails
+              current={card.current}
+              changes={card.changes}
+              added={newNamesOf(card)}
+              names={names}
+            />
           )}
         </div>
       )}

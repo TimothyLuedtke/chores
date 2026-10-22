@@ -659,9 +659,18 @@ export interface AssistantCompletion {
 
 /** A proposal still on screen and not yet saved, so the assistant can revise it. */
 export type AssistantDraftInput =
-  | { id: string; kind: 'create'; body: CreateChoreBody }
-  | { id: string; kind: 'update'; choreId: string; changes: AssistantChanges }
+  | ({ id: string; kind: 'create'; body: CreateChoreBody } & NewListNames)
+  | ({ id: string; kind: 'update'; choreId: string; changes: AssistantChanges } & NewListNames)
   | { id: string; kind: 'complete'; choreId: string; body: AssistantCompletion };
+
+/**
+ * An area and tags a proposal would add to the household's lists, by name.
+ * They are created when the proposal is saved, and the chore given them.
+ */
+export interface NewListNames {
+  newAreaName?: string | null;
+  newTagNames?: string[];
+}
 
 export interface AssistantRequestBody {
   /** The conversation so far, oldest first. The last message is the person's. */
@@ -708,6 +717,10 @@ export type AssistantProposalDto = (
 ) & {
   /** The unsaved proposal this one revises, which it takes the place of. */
   replaces: string | null;
+  /** A new area for the chore, created on saving. Never set with an areaId. */
+  newAreaName: string | null;
+  /** New tags for the chore, created on saving, beside any existing tagIds. */
+  newTagNames: string[];
 };
 
 export interface AssistantReplyDto {

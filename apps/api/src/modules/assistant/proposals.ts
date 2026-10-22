@@ -32,16 +32,31 @@ export interface HouseholdFacts {
   memberIds: ReadonlySet<string>;
   areaIds: ReadonlySet<string>;
   tagIds: ReadonlySet<string>;
+  /** Area and tag ids by lower-case name, so a "new" one that already exists is reused. */
+  areaByName?: ReadonlyMap<string, string>;
+  tagByName?: ReadonlyMap<string, string>;
   /** Chores that are not archived, by id. */
   chores: ReadonlyMap<string, ChoreDto>;
 }
 
+/** An area and tags to create when a proposal is saved. */
+interface NewNames {
+  newAreaName: string | null;
+  newTagNames: string[];
+}
+
 type Proposal =
-  | { kind: 'create'; id: string; heard: string; body: CreateChoreBody }
-  | { kind: 'update'; id: string; heard: string; choreId: string; changes: AssistantChanges }
+  | ({ kind: 'create'; id: string; heard: string; body: CreateChoreBody } & NewNames)
+  | ({
+      kind: 'update';
+      id: string;
+      heard: string;
+      choreId: string;
+      changes: AssistantChanges;
+    } & NewNames)
   | { kind: 'complete'; id: string; heard: string; choreId: string; body: AssistantCompletion };
 
-export type CheckedProposal = Proposal & { replaces: string | null };
+export type CheckedProposal = Proposal & { replaces: string | null } & NewNames;
 
 export interface CheckedAnswer {
   reply: string;
@@ -201,6 +216,7 @@ function toCreate(raw: Raw, heard: string, facts: HouseholdFacts): Proposal | st
   if (typeof shape === 'string') return `${name}: ${shape}`;
 
   const areaId = str(raw.areaId);
+  const named = listNames(raw, facts);
   const subtasks = (strs(raw.subtasks) ?? [])
     .slice(0, LIMITS.subtasksPerChore)
     .map((subtaskName) => ({ name: subtaskName }));
@@ -208,8 +224,10 @@ function toCreate(raw: Raw, heard: string, facts: HouseholdFacts): Proposal | st
     name,
     notes: str(raw.notes),
     estimatedMinutes: int(raw.estimatedMinutes),
-    areaId: areaId && facts.areaIds.has(areaId) ? areaId : null,
-    tagIds: [...new Set(strs(raw.tagIds) ?? [])].filter((id) => facts.tagIds.has(id)),
+    areaId: named.existingAreaId ?? (areaId && facts.areaIds.has(areaId) ? areaId : null),
+    tagIds: [...new Set([...(strs(raw.tagIds) ?? []), ...named.existingTagIds])].filter((id) =>
+      facts.tagIds.has(id),
+    ),
     ...scheduleOf(shape),
     assignmentKind: shape.assignmentKind,
     ownerMemberId: shape.assignmentKind === 'FIXED' ? shape.ownerMemberId : null,
@@ -221,7 +239,16 @@ function toCreate(raw: Raw, heard: string, facts: HouseholdFacts): Proposal | st
   };
   const problem = check(CreateChoreDto, body);
   if (problem) return `${name}: ${problem}`;
-  return { kind: 'create', id: randomUUID(), heard, body };
+  // A new area only stands in for none: an existing one the model also chose wins.
+  const newAreaName = body.areaId ? null : named.newAreaName;
+  return {
+    kind: 'create',
+    id: randomUUID(),
+    heard,
+    body,
+    newAreaName,
+    newTagNames: named.newTagNames,
+  };
 }
 
 function toUpdate(raw: Raw, heard: string, facts: HouseholdFacts): Proposal | string | null {
@@ -242,10 +269,18 @@ function toUpdate(raw: Raw, heard: string, facts: HouseholdFacts): Proposal | st
   if (notes) changes.notes = notes;
   const minutes = int(raw.estimatedMinutes);
   if (minutes !== null) changes.estimatedMinutes = minutes;
-  const areaId = str(raw.areaId);
+  const named = listNames(raw, facts);
+  const areaId = named.existingAreaId ?? str(raw.areaId);
   if (areaId && facts.areaIds.has(areaId)) changes.areaId = areaId;
+  // Tags named here are the whole set the chore should have; new tags are added to it.
   const tagIds = strs(raw.tagIds);
-  if (tagIds) changes.tagIds = [...new Set(tagIds)].filter((id) => facts.tagIds.has(id));
+  if (tagIds || named.existingTagIds.length) {
+    changes.tagIds = [...new Set([...(tagIds ?? chore.tagIds), ...named.existingTagIds])].filter(
+      (id) => facts.tagIds.has(id),
+    );
+  }
+  const newAreaName = changes.areaId ? null : named.newAreaName;
+  const newTagNames = named.newTagNames;
 
   // Keep only what differs from the chore as it is.
   const current: Record<string, unknown> = {
@@ -314,13 +349,48 @@ function toUpdate(raw: Raw, heard: string, facts: HouseholdFacts): Proposal | st
     }
   }
 
-  if (Object.keys(changes).length === 0) return null;
+  // New tags join the tags the chore keeps, so the full list goes with them.
+  if (newTagNames.length > 0 && !changes.tagIds) changes.tagIds = [...chore.tagIds];
+  if (Object.keys(changes).length === 0 && !newAreaName) return null;
   const problem = check(UpdateChoreDto, changes);
   if (problem) return `${label}: ${problem}`;
-  return { kind: 'update', id: randomUUID(), heard, choreId, changes };
+  return { kind: 'update', id: randomUUID(), heard, choreId, changes, newAreaName, newTagNames };
 }
 
 const MAX_MINUTES = 24 * 60;
+/** As long as an area or tag may be named. */
+const MAX_LIST_NAME = 60;
+/** New tags one chore may bring; more is a sign of a muddle, not organization. */
+const MAX_NEW_TAGS = 3;
+
+/**
+ * The area and tags a proposal names that are not in the household yet. A
+ * name that matches an existing one, whatever its case, is that one instead.
+ */
+function listNames(raw: Raw, facts: HouseholdFacts) {
+  const clean = (value: string) => value.replace(/\s+/g, ' ').trim();
+  const fit = (value: string | null) =>
+    value && clean(value).length <= MAX_LIST_NAME ? clean(value) : null;
+
+  const areaName = fit(str(raw.newAreaName));
+  const existingArea = areaName ? facts.areaByName?.get(areaName.toLowerCase()) : undefined;
+
+  const existingTagIds: string[] = [];
+  const newTagNames: string[] = [];
+  for (const name of (strs(raw.newTagNames) ?? []).map(fit)) {
+    if (!name) continue;
+    const id = facts.tagByName?.get(name.toLowerCase());
+    if (id) existingTagIds.push(id);
+    else if (!newTagNames.some((n) => n.toLowerCase() === name.toLowerCase()))
+      newTagNames.push(name);
+  }
+  return {
+    existingAreaId: existingArea ?? null,
+    newAreaName: areaName && !existingArea ? areaName : null,
+    existingTagIds,
+    newTagNames: newTagNames.slice(0, MAX_NEW_TAGS),
+  };
+}
 
 /**
  * A chore someone says is done. Who did it and when are checked here, against
@@ -399,6 +469,20 @@ function draftFields(raw: unknown): Record<string, unknown> {
   return fields;
 }
 
+/** A draft's new area and tag names, as plain short strings. */
+function draftNames(draft: Raw): Record<string, unknown> {
+  const fit = (value: unknown) =>
+    typeof value === 'string' && value.length <= MAX_LIST_NAME ? value : null;
+  const area = fit(draft.newAreaName);
+  const tags = Array.isArray(draft.newTagNames)
+    ? draft.newTagNames
+        .map(fit)
+        .filter((name): name is string => name !== null)
+        .slice(0, 10)
+    : [];
+  return { ...(area ? { newAreaName: area } : {}), ...(tags.length ? { newTagNames: tags } : {}) };
+}
+
 /**
  * Reads the unsaved proposals the browser sends back. They come from the
  * person's own screen, so they are only shown to the model as context, never
@@ -417,12 +501,18 @@ export function readDrafts(
     if (!id || id.length > 64 || pending.some((d) => d.id === id)) continue;
     if (draft.kind === 'create') {
       pending.push({ id, kind: 'create', choreId: null });
-      forModel.push({ id, action: 'create', ...draftFields(draft.body) });
+      forModel.push({ id, action: 'create', ...draftFields(draft.body), ...draftNames(draft) });
     } else if (draft.kind === 'update') {
       const choreId = str(draft.choreId);
       if (!choreId || !facts.chores.has(choreId)) continue;
       pending.push({ id, kind: 'update', choreId });
-      forModel.push({ id, action: 'update', choreId, ...draftFields(draft.changes) });
+      forModel.push({
+        id,
+        action: 'update',
+        choreId,
+        ...draftFields(draft.changes),
+        ...draftNames(draft),
+      });
     } else if (draft.kind === 'complete') {
       const choreId = str(draft.choreId);
       if (!choreId || !facts.chores.has(choreId)) continue;
@@ -515,7 +605,7 @@ export function checkAnswer(
     }
     if (replaces && replaced.has(replaces)) replaces = null;
     if (replaces) replaced.add(replaces);
-    proposals.push({ ...result, replaces });
+    proposals.push({ newAreaName: null, newTagNames: [], ...result, replaces });
   }
 
   // Each is sent as the person's own words if tapped, so only short, distinct ones are kept.

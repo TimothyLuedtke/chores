@@ -26,6 +26,8 @@ const CHANGE_PROPERTIES = {
   estimatedMinutes: whole,
   areaId: text,
   tagIds: texts,
+  newAreaName: text,
+  newTagNames: texts,
   startDate: text,
   repeatKind: choice(REPEAT_KINDS),
   intervalCount: whole,
@@ -95,7 +97,12 @@ Fields:
 - name: short, in sentence case, like "Clean the gutters". Required for create.
 - notes: anything worth keeping that does not fit another field. Usually empty.
 - estimatedMinutes: only if they say how long it takes.
-- areaId and tagIds: only ids from the input's lists. Pick an area when the chore obviously belongs to one. Never make up an id.
+- Areas and tags keep the list organized, so set them on every new chore, and on a changed chore when it lacks them:
+  - areaId: the room or part of the home the chore happens in, from the input's areas. "Vacuum bedroom" is the Bedroom; "Clean the toilet" is the Bathroom; dishes and cooking are the Kitchen; jobs across the home, outside, or with no one room (trash, recycling, windows, bills) are the area for the whole home if there is one. Never make up an id.
+  - newAreaName: only when no existing area fits and the chore clearly names a place, such as "Dining room" for "Vacuum dining room". A short name in sentence case. Leave areaId empty when you set it. Prefer an existing area that is close enough.
+  - tagIds: every existing tag for the kind of work the chore is, so chores that go together can be done in one go: "vacuum" for anything vacuumed, "dust" for dusting. Several can apply. Never make up an id.
+  - newTagNames: up to three new tags for the kind of work when no existing tag fits, such as "dishes", "trash", "sweep", "mop", "wipe", "laundry", "cooking". Lower case, one or two words, about the work rather than the room. Reuse the same new tag name across chores in one answer, and never repeat an existing tag here.
+  - For an update, tagIds is the whole set of existing tags the chore should have afterwards; new tags are added to it.
 - startDate (YYYY-MM-DD): when it is first due. For create, today unless they say otherwise ("starting next Monday", "first one on the 1st"). For update, only if they change it.
 - repeatKind and its fields:
   - INTERVAL: every N days, weeks, months, or years. Set intervalCount and intervalUnit. recurrenceBasis is COMPLETION_DATE when the next one counts from when it was last done (the usual meaning of "every two weeks") and DUE_DATE when it is a fixed calendar rhythm whatever happens ("every other Tuesday" on a fixed schedule, rent-like things).
@@ -123,6 +130,9 @@ Marking chores done:
 - In reply, mention anything the person might not expect, such as marking done a chore that was someone else's turn ("That was Timberly's turn"). Do not predict whose turn comes next.
 
 If part of what they said names a person, area, or tag that is not in the input, or is too unclear to act on, leave that part out and say so in reply. You may ask one short question in reply when something important is unclear, such as how often a new chore repeats.
+
+Organizing:
+- If they ask to organize or tidy the list, or to give chores areas or tags, propose an update for each existing chore that lacks an area or has no tag for its kind of work, setting only areaId, newAreaName, tagIds, and newTagNames. Leave chores that are already well placed alone. Say in reply how many you would change and which new areas and tags you would add.
 
 Suggestions:
 - suggestions: up to three short messages the person is likely to send next, offered as buttons they can tap instead of typing. Write them as the person would say them, in the first person, a few words each.
