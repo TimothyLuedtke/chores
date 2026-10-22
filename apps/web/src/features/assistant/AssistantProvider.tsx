@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -40,6 +41,8 @@ export interface OpenOptions {
   voice?: boolean;
   /** The page it opens over, when that is not the current one: the talk link goes to Today. */
   on?: string;
+  /** A message to send at once, for a button that asks for something in particular. */
+  ask?: string;
 }
 
 interface Assistant {
@@ -87,6 +90,11 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   // The page the conversation was opened on. Following a link elsewhere closes it.
   const [openOn, setOpenOn] = useState<string | null>(null);
   const [focusChoreId, setFocus] = useState<string | null>(null);
+  // A message to send as the conversation opens, and the last one sent, so it goes once.
+  const [opening, setOpening] = useState<{ id: string; text: string; focus: string | null } | null>(
+    null,
+  );
+  const sentOpening = useRef<string | null>(null);
   const [voice, setVoice] = useState(false);
   const [conversation, setConversation] = useState<Conversation>(loadConversation);
   const [sending, setSending] = useState(false);
@@ -101,38 +109,42 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
     saveConversation(value);
   }, []);
 
-  const ask = useCallback(async () => {
-    setSending(true);
-    try {
-      const reply = await api.post<AssistantReplyDto>('/assistant/messages', {
-        ...requestFor(latest.current),
-        focusChoreId,
-      });
-      update((current) => withReply(current, reply));
-    } catch (error) {
-      const message = errorMessage(error);
-      recordError(message);
-      update((current) => ({ ...current, turns: [...current.turns, failedTurn(message)] }));
-    } finally {
-      setSending(false);
-    }
-  }, [focusChoreId, update]);
+  // The chore is passed in, since a message sent as the conversation opens comes before its state.
+  const ask = useCallback(
+    async (focus: string | null) => {
+      setSending(true);
+      try {
+        const reply = await api.post<AssistantReplyDto>('/assistant/messages', {
+          ...requestFor(latest.current),
+          focusChoreId: focus,
+        });
+        update((current) => withReply(current, reply));
+      } catch (error) {
+        const message = errorMessage(error);
+        recordError(message);
+        update((current) => ({ ...current, turns: [...current.turns, failedTurn(message)] }));
+      } finally {
+        setSending(false);
+      }
+    },
+    [update],
+  );
 
   const send = useCallback(
-    (text: string) => {
+    (text: string, focus: string | null = focusChoreId) => {
       const words = text.trim();
       if (!words || sending) return;
       update((current) => ({ ...current, turns: [...current.turns, userTurn(words)] }));
-      void ask();
+      void ask(focus);
     },
-    [ask, sending, update],
+    [ask, focusChoreId, sending, update],
   );
 
   const retry = useCallback(() => {
     if (sending) return;
     update((current) => ({ ...current, turns: current.turns.filter((turn) => !turn.failed) }));
-    void ask();
-  }, [ask, sending, update]);
+    void ask(focusChoreId);
+  }, [ask, focusChoreId, sending, update]);
 
   /** Saves one card through the usual chore endpoints. Resolves either way. */
   const saveOne = useCallback(
@@ -272,15 +284,25 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
       status.data?.available
         ? {
             open: (options) => {
-              setFocus(options?.focusChoreId ?? null);
+              const focus = options?.focusChoreId ?? null;
+              setFocus(focus);
               setVoice(options?.voice ?? false);
               setOpenOn(options?.on ?? pathname);
+              if (options?.ask) {
+                setOpening({ id: crypto.randomUUID(), text: options.ask, focus });
+              }
             },
             savesTo: (choreId) => saves[choreId] ?? 0,
           }
         : null,
     [pathname, saves, status.data?.available],
   );
+
+  useEffect(() => {
+    if (!opening || sentOpening.current === opening.id || sending) return;
+    sentOpening.current = opening.id;
+    send(opening.text, opening.focus);
+  }, [opening, send, sending]);
 
   return (
     <AssistantContext.Provider value={assistant}>

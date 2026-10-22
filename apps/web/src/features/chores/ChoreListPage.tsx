@@ -29,6 +29,7 @@ import { REPEAT_LABELS, SORT_LABELS, STATUS_LABELS } from './labels';
 import { ChoreSearch } from './ChoreSearch';
 import { searchChores } from './searchChores';
 import { StarterChores } from './StarterChores';
+import { TidyUpButton } from './TidyUp';
 
 const isOneOf = <T extends string>(list: readonly T[], value: string | null): value is T =>
   value !== null && (list as readonly string[]).includes(value);
@@ -140,6 +141,7 @@ export function ChoreListPage() {
         title="Chores"
         actions={
           <>
+            <TidyUpButton />
             <AssistantButton />
             <ButtonLink to="/chores/new" variant="primary" icon={<Plus aria-hidden size={18} />}>
               New chore

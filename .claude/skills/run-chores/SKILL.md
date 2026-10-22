@@ -73,6 +73,7 @@ browser errors: none
 | `/path` | `goto`, wait for network idle + an `h1`, screenshot (`/`, `/chores`, `/calendar`, `/reports`, `/household`, `/settings`, `/chores/new`, ...) |
 | `starter` | On a fresh household's Today screen, presses "Add N chores" (27 starter chores, all due today, for anyone) |
 | `checkoff:<name>` | Presses "Check off &lt;name&gt;" and waits for the "Done: &lt;name&gt;" toast |
+| `click:<name>` | Presses the first button whose accessible name starts with `<name>`, then screenshots |
 | `shot:<label>` | Screenshot as-is |
 
 Flags: `--phone` (Pixel 7 viewport, which has bottom tab nav) and `--dark`.

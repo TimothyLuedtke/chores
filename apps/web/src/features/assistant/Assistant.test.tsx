@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 import type { AssistantReplyDto, ChoreDetailDto, CreateChoreBody } from '@chores/shared';
 import { TIMBERLY, TIM, TODAY, renderApp } from '@/test/render';
 import { AssistantButton } from './AssistantButton';
-import { AssistantProvider } from './AssistantProvider';
+import { AssistantProvider, useAssistant } from './AssistantProvider';
 import { PAUSE_TO_SEND_MS } from './AssistantSheet';
 import { TalkPage } from './TalkPage';
 import { TalkSection } from './TalkSection';
@@ -175,6 +175,33 @@ describe('the assistant', () => {
     await user.type(screen.getByLabelText('Message to the assistant'), words);
     await user.click(screen.getByRole('button', { name: 'Send' }));
   }
+
+  it('sends a message it is opened with, once', async () => {
+    function Asker() {
+      const assistant = useAssistant();
+      return assistant ? (
+        <button type="button" onClick={() => assistant.open({ ask: 'Tidy up my chores' })}>
+          Tidy
+        </button>
+      ) : null;
+    }
+    const user = userEvent.setup();
+    renderApp(
+      <AssistantProvider>
+        <Asker />
+      </AssistantProvider>,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Tidy' }));
+    const dialog = screen.getByRole('dialog', { name: 'Assistant' });
+    expect(
+      await within(dialog).findByText('Here are two changes. There is no Sam in the household.'),
+    ).toBeInTheDocument();
+    expect(sent()).toHaveLength(1);
+    expect(sent()[0]?.body).toMatchObject({
+      messages: [{ role: 'user', text: 'Tidy up my chores' }],
+      focusChoreId: null,
+    });
+  });
 
   it('shows no button when the server has no AI provider', async () => {
     fetchMock.mockImplementation(async () => json({ available: false }));

@@ -99,6 +99,12 @@ try {
       await page.getByText(`Done: ${name}`).waitFor();
       console.log(`checked off "${name}"`);
       await shot(`checked-off-${name}`);
+    } else if (step.startsWith('click:')) {
+      // Presses the first button whose accessible name starts with the text.
+      const name = step.slice('click:'.length);
+      await page.getByRole('button', { name: new RegExp(`^${name}`) }).first().click();
+      await page.waitForTimeout(400);
+      await shot(`clicked-${name}`);
     } else if (step.startsWith('shot:')) {
       await shot(step.slice('shot:'.length));
     } else {
