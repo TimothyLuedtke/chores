@@ -17,7 +17,8 @@ It replaces a Google Sheet and an AppSheet front end, and it is also a working e
 - **One press to check off.** "Someone else did it", "we did it together", an earlier date, and the minutes it took are one step further in. Every check-off has an Undo.
 - **Parts.** A big chore can list steps to tick off along the way. The ticks clear each time the chore is done.
 - **Skip, snooze, and away dates**, none of which changes whose turn it is.
-- **Views.** Today, the full list with sorting and filters, by area, by tag, and the as-needed list.
+- **Views.** Today, the full list with sorting, filters, and a forgiving search, by area, by tag, and the as-needed list.
+- **Search** that forgives typos ("vaccum", "laundy"), finds a chore by its name, area, tags, or notes, and suggests as you type: chores to open, areas, tags, and people to filter by, recent searches, and the closest name when nothing matches. Press `/` to search on a computer.
 - **A calendar** with month, week, and list layouts, and filters that are saved for each person.
 - **Reports.** What each person did and how long it took, the split against a target, and what is coming up.
 - **Google Calendar**, optional and per person. Chores are copied one way into a calendar of their own.

@@ -16,6 +16,7 @@ import { api } from '@/lib/apiClient';
 import { cn } from '@/lib/cn';
 import { useHouseholdLists, useSession } from '@/lib/data';
 import { plural } from '@/lib/describe';
+import { closest } from '@/lib/fuzzy';
 import { qk } from '@/lib/queryKeys';
 import { Button, ButtonLink, IconButton } from '@/components/Button';
 import { Toggle } from '@/components/Choice';
@@ -25,6 +26,8 @@ import { Sheet } from '@/components/Sheet';
 import { AssistantButton } from '@/features/assistant/AssistantButton';
 import { ChoreList } from './ChoreList';
 import { REPEAT_LABELS, SORT_LABELS, STATUS_LABELS } from './labels';
+import { ChoreSearch } from './ChoreSearch';
+import { searchChores } from './searchChores';
 import { StarterChores } from './StarterChores';
 
 const isOneOf = <T extends string>(list: readonly T[], value: string | null): value is T =>
@@ -67,14 +70,26 @@ export function ChoreListPage() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const query = parseChoreListParams(searchParams);
 
-  const set = (changes: Partial<ChoreListQuery>) => {
+  // The search narrows the loaded list in the browser, so it sits beside the
+  // filters in the address but is not sent to the API.
+  const search = searchParams.get('q') ?? '';
+
+  const set = (changes: Partial<ChoreListQuery>, options: { clearSearch?: boolean } = {}) => {
     const next = new URLSearchParams(searchParams);
     for (const [key, value] of Object.entries(changes)) {
       const name = PARAM_NAMES[key as keyof ChoreListQuery];
       if (value === undefined || value === '' || value === false) next.delete(name);
       else next.set(name, String(value));
     }
+    if (options.clearSearch) next.delete('q');
     // Changing a filter keeps the page where it is, not back at the top.
+    setSearchParams(next, { replace: true, preventScrollReset: true });
+  };
+
+  const setSearch = (text: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (text) next.set('q', text);
+    else next.delete('q');
     setSearchParams(next, { replace: true, preventScrollReset: true });
   };
 
@@ -117,7 +132,7 @@ export function ChoreListPage() {
     });
   if (query.archived)
     chips.push({ kind: 'archived', label: 'Archived', clear: { archived: undefined } });
-  const filtered = chips.length > 0 || Boolean(query.assignee);
+  const filtered = chips.length > 0 || Boolean(query.assignee) || Boolean(search.trim());
 
   return (
     <Page>
@@ -133,7 +148,15 @@ export function ChoreListPage() {
         }
       />
 
-      <div className="flex items-end gap-2">
+      <ChoreSearch
+        chores={chores.data ?? []}
+        lists={lists}
+        value={search}
+        onChange={setSearch}
+        onFilter={(changes) => set(changes, { clearSearch: true })}
+      />
+
+      <div className="mt-3 flex items-end gap-2">
         <SelectField
           label="Whose chores"
           hideLabel
@@ -236,14 +259,54 @@ export function ChoreListPage() {
                 </EmptyState>
               );
             }
+
+            // With a search, the list narrows to what it found. Unless a sort was
+            // chosen, the best matches come first.
+            const text = search.trim();
+            const hits = text ? searchChores(data, text, lists) : null;
+            const found = hits ? new Set(hits.map((hit) => hit.chore.id)) : null;
+            const shown = hits
+              ? query.sort
+                ? data.filter((chore) => found?.has(chore.id))
+                : hits.map((hit) => hit.chore)
+              : data;
+            if (hits && shown.length === 0) {
+              const guess = closest(
+                text,
+                data.map((chore) => chore.name),
+              );
+              return (
+                <EmptyState
+                  title={`Nothing matches “${text}”.`}
+                  action={
+                    <>
+                      {guess ? (
+                        <Button variant="primary" onClick={() => setSearch(guess)}>
+                          Search for “{guess}”
+                        </Button>
+                      ) : null}
+                      <Button onClick={() => setSearch('')}>Clear the search</Button>
+                    </>
+                  }
+                >
+                  {guess ? `The closest name is “${guess}”.` : 'Try fewer or shorter words.'}
+                  {chips.length > 0 || query.assignee ? ' The filters above narrow it too.' : ''}
+                </EmptyState>
+              );
+            }
             return (
               <ChoreList
-                chores={data}
+                chores={shown}
                 today={today}
                 label="Chores"
+                highlights={
+                  hits ? new Map(hits.map((hit) => [hit.chore.id, hit.ranges])) : undefined
+                }
                 footer={
                   <p className="tabular mt-3 text-sm text-ink-faint">
-                    {plural(data.length, 'chore')}
+                    {hits
+                      ? `${shown.length} of ${plural(data.length, 'chore')} match “${text}”`
+                      : plural(data.length, 'chore')}
                   </p>
                 }
               />

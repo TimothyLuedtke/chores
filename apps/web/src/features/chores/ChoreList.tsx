@@ -7,7 +7,9 @@ import { useHouseholdLists, useSession, type HouseholdLists } from '@/lib/data';
 import { agoPhrase, dueLabel, formatDate } from '@/lib/dates';
 import { awayNote, formatMinutes } from '@/lib/describe';
 import { useOnline } from '@/lib/useOnline';
+import type { Range } from '@/lib/fuzzy';
 import { MemberName } from '@/components/Avatar';
+import { Highlighted } from '@/components/Highlighted';
 import { CheckButton } from '@/components/Dish';
 import { Menu, type MenuItem } from '@/components/Menu';
 import { useChoreActions } from './ChoreActions';
@@ -65,6 +67,8 @@ export interface ChoreRowProps {
   canAct: boolean;
   /** Leave the area out when the list is already grouped by area. */
   hideArea?: boolean;
+  /** The parts of the name a search matched, to mark. */
+  highlight?: Range[];
 }
 
 export function ChoreRow({
@@ -77,6 +81,7 @@ export function ChoreRow({
   menuItems,
   canAct,
   hideArea,
+  highlight,
 }: ChoreRowProps) {
   const due = dueText(chore, today);
   const area = hideArea ? null : lists.areaName(chore.areaId);
@@ -111,7 +116,7 @@ export function ChoreRow({
       <Link to={`/chores/${chore.id}`} className="group min-w-0 flex-1 rounded-md py-1.5 pl-1">
         <span className="flex items-baseline justify-between gap-3">
           <span className="truncate font-medium group-hover:underline group-hover:decoration-line-strong group-hover:underline-offset-4">
-            {chore.name}
+            <Highlighted text={chore.name} ranges={highlight} />
           </span>
           <span className={cn('tabular shrink-0 text-sm', DUE_TONE[due.tone])}>{due.text}</span>
         </span>
@@ -160,6 +165,7 @@ export function ChoreList({
   hideArea,
   label,
   footer,
+  highlights,
 }: {
   chores: ChoreDto[];
   today: ISODate;
@@ -167,6 +173,8 @@ export function ChoreList({
   /** Names the list for screen readers. */
   label?: string;
   footer?: ReactNode;
+  /** For each chore a search found by name, the parts that matched. */
+  highlights?: ReadonlyMap<string, Range[]>;
 }) {
   const { member } = useSession();
   const lists = useHouseholdLists();
@@ -225,6 +233,7 @@ export function ChoreList({
             lists={lists}
             meId={member.id}
             hideArea={hideArea}
+            highlight={highlights?.get(chore.id)}
             canAct={online}
             checking={actions.isBusy(chore.id)}
             onCheck={() => actions.checkOff(chore)}
