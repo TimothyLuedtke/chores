@@ -149,6 +149,26 @@ export function ChoreForm({
     }
   };
 
+  // A tag typed but never added is still meant: it is added on saving, not dropped.
+  const submit = async (submitted: ChoreFormValues) => {
+    const name = newTag.trim();
+    if (!name) {
+      onSubmit(submitted);
+      return;
+    }
+    let tag = lists.tags.find((t) => t.name.toLowerCase() === name.toLowerCase());
+    if (!tag) {
+      try {
+        tag = await addTag.mutateAsync(name);
+      } catch {
+        // The tag box shows why; the chore waits until it is fixed or cleared.
+        return;
+      }
+    }
+    setNewTag('');
+    onSubmit({ ...submitted, tagIds: [...new Set([...submitted.tagIds, tag.id])] });
+  };
+
   // --- Rotation: the chosen people in turn order, then everyone else. ---
   const rotation = values.rotationMemberIds;
   const rotationRows = [
@@ -171,7 +191,7 @@ export function ChoreForm({
       : Boolean(error);
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate className={onCancel ? undefined : 'pb-24'}>
+    <form onSubmit={handleSubmit(submit)} noValidate className={onCancel ? undefined : 'pb-24'}>
       <FormSection title="What">
         <TextField
           label="Name"
@@ -240,6 +260,8 @@ export function ChoreForm({
               placeholder="New tag"
               className="flex-1"
               maxLength={40}
+              // Phone keyboards otherwise offer "Next", which moves on without adding it.
+              enterKeyHint="done"
               value={newTag}
               onChange={(event) => setNewTag(event.target.value)}
               onKeyDown={(event) => {

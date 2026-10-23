@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { ApiError } from '@/lib/apiClient';
 import { qk } from '@/lib/queryKeys';
-import { AREAS, TIMBERLY, TIM, TODAY, renderApp } from '@/test/render';
+import { AREAS, TIMBERLY, TAGS, TIM, TODAY, renderApp } from '@/test/render';
 import { ChoreForm, type ChoreFormProps } from './ChoreForm';
 import { emptyChoreForm, formToBody, type ChoreFormValues } from './choreFormValues';
 
@@ -254,6 +254,50 @@ describe('ChoreForm', () => {
       tagIds: ['t-vacuum'],
       estimatedMinutes: 15,
     });
+  });
+
+  it('adds a tag that was typed but not added, rather than dropping it', async () => {
+    const outdoor = { id: 't-outdoor', name: 'outdoor' };
+    const fetchMock = vi.fn<typeof fetch>(
+      async (_url, init) =>
+        new Response(JSON.stringify(init?.method === 'POST' ? outdoor : [...TAGS, outdoor]), {
+          status: init?.method === 'POST' ? 201 : 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const { sent, onSubmit, user } = open();
+      await user.type(screen.getByLabelText('Name'), 'Sweep the patio');
+      await user.click(screen.getByRole('button', { name: 'dust' }));
+      await user.type(screen.getByLabelText('New tag'), 'outdoor');
+      expect(screen.getByLabelText('New tag')).toHaveAttribute('enterkeyhint', 'done');
+      await submit(user);
+      await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+      const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+      expect(posts.map(([url, init]) => [String(url), init?.body])).toEqual([
+        [expect.stringMatching(/\/tags$/), JSON.stringify({ name: 'outdoor' })],
+      ]);
+      expect(sent().tagIds).toEqual(['t-dust', 't-outdoor']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('uses a tag that already exists when its name is typed, whatever the case', async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const { sent, onSubmit, user } = open();
+      await user.type(screen.getByLabelText('Name'), 'Vacuum the stairs');
+      await user.type(screen.getByLabelText('New tag'), 'Vacuum');
+      await submit(user);
+      await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+      expect(sent().tagIds).toEqual(['t-vacuum']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('puts the server’s field messages beside their fields, and other errors in a note', async () => {

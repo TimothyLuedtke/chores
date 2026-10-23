@@ -198,6 +198,7 @@ function TidyUpSheet({ chores, onClose }: { chores: ChoreDto[]; onClose: () => v
               placeholder="New tag"
               className="w-40"
               maxLength={40}
+              enterKeyHint="done"
               value={newTag}
               onChange={(event) => setNewTag(event.target.value)}
               onKeyDown={(event) => {
