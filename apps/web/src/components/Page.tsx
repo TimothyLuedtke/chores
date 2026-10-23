@@ -5,6 +5,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { ApiError, errorMessage } from '@/lib/apiClient';
 import { recordError, recordTitle, useReport } from '@/lib/trail';
 import { cn } from '@/lib/cn';
+import { BrandMark } from './Brand';
 import { Button } from './Button';
 
 /** The frame every signed-in screen sits in. `wide` suits tables and the calendar. */
@@ -35,6 +36,7 @@ export function PageHeader({
   lead,
   back,
   actions,
+  brandOnPhone = false,
 }: {
   title: string;
   /** A line under the title. */
@@ -42,6 +44,8 @@ export function PageHeader({
   /** Where the back link goes, and what it says. */
   back?: { to: string; label: string; phoneOnly?: boolean };
   actions?: ReactNode;
+  /** On a phone, the app's mark stands in for the title, leaving room for the actions. */
+  brandOnPhone?: boolean;
 }) {
   useEffect(() => {
     document.title = `${title} – Chores`;
@@ -65,7 +69,19 @@ export function PageHeader({
       ) : null}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl sm:text-3xl">{title}</h1>
+          <h1 className="text-2xl sm:text-3xl">
+            {brandOnPhone ? (
+              <>
+                <span className="sm:hidden">
+                  <BrandMark size={40} className="block" />
+                  <span className="sr-only">{title}</span>
+                </span>
+                <span className="hidden sm:inline">{title}</span>
+              </>
+            ) : (
+              title
+            )}
+          </h1>
           {lead ? <p className="mt-1 text-ink-soft">{lead}</p> : null}
         </div>
         {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}

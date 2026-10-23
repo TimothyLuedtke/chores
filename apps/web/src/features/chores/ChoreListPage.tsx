@@ -139,6 +139,7 @@ export function ChoreListPage() {
     <Page>
       <PageHeader
         title="Chores"
+        brandOnPhone
         actions={
           <>
             <TidyUpButton />
