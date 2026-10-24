@@ -10,6 +10,14 @@ import { ErrorNote, Loaded, Page, PageHeader } from '@/components/Page';
 import { useToast } from '@/components/Toast';
 import { useCreateProject, useProject, useUpdateProject } from './api';
 import { PeoplePicker } from './People';
+import {
+  StepsEditor,
+  stepRows,
+  stepRowsValid,
+  stepsBody,
+  stepsChanged,
+  type StepRow,
+} from './StepsEditor';
 import { STATUS_LABELS, projectTree, selfAndParts } from './tree';
 
 interface Values {
@@ -25,6 +33,9 @@ interface Values {
   targetOn: string;
   /** New projects only: one step per line. */
   steps: string;
+  /** Existing projects: the steps as the form holds them, and those taken out. */
+  stepRows: StepRow[];
+  removedSteps: StepRow[];
 }
 
 const STATUS_OPTIONS = PROJECT_STATUSES.map((value) => ({ value, label: STATUS_LABELS[value] }));
@@ -42,6 +53,8 @@ function fromProject(project: ProjectDetailDto): Values {
     finishedOn: project.finishedOn ?? '',
     targetOn: project.targetOn ?? '',
     steps: '',
+    stepRows: stepRows(project.steps),
+    removedSteps: [],
   };
 }
 
@@ -83,7 +96,7 @@ function ProjectForm({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setTouched(true);
-    if (!values.name.trim()) return;
+    if (!values.name.trim() || !stepRowsValid(values.stepRows)) return;
     onSubmit(values);
   };
 
@@ -115,7 +128,16 @@ function ProjectForm({
         value={values.notes}
         onChange={(event) => set('notes', event.target.value)}
       />
-      {projectId === null ? (
+      {projectId !== null ? (
+        <StepsEditor
+          rows={values.stepRows}
+          removed={values.removedSteps}
+          showErrors={touched}
+          onChange={(rows, removed) =>
+            setValues((current) => ({ ...current, stepRows: rows, removedSteps: removed }))
+          }
+        />
+      ) : (
         <TextArea
           label="Steps"
           hint="Optional. One step per line, in order. You can add times and details after."
@@ -124,7 +146,7 @@ function ProjectForm({
           value={values.steps}
           onChange={(event) => set('steps', event.target.value)}
         />
-      ) : null}
+      )}
       <PeoplePicker
         hint={
           onSteps.length > 0
@@ -247,6 +269,8 @@ const EMPTY: Values = {
   finishedOn: '',
   targetOn: '',
   steps: '',
+  stepRows: [],
+  removedSteps: [],
 };
 
 export function NewProjectPage() {
@@ -332,6 +356,10 @@ export function EditProjectPage() {
                       memberIds: values.memberIds,
                       parentProjectId: values.parentProjectId || null,
                       ...datesBody(values, initial),
+                      // Untouched steps are left alone, so edits made meanwhile stand.
+                      ...(stepsChanged(values.stepRows, values.removedSteps, initial.stepRows)
+                        ? stepsBody(values.stepRows, values.removedSteps)
+                        : {}),
                     },
                   },
                   { onSuccess: () => void navigate(`/${id}`, { replace: true }) },

@@ -22,14 +22,9 @@ import {
   useUpdateStep,
 } from './api';
 import { InlineNotes } from './InlineNotes';
+import { parseMinutes } from './StepsEditor';
 import { PeoplePicker, PeopleStack } from './People';
 import { TimeButton } from './TimeButton';
-
-function parseMinutes(text: string): number | null | 'invalid' {
-  if (text.trim() === '') return null;
-  const value = Number(text);
-  return Number.isInteger(value) && value >= 0 && value <= 100_000 ? value : 'invalid';
-}
 
 /** A step's details: its notes, estimate, people, area and tags, and turning it into a project. */
 function StepSheet({

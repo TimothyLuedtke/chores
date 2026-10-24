@@ -7,7 +7,7 @@ import { conflict, notFound, validationFailed } from '../../common/errors.js';
 import { DomainEvents } from '../../common/events/domain-events.js';
 import { PrismaService, type Db } from '../../prisma/prisma.service.js';
 import { TimeService } from '../time/time.service.js';
-import type { CreateProjectDto, UpdateProjectDto } from './dto/projects.dto.js';
+import type { CreateProjectDto, ProjectStepEditDto, UpdateProjectDto } from './dto/projects.dto.js';
 import {
   PROJECT_DETAIL_INCLUDE,
   PROJECT_INCLUDE,
@@ -191,6 +191,9 @@ export class ProjectsService {
             : { archivedAt: dto.archived ? (existing.archivedAt ?? this.clock.now()) : null }),
         },
       });
+      if (dto.steps !== undefined || dto.removeStepIds?.length) {
+        await saveSteps(tx, id, dto.steps ?? [], dto.removeStepIds ?? []);
+      }
     });
     this.events.emit(householdId, 'project', id, 'updated');
     return this.get(auth, id);
@@ -307,4 +310,66 @@ function dateColumns(dates: ProjectDates) {
     startedOn: dates.startedOn ? isoToDate(dates.startedOn) : null,
     finishedOn: dates.finishedOn ? isoToDate(dates.finishedOn) : null,
   };
+}
+
+/**
+ * Saves the edit form's steps: removes the ones taken out, renames,
+ * re-estimates, and orders the rest, and adds the new ones. Steps the form
+ * did not know about, added by someone else meanwhile, keep their place
+ * after the listed ones.
+ */
+async function saveSteps(
+  tx: Db,
+  projectId: string,
+  steps: ProjectStepEditDto[],
+  removeStepIds: string[],
+): Promise<void> {
+  const ids = steps.flatMap((step) => (step.id ? [step.id] : []));
+  if (new Set(ids).size !== ids.length) {
+    throw validationFailed('List each step once', 'steps');
+  }
+  const removed = new Set(removeStepIds);
+  if (ids.some((stepId) => removed.has(stepId))) {
+    throw validationFailed('A step cannot be both kept and removed', 'steps');
+  }
+  // Scoped to this project, so a step of another project is never touched.
+  await tx.projectStep.deleteMany({ where: { projectId, id: { in: removeStepIds } } });
+
+  const existing = await tx.projectStep.findMany({
+    where: { projectId },
+    orderBy: { position: 'asc' },
+    select: { id: true },
+  });
+  const known = new Set(existing.map((step) => step.id));
+  if (ids.some((stepId) => !known.has(stepId))) throw notFound('Step');
+  const newCount = steps.length - ids.length;
+  if (existing.length + newCount > LIMITS.stepsPerProject) {
+    throw conflict(`A project can have ${LIMITS.stepsPerProject} steps.`);
+  }
+
+  const listed = new Set(ids);
+  const unlisted = existing.filter((step) => !listed.has(step.id));
+  for (const [position, step] of steps.entries()) {
+    if (step.id) {
+      await tx.projectStep.update({
+        where: { id: step.id },
+        data: { name: step.name, estimatedMinutes: step.estimatedMinutes, position },
+      });
+    } else {
+      await tx.projectStep.create({
+        data: {
+          projectId,
+          name: step.name,
+          estimatedMinutes: step.estimatedMinutes ?? null,
+          position,
+        },
+      });
+    }
+  }
+  for (const [offset, step] of unlisted.entries()) {
+    await tx.projectStep.update({
+      where: { id: step.id },
+      data: { position: steps.length + offset },
+    });
+  }
 }

@@ -92,6 +92,45 @@ test.describe('projects, at its own address', () => {
     );
   });
 
+  test("a project's steps are changed on its edit page", async ({ page, household }) => {
+    await page.goto(`${PROJECTS_URL}/`);
+    await page.getByLabel('Email').fill(household.admin.email);
+    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+
+    await page.getByRole('link', { name: 'New project' }).first().click();
+    await page.getByLabel('Name').fill('Paint the hall');
+    await page.getByLabel('Steps').fill('Tape\nPaint\nClean up');
+    await page.getByRole('button', { name: 'Add project' }).click();
+    await expect(page.getByRole('heading', { name: 'Paint the hall' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Project actions' }).click();
+    await page.getByRole('menuitem', { name: 'Edit project' }).click();
+    await page.getByRole('textbox', { name: 'Step 1' }).fill('Tape the edges');
+    await page.getByRole('spinbutton', { name: 'Minutes for Paint' }).fill('60');
+    await page.getByRole('button', { name: 'Move Paint up' }).click();
+    await page.getByRole('button', { name: 'Remove Clean up' }).click();
+    await expect(page.getByText('Taken out when you save')).toBeVisible();
+    await page.getByRole('button', { name: 'Add a step' }).click();
+    await expect(page.getByRole('textbox', { name: 'Step 3' })).toBeFocused();
+    await page.keyboard.type('Second coat');
+    await page.getByRole('button', { name: 'Save project' }).click();
+
+    await expect(page.getByRole('heading', { name: 'Paint the hall' })).toBeVisible();
+    const steps = page.getByRole('checkbox', { name: / done$/ });
+    await expect(steps).toHaveCount(3);
+    expect(
+      await steps.evaluateAll((boxes) => boxes.map((box) => box.getAttribute('aria-label'))),
+    ).toEqual(['Paint done', 'Tape the edges done', 'Second coat done']);
+    await expect(
+      page
+        .getByRole('listitem')
+        .filter({ hasText: /^Paint/ })
+        .getByText('1 hr'),
+    ).toBeVisible();
+  });
+
   test('Chores no longer holds Projects, and old Projects links go to its address', async ({
     page,
     household,

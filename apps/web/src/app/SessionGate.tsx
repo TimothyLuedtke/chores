@@ -5,6 +5,7 @@ import { setUnauthorizedHandler } from '@/lib/apiClient';
 import { SessionContext, useMeQuery } from '@/lib/data';
 import { qk } from '@/lib/queryKeys';
 import { ErrorNote } from '@/components/Page';
+import { useApp } from './appHead';
 import { LiveProvider } from './LiveProvider';
 
 function FullScreenNote({ children }: { children: React.ReactNode }) {
@@ -15,6 +16,7 @@ function FullScreenNote({ children }: { children: React.ReactNode }) {
 
 /** Lets signed-in people through, and sends everyone else to sign in. */
 export function RequireSession() {
+  const app = useApp();
   const me = useMeQuery();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -29,7 +31,7 @@ export function RequireSession() {
     return (
       <FullScreenNote>
         <p role="status" className="text-ink-soft">
-          Opening Chores
+          Opening {app}
         </p>
       </FullScreenNote>
     );

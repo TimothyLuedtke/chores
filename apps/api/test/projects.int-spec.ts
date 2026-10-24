@@ -243,6 +243,96 @@ describe('projects', () => {
     await home.admin.client.delete(`/project-steps/${added.body.id}`).expect(404);
   });
 
+  it('the edit form saves the steps with the project: renamed, re-estimated, reordered, added, and removed', async () => {
+    const project = await createProject({
+      name: 'Paint the hall',
+      steps: [
+        { name: 'Tape', estimatedMinutes: 20, notes: 'Blue tape' },
+        { name: 'Paint', estimatedMinutes: 60 },
+        { name: 'Clean up' },
+      ],
+    });
+    const [tape, paint, clean] = project.steps;
+    await home.admin.client.patch(`/project-steps/${tape.id}`, { done: true }).expect(200);
+    await home.admin.client
+      .post('/time-entries', {
+        projectId: project.id,
+        stepId: clean.id,
+        startedAt: '2026-10-05T14:00:00Z',
+        endedAt: '2026-10-05T14:30:00Z',
+      })
+      .expect(201);
+    // Someone else adds a step while the form is open.
+    const meanwhile = await home.admin.client
+      .post(`/projects/${project.id}/steps`, { name: 'Buy paint' })
+      .expect(201);
+
+    const res = await home.admin.client
+      .patch(`/projects/${project.id}`, {
+        name: 'Paint the front hall',
+        steps: [
+          { id: paint.id, name: 'First coat', estimatedMinutes: 45 },
+          { name: 'Second coat', estimatedMinutes: 45 },
+          { id: tape.id, name: 'Tape the edges' },
+        ],
+        removeStepIds: [clean.id],
+      })
+      .expect(200);
+    expect(res.body.name).toBe('Paint the front hall');
+    expect(
+      res.body.steps.map((s: { name: string; position: number; estimatedMinutes: number }) => [
+        s.name,
+        s.position,
+        s.estimatedMinutes,
+      ]),
+    ).toEqual([
+      ['First coat', 0, 45],
+      ['Second coat', 1, 45],
+      // Left out of the estimate, it keeps its own; and its notes and tick.
+      ['Tape the edges', 2, 20],
+      ['Buy paint', 3, null],
+    ]);
+    expect(res.body.steps[2]).toMatchObject({ id: tape.id, notes: 'Blue tape', done: true });
+    expect(res.body.steps[3].id).toBe(meanwhile.body.id);
+    // The removed step's time stays with the project.
+    expect(res.body.trackedMinutes).toBe(30);
+
+    // Mistakes are refused, and nothing changes.
+    for (const body of [
+      {
+        steps: [
+          { id: paint.id, name: 'A' },
+          { id: paint.id, name: 'B' },
+        ],
+      },
+      { steps: [{ id: paint.id, name: 'A' }], removeStepIds: [paint.id] },
+      { steps: [{ name: '' }] },
+      { steps: [{ name: 'A', estimatedMinutes: -5 }] },
+    ]) {
+      await home.admin.client.patch(`/projects/${project.id}`, body).expect(400);
+    }
+    await home.admin.client
+      .patch(`/projects/${project.id}`, { steps: [{ id: clean.id, name: 'Gone' }] })
+      .expect(404);
+    const other = await createProject({ name: 'Garden', steps: [{ name: 'Dig' }] });
+    await home.admin.client
+      .patch(`/projects/${project.id}`, { steps: [{ id: other.steps[0].id, name: 'Mine now' }] })
+      .expect(404);
+    // Removing another project's step does nothing to it.
+    await home.admin.client
+      .patch(`/projects/${project.id}`, { removeStepIds: [other.steps[0].id] })
+      .expect(200);
+    const garden = await home.admin.client.get(`/projects/${other.id}`).expect(200);
+    expect(garden.body.steps).toHaveLength(1);
+    const after = await home.admin.client.get(`/projects/${project.id}`).expect(200);
+    expect(after.body.steps.map((s: { name: string }) => s.name)).toEqual([
+      'First coat',
+      'Second coat',
+      'Tape the edges',
+      'Buy paint',
+    ]);
+  });
+
   it('supplies can be tied to a step of the same project and ticked as got', async () => {
     const project = await createProject({ name: 'Shelves', steps: [{ name: 'Drill' }] });
     const other = await createProject({ name: 'Other', steps: [{ name: 'Elsewhere' }] });

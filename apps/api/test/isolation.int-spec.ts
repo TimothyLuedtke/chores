@@ -479,6 +479,11 @@ describe('household isolation', () => {
     await me.client
       .put(`/projects/${mineProject.id}/steps/order`, { stepIds: [ids.step] })
       .expect(400);
+    await me.client
+      .patch(`/projects/${mineProject.id}`, { steps: [{ id: ids.step, name: 'Mine now' }] })
+      .expect(404);
+    // Removing their step through mine is a no-op on theirs; the snapshot shows it.
+    await me.client.patch(`/projects/${mineProject.id}`, { removeStepIds: [ids.step] }).expect(200);
     expect(await snapshot()).toEqual(before);
   });
 

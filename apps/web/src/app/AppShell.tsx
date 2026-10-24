@@ -287,6 +287,7 @@ function TabBar({ app }: { app: AppName }) {
 }
 
 function Banners() {
+  const app = useApp();
   const online = useOnline();
   const applyUpdate = useAppUpdate();
   if (online && !applyUpdate) return null;
@@ -306,7 +307,7 @@ function Banners() {
           role="status"
           className="flex items-center justify-center gap-3 bg-cobalt-wash px-4 py-1.5 text-sm font-medium text-cobalt"
         >
-          A new version of Chores is ready.
+          A new version of {app} is ready.
           <Button variant="quiet" size="sm" onClick={applyUpdate}>
             Reload
           </Button>

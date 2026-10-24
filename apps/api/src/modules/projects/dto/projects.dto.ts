@@ -22,6 +22,7 @@ import {
   type CreateProjectSupplyBody,
   type ProjectRelatedBody,
   type ProjectStatus,
+  type ProjectStepEdit,
   type ProjectStepInput,
   type ProjectStepOrderBody,
   type ProjectSupplyInput,
@@ -184,6 +185,25 @@ export class CreateProjectDto extends ProjectFieldsDto implements CreateProjectB
   supplies?: ProjectSupplyInputDto[];
 }
 
+export class ProjectStepEditDto implements ProjectStepEdit {
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  id?: string;
+
+  @Transform(trim)
+  @IsString()
+  @MinLength(1, { message: 'Enter a name for the step' })
+  @MaxLength(120)
+  name!: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_STEP_MINUTES)
+  estimatedMinutes?: number | null;
+}
+
 export class UpdateProjectDto extends ProjectFieldsDto implements UpdateProjectBody {
   @IsOptional()
   @Transform(trim)
@@ -195,6 +215,21 @@ export class UpdateProjectDto extends ProjectFieldsDto implements UpdateProjectB
   @IsOptional()
   @IsBoolean()
   archived?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(LIMITS.stepsPerProject)
+  @ValidateNested({ each: true })
+  @Type(() => ProjectStepEditDto)
+  steps?: ProjectStepEditDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(LIMITS.stepsPerProject)
+  @IsString({ each: true })
+  @MaxLength(64, { each: true })
+  removeStepIds?: string[];
 }
 
 export class ProjectRelatedDto implements ProjectRelatedBody {

@@ -522,9 +522,25 @@ export interface CreateProjectBody {
   supplies?: ProjectSupplyInput[];
 }
 
+/** A step as the project's edit form saves it: an existing one by its id, or a new one. */
+export interface ProjectStepEdit {
+  id?: string;
+  name: string;
+  /** Left out, an existing step keeps its estimate. */
+  estimatedMinutes?: number | null;
+}
+
 export type UpdateProjectBody = Partial<Omit<CreateProjectBody, 'steps' | 'supplies'>> & {
   /** True archives the project, false restores it. */
   archived?: boolean;
+  /**
+   * The steps in their new order, changed and new ones alike. A step left out
+   * of the list and not removed (one someone added meanwhile) is kept, after
+   * these.
+   */
+  steps?: ProjectStepEdit[];
+  /** Steps to delete. Their time, supplies, and log entries stay with the project. */
+  removeStepIds?: string[];
 };
 
 export type CreateProjectStepBody = ProjectStepInput;
