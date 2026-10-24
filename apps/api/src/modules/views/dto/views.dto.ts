@@ -14,10 +14,12 @@ import {
 import {
   CALENDAR_TIMEFRAMES,
   FREQUENCY_CLASSES,
+  REPORT_SOURCES,
   type CalendarFilters,
   type CalendarQuery,
   type CalendarTimeframe,
   type FrequencyClass,
+  type ReportSource,
 } from '@chores/shared';
 import { IsISODate } from '../../../common/validators/is-iso-date.js';
 
@@ -37,6 +39,11 @@ const toNumberOrNull = ({ value }: { value: unknown }) =>
       : value;
 
 class CalendarFilterFields implements Partial<CalendarFilters> {
+  /** Chores, project steps, or both. */
+  @IsOptional()
+  @IsIn(REPORT_SOURCES)
+  source?: ReportSource;
+
   @IsOptional()
   @IsString()
   @MaxLength(64)

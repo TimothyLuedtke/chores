@@ -16,7 +16,7 @@ import { qk } from '@/lib/queryKeys';
 import { Button, IconButton } from '@/components/Button';
 import { Chip, Segmented } from '@/components/Choice';
 import { ErrorNote, LoadingRows, Page, PageHeader } from '@/components/Page';
-import { Legend } from './CalendarEntry';
+import { Legend, stepItem, type CalendarItem } from './CalendarEntry';
 import { AgendaView, DayList, LateList, MonthGrid, WeekView, groupByDate } from './CalendarViews';
 import { FilterSheet } from './FilterSheet';
 import {
@@ -37,6 +37,12 @@ import {
 /** How far back to look for chores that are late. The API allows 400 days in one request. */
 const LATE_LOOK_BACK_DAYS = 365;
 
+const SOURCE_OPTIONS = [
+  { value: 'all', label: 'All' },
+  { value: 'chores', label: 'Chores' },
+  { value: 'projects', label: 'Projects' },
+] as const;
+
 const VIEW_OPTIONS = [
   { value: 'month', label: 'Month' },
   { value: 'week', label: 'Week' },
@@ -49,8 +55,13 @@ function rangeTitle(view: CalendarView, anchor: ISODate, from: ISODate, to: ISOD
   return `${formatDate(from, 'short', !sameYear)} to ${formatDate(to, 'short', true)}`;
 }
 
+/**
+ * The calendar, in Chores and Projects alike: chores and project steps
+ * planned for a day, or either alone. Without Projects there are only chores,
+ * and no switch.
+ */
 export function CalendarPage() {
-  const { today, member } = useSession();
+  const { today, member, apps } = useSession();
   const lists = useHouseholdLists();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -73,7 +84,9 @@ export function CalendarPage() {
     staleTime: Infinity,
   });
   const inUrl = hasFilterParams(searchParams);
-  const filters = inUrl ? parseFilters(searchParams) : (saved.data ?? DEFAULT_CALENDAR_FILTERS);
+  const chosen = inUrl ? parseFilters(searchParams) : (saved.data ?? DEFAULT_CALENDAR_FILTERS);
+  const hasProjects = apps.projects !== null;
+  const filters: CalendarFilters = hasProjects ? chosen : { ...chosen, source: 'chores' };
   const ready = inUrl || saved.isFetched;
 
   const save = useMutation({
@@ -141,13 +154,26 @@ export function CalendarPage() {
     enabled: ready && showsToday && lookBack < from,
     placeholderData: (previous) => previous,
   });
-  const late = showsToday
-    ? (lateFeed.data?.entries ?? []).filter(
-        (entry) => entry.kind === 'DUE' && entry.status === 'OVERDUE',
-      )
+  const late: CalendarItem[] = showsToday
+    ? [
+        ...(lateFeed.data?.entries ?? []).filter(
+          (entry) => entry.kind === 'DUE' && entry.status === 'OVERDUE',
+        ),
+        ...(lateFeed.data?.steps ?? [])
+          .filter((step) => !step.done && step.date < today)
+          .map((step) => stepItem(step, today)),
+      ]
     : [];
 
-  const byDate = useMemo(() => groupByDate(feed.data?.entries ?? []), [feed.data]);
+  const byDate = useMemo(
+    () =>
+      groupByDate([
+        ...(feed.data?.entries ?? []),
+        ...(feed.data?.steps ?? []).map((step) => stepItem(step, feed.data?.today ?? today)),
+      ]),
+    [feed.data, today],
+  );
+  const showSteps = hasProjects && filters.source !== 'chores';
   const [selected, setSelected] = useState<ISODate | null>(null);
   const month = anchor.slice(0, 7);
   const selectedDay =
@@ -213,23 +239,37 @@ export function CalendarPage() {
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {CALENDAR_PRESETS.map((preset) => (
-          <Chip
-            key={preset.key}
-            selected={sameFilters(filters, preset.filters)}
-            onToggle={() =>
-              sameFilters(filters, preset.filters)
-                ? navigate({ filters: DEFAULT_CALENDAR_FILTERS })
-                : navigate({
-                    filters: preset.filters,
-                    view: preset.view,
-                    date: preset.key === 'my-week' ? null : undefined,
-                  })
-            }
-          >
-            {preset.label}
-          </Chip>
-        ))}
+        {hasProjects ? (
+          <Segmented
+            label="Show"
+            size="sm"
+            options={SOURCE_OPTIONS}
+            value={filters.source}
+            onChange={(source) => navigate({ filters: { ...filters, source } })}
+          />
+        ) : null}
+        {CALENDAR_PRESETS.map((preset) => {
+          // A preset keeps whether chores, projects, or both are showing.
+          const presetFilters = { ...preset.filters, source: filters.source };
+          const selected = sameFilters(filters, presetFilters);
+          return (
+            <Chip
+              key={preset.key}
+              selected={selected}
+              onToggle={() =>
+                selected
+                  ? navigate({ filters: { ...DEFAULT_CALENDAR_FILTERS, source: filters.source } })
+                  : navigate({
+                      filters: presetFilters,
+                      view: preset.view,
+                      date: preset.key === 'my-week' ? null : undefined,
+                    })
+              }
+            >
+              {preset.label}
+            </Chip>
+          );
+        })}
         {save.isError ? (
           <span className="text-sm text-iron">These filters could not be saved for next time.</span>
         ) : null}
@@ -262,7 +302,11 @@ export function CalendarPage() {
               selected={selectedDay}
               onSelect={setSelected}
             />
-            <Legend showCompleted={filters.showCompleted} showProjected={filters.showProjected} />
+            <Legend
+              showCompleted={filters.showCompleted}
+              showProjected={filters.showProjected}
+              showSteps={showSteps}
+            />
             {selectedDay ? (
               <DayList
                 date={selectedDay}
@@ -279,7 +323,11 @@ export function CalendarPage() {
         )}
         {feed.data && view === 'week' ? (
           <div className="hidden lg:block">
-            <Legend showCompleted={filters.showCompleted} showProjected={filters.showProjected} />
+            <Legend
+              showCompleted={filters.showCompleted}
+              showProjected={filters.showProjected}
+              showSteps={showSteps}
+            />
           </div>
         ) : null}
       </div>

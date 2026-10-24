@@ -1,4 +1,4 @@
-import type { CalendarEntryDto, ISODate, MemberDto } from '@chores/shared';
+import type { ISODate, MemberDto } from '@chores/shared';
 import { cn } from '@/lib/cn';
 import {
   WEEKDAY_NAMES,
@@ -10,13 +10,20 @@ import {
   isoWeekday,
 } from '@/lib/dates';
 import { plural } from '@/lib/describe';
-import { EntryBlock, EntryPill, EntryRow, entryKey, markClasses } from './CalendarEntry';
+import {
+  EntryBlock,
+  EntryPill,
+  EntryRow,
+  entryKey,
+  markClasses,
+  type CalendarItem,
+} from './CalendarEntry';
 
-export type EntriesByDate = Map<ISODate, CalendarEntryDto[]>;
+export type EntriesByDate = Map<ISODate, CalendarItem[]>;
 
 const KIND_ORDER = { DUE: 0, PROJECTED: 1, COMPLETED: 2 } as const;
 
-export function groupByDate(entries: CalendarEntryDto[]): EntriesByDate {
+export function groupByDate(entries: CalendarItem[]): EntriesByDate {
   const groups: EntriesByDate = new Map();
   for (const entry of entries) groups.set(entry.date, [...(groups.get(entry.date) ?? []), entry]);
   for (const list of groups.values()) {
@@ -137,7 +144,7 @@ export function DayList({
 }: {
   date: ISODate;
   today: ISODate;
-  entries: CalendarEntryDto[];
+  entries: CalendarItem[];
   members: MemberDto[];
 }) {
   const title = `${date === today ? 'Today, ' : ''}${formatDate(date, 'full')}`;
@@ -157,13 +164,13 @@ export function DayList({
   );
 }
 
-/** Chores that were due before the days in view and are still not done. */
+/** Chores and steps that were due before the days in view and are still not done. */
 export function LateList({
   entries,
   today,
   members,
 }: {
-  entries: CalendarEntryDto[];
+  entries: CalendarItem[];
   today: ISODate;
   members: MemberDto[];
 }) {
@@ -174,7 +181,9 @@ export function LateList({
     <section aria-label="Late" className="mt-5">
       <h2 className="flex items-baseline justify-between border-b-2 border-iron pb-1.5 text-lg text-iron">
         Late
-        <span className="tabular text-sm font-normal">{plural(sorted.length, 'chore')}</span>
+        <span className="tabular text-sm font-normal">
+          {plural(sorted.length, sorted.some((entry) => entry.step) ? 'thing' : 'chore')}
+        </span>
       </h2>
       <ul>
         {sorted.map((entry) => (

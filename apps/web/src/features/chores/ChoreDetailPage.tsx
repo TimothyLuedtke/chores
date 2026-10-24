@@ -26,7 +26,8 @@ import {
 } from '@/lib/describe';
 import { qk } from '@/lib/queryKeys';
 import { useOnline } from '@/lib/useOnline';
-import { Button, ButtonLink } from '@/components/Button';
+import { Button, ButtonLink, buttonClass } from '@/components/Button';
+import { useApp } from '@/app/appHead';
 import { Dish } from '@/components/Dish';
 import { Menu } from '@/components/Menu';
 import { Loaded, Page, PageHeader, Section } from '@/components/Page';
@@ -54,7 +55,8 @@ const HEADLINE_TONE = {
 } as const;
 
 function ChoreDetail({ chore, today }: { chore: ChoreDetailDto; today: ISODate }) {
-  const { member } = useSession();
+  const app = useApp();
+  const { member, apps } = useSession();
   const lists = useHouseholdLists();
   const online = useOnline();
   const toast = useToast();
@@ -116,32 +118,45 @@ function ChoreDetail({ chore, today }: { chore: ChoreDetailDto; today: ISODate }
     <>
       <PageHeader
         title={chore.name}
-        back={{ to: '/chores', label: 'Chores' }}
+        back={
+          app === 'Projects' ? { to: '/today', label: 'Today' } : { to: '/chores', label: 'Chores' }
+        }
         actions={
-          <>
-            <ButtonLink to={`/chores/${chore.id}/edit`} icon={<Pencil aria-hidden size={16} />}>
-              Edit
-            </ButtonLink>
-            <Menu
-              label={`More for ${chore.name}`}
-              className="border border-line-strong bg-surface"
-              items={[
-                archived
-                  ? {
-                      label: 'Restore chore',
-                      icon: <ArchiveRestore aria-hidden size={16} />,
-                      disabled: !online,
-                      onSelect: () => setArchived(false),
-                    }
-                  : {
-                      label: 'Archive chore',
-                      icon: <Archive aria-hidden size={16} />,
-                      disabled: !online,
-                      onSelect: () => setArchived(true),
-                    },
-              ]}
-            />
-          </>
+          app === 'Projects' ? (
+            // Projects shows a chore and checks it off; changing it is Chores' job.
+            <a
+              href={`${apps.chores.replace(/\/$/, '')}/chores/${chore.id}/edit`}
+              className={buttonClass('secondary', 'md', 'gap-2')}
+            >
+              <Pencil aria-hidden size={16} />
+              Edit in Chores
+            </a>
+          ) : (
+            <>
+              <ButtonLink to={`/chores/${chore.id}/edit`} icon={<Pencil aria-hidden size={16} />}>
+                Edit
+              </ButtonLink>
+              <Menu
+                label={`More for ${chore.name}`}
+                className="border border-line-strong bg-surface"
+                items={[
+                  archived
+                    ? {
+                        label: 'Restore chore',
+                        icon: <ArchiveRestore aria-hidden size={16} />,
+                        disabled: !online,
+                        onSelect: () => setArchived(false),
+                      }
+                    : {
+                        label: 'Archive chore',
+                        icon: <Archive aria-hidden size={16} />,
+                        disabled: !online,
+                        onSelect: () => setArchived(true),
+                      },
+                ]}
+              />
+            </>
+          )
         }
       />
 
@@ -150,14 +165,16 @@ function ChoreDetail({ chore, today }: { chore: ChoreDetailDto; today: ISODate }
           <p className="text-ink-soft">
             This chore is archived. Its history is kept, and it is off every list.
           </p>
-          <Button
-            size="sm"
-            disabled={!online}
-            pending={update.isPending}
-            onClick={() => setArchived(false)}
-          >
-            Restore chore
-          </Button>
+          {app === 'Projects' ? null : (
+            <Button
+              size="sm"
+              disabled={!online}
+              pending={update.isPending}
+              onClick={() => setArchived(false)}
+            >
+              Restore chore
+            </Button>
+          )}
         </div>
       ) : null}
 

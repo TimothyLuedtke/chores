@@ -1,4 +1,10 @@
-import type { CalendarEntryDto, CalendarFilters, ChoreDto, ISODate } from '@chores/shared';
+import type {
+  CalendarEntryDto,
+  CalendarFilters,
+  CalendarStepDto,
+  ChoreDto,
+  ISODate,
+} from '@chores/shared';
 import { addDays } from '../../engine/index.js';
 
 /**
@@ -77,4 +83,52 @@ export function entryBase(
     frequency: chore.frequency,
     assignmentKind: chore.assignmentKind,
   };
+}
+
+/**
+ * Applies the calendar's filters to project steps, as to chores: whose, area,
+ * tags, project (with the projects it is inside), minutes, and timeframe. A
+ * step with nobody named shows for everyone, as an "anyone" chore does.
+ * Frequencies are about chores and leave steps alone.
+ */
+export function filterCalendarSteps(
+  steps: CalendarStepDto[],
+  filters: CalendarFilters,
+  context: { today: ISODate; callerMemberId: string; ancestorsOf: (projectId: string) => string[] },
+): CalendarStepDto[] {
+  if (filters.source === 'chores') return [];
+  const whose =
+    filters.whose === 'me'
+      ? context.callerMemberId
+      : filters.whose === 'everyone'
+        ? null
+        : filters.whose;
+  const areas = new Set(filters.areaIds);
+  const tags = new Set(filters.tagIds);
+  const projects = new Set(filters.projectIds);
+  const horizon =
+    filters.timeframe === 'NEXT_7'
+      ? addDays(context.today, 7)
+      : filters.timeframe === 'NEXT_30'
+        ? addDays(context.today, 30)
+        : null;
+
+  return steps.filter((step) => {
+    if (step.done && !filters.showCompleted) return false;
+    if (whose && step.memberIds.length > 0 && !step.memberIds.includes(whose)) return false;
+    if (areas.size > 0 && !(step.areaId && areas.has(step.areaId))) return false;
+    if (
+      projects.size > 0 &&
+      ![step.projectId, ...context.ancestorsOf(step.projectId)].some((id) => projects.has(id))
+    ) {
+      return false;
+    }
+    if (tags.size > 0 && !step.tagIds.some((id) => tags.has(id))) return false;
+    if (filters.minMinutes !== null && (step.estimatedMinutes ?? 0) < filters.minMinutes) {
+      return false;
+    }
+    if (filters.timeframe === 'OVERDUE') return !step.done && step.date < context.today;
+    if (horizon) return !step.done && step.date <= horizon;
+    return true;
+  });
 }

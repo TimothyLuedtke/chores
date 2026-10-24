@@ -2,11 +2,13 @@ import {
   CALENDAR_TIMEFRAMES,
   DEFAULT_CALENDAR_FILTERS,
   FREQUENCY_CLASSES,
+  REPORT_SOURCES,
   isISODate,
   type CalendarFilters,
   type CalendarTimeframe,
   type FrequencyClass,
   type ISODate,
+  type ReportSource,
 } from '@chores/shared';
 import { addDays, addMonths, endOfMonth, startOfMonth, startOfWeek } from '@/lib/dates';
 
@@ -20,6 +22,7 @@ export const CALENDAR_VIEWS = ['month', 'week', 'agenda'] as const;
 export type CalendarView = (typeof CALENDAR_VIEWS)[number];
 
 const FILTER_PARAMS = [
+  'src',
   'whose',
   'done',
   'proj',
@@ -40,7 +43,11 @@ export function hasFilterParams(params: URLSearchParams): boolean {
 export function parseFilters(params: URLSearchParams): CalendarFilters {
   const when = params.get('when');
   const min = Number(params.get('min'));
+  const src = params.get('src');
   return {
+    source: (REPORT_SOURCES as readonly string[]).includes(src ?? '')
+      ? (src as ReportSource)
+      : DEFAULT_CALENDAR_FILTERS.source,
     whose: params.get('whose') || DEFAULT_CALENDAR_FILTERS.whose,
     showCompleted: params.get('done') === '1',
     showProjected: params.get('proj') === '1',
@@ -62,6 +69,7 @@ export function writeFilters(params: URLSearchParams, filters: CalendarFilters):
   const next = new URLSearchParams(params);
   for (const name of FILTER_PARAMS) next.delete(name);
   next.delete('f');
+  if (filters.source !== DEFAULT_CALENDAR_FILTERS.source) next.set('src', filters.source);
   if (filters.whose !== DEFAULT_CALENDAR_FILTERS.whose) next.set('whose', filters.whose);
   if (filters.showCompleted) next.set('done', '1');
   if (filters.showProjected) next.set('proj', '1');
@@ -82,6 +90,7 @@ const sameSet = (a: readonly string[], b: readonly string[]) =>
 
 export function sameFilters(a: CalendarFilters, b: CalendarFilters): boolean {
   return (
+    a.source === b.source &&
     a.whose === b.whose &&
     a.showCompleted === b.showCompleted &&
     a.showProjected === b.showProjected &&

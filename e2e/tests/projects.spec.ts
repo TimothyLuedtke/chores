@@ -398,11 +398,8 @@ test.describe('projects, at its own address', () => {
       'href',
       `${BASE_URL}/household`,
     );
-    // The target split is about chores, so it is set over there.
-    await expect(page.getByRole('link', { name: 'Set it in Chores' })).toHaveAttribute(
-      'href',
-      `${BASE_URL}/household#split`,
-    );
+    // The target split is about chores: Projects leaves it out.
+    await expect(page.getByRole('heading', { name: 'Target split' })).toHaveCount(0);
     await expect(page.getByText('Others name them on projects and log their time.')).toBeVisible();
     // An invite made here joins from Projects' own address.
     await expect(page.getByLabel('Link to join this household')).toHaveValue(

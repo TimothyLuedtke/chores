@@ -71,6 +71,7 @@ export const REPEAT_KIND_FIELDS: Record<RepeatKind, readonly (keyof ChoreSchedul
 };
 
 export const DEFAULT_CALENDAR_FILTERS: CalendarFilters = {
+  source: 'all',
   whose: 'everyone',
   showCompleted: false,
   showProjected: false,

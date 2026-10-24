@@ -388,6 +388,101 @@ describe('views and calendar', () => {
       expect(await namesOf('minMinutes=20')).toEqual(['Weekly', 'Monthly']);
     });
 
+    it('shows project steps planned for days, filtered like chores, beside them or alone', async () => {
+      await createChore(tim, fixedTo(tim, { name: 'Vacuum', startDate: '2026-10-09' }));
+      const areas = (await tim.client.get('/areas').expect(200)).body as { id: string }[];
+      const tags = (await tim.client.get('/tags').expect(200)).body as { id: string }[];
+      const parent = (await tim.client.post('/projects', { name: 'House' }).expect(201)).body;
+      const hall = (
+        await tim.client
+          .post('/projects', {
+            name: 'Paint the hall',
+            parentProjectId: parent.id,
+            areaId: areas[0]?.id,
+            tagIds: [tags[0]?.id],
+            steps: [
+              { name: 'Tape', plannedOn: '2026-10-05', memberIds: [timberly.id] },
+              {
+                name: 'Paint',
+                plannedOn: '2026-10-10',
+                estimatedMinutes: 90,
+                areaId: areas[1]?.id,
+              },
+              { name: 'Clean up', plannedOn: '2026-10-11' },
+              { name: 'Someday' },
+            ],
+          })
+          .expect(201)
+      ).body;
+      await tim.client.patch(`/project-steps/${hall.steps[2].id}`, { done: true }).expect(200);
+      // Not shown: templates, archived projects, and a done project's unfinished steps.
+      await tim.client.post(`/projects/${hall.id}/copy`, { asTemplate: true }).expect(201);
+      const shelved = (
+        await tim.client
+          .post('/projects', {
+            name: 'Shelved',
+            steps: [{ name: 'Shelf', plannedOn: '2026-10-12' }],
+          })
+          .expect(201)
+      ).body;
+      await tim.client.patch(`/projects/${shelved.id}`, { archived: true }).expect(200);
+      await tim.client
+        .post('/projects', {
+          name: 'Finished',
+          status: 'DONE',
+          steps: [{ name: 'Leftover', plannedOn: '2026-10-13' }],
+        })
+        .expect(201);
+
+      const stepsOf = (body: { steps: { date: string; stepName: string; done: boolean }[] }) =>
+        body.steps.map((s) => `${s.date} ${s.stepName}${s.done ? ' done' : ''}`);
+      const all = await feed(tim, october);
+      expect(brief(all.entries)).toEqual(['2026-10-09 Vacuum DUE']);
+      expect(stepsOf(all)).toEqual(['2026-10-05 Tape', '2026-10-10 Paint']);
+      expect(all.steps[0]).toMatchObject({
+        projectName: 'Paint the hall',
+        projectId: hall.id,
+        memberIds: [timberly.id],
+        // Its project's area and tags, having none of its own.
+        areaId: areas[0]?.id,
+        tagIds: [tags[0]?.id],
+      });
+      expect(all.steps[1]).toMatchObject({ areaId: areas[1]?.id, estimatedMinutes: 90 });
+
+      expect(stepsOf(await feed(tim, `${october}&showCompleted=true`))).toEqual([
+        '2026-10-05 Tape',
+        '2026-10-10 Paint',
+        '2026-10-11 Clean up done',
+      ]);
+      // Chores only, or projects only.
+      const choresOnly = await feed(tim, `${october}&source=chores`);
+      expect([brief(choresOnly.entries), choresOnly.steps]).toEqual([
+        ['2026-10-09 Vacuum DUE'],
+        [],
+      ]);
+      const projectsOnly = await feed(tim, `${october}&source=projects`);
+      expect([projectsOnly.entries, stepsOf(projectsOnly)]).toEqual([
+        [],
+        ['2026-10-05 Tape', '2026-10-10 Paint'],
+      ]);
+      // The same filters as chores: whose, area, project and the ones inside it, minutes, timeframe.
+      expect(stepsOf(await feed(tim, `${october}&whose=me`))).toEqual(['2026-10-10 Paint']);
+      expect(stepsOf(await feed(timberly, `${october}&whose=me`))).toEqual([
+        '2026-10-05 Tape',
+        '2026-10-10 Paint',
+      ]);
+      expect(stepsOf(await feed(tim, `${october}&areaIds=${areas[1]?.id}`))).toEqual([
+        '2026-10-10 Paint',
+      ]);
+      expect(stepsOf(await feed(tim, `${october}&projectIds=${parent.id}`))).toEqual([
+        '2026-10-05 Tape',
+        '2026-10-10 Paint',
+      ]);
+      expect(stepsOf(await feed(tim, `${october}&minMinutes=60`))).toEqual(['2026-10-10 Paint']);
+      expect(stepsOf(await feed(tim, `${october}&timeframe=OVERDUE`))).toEqual(['2026-10-05 Tape']);
+      await tim.client.get(`/calendar?${october}&source=garden`).expect(400);
+    });
+
     it('validates the range and the filters', async () => {
       await tim.client.get('/calendar').expect(400);
       await tim.client.get('/calendar?from=2026-10-31&to=2026-10-01').expect(400);
@@ -399,6 +494,7 @@ describe('views and calendar', () => {
     it('saves filters per person, starting from the defaults', async () => {
       const defaults = (await tim.client.get('/me/calendar-filter').expect(200)).body;
       expect(defaults).toEqual({
+        source: 'all',
         whose: 'everyone',
         showCompleted: false,
         showProjected: false,

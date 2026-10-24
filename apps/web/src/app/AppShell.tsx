@@ -44,6 +44,8 @@ interface NavItem {
   end?: boolean;
   /** When the link counts as current, if not simply its own address. */
   current?: (pathname: string) => boolean;
+  /** False keeps it off the phone's tab bar; it is under More there instead. */
+  phone?: boolean;
 }
 
 const isCurrent = (item: NavItem, pathname: string) =>
@@ -68,6 +70,9 @@ export const VIEW_NAV: NavItem[] = [
 
 /** Pages of the Projects app that are not a project's. */
 const PROJECTS_OTHER_PAGES = [
+  '/today',
+  '/calendar',
+  '/chores',
   '/time',
   '/areas',
   '/tags',
@@ -82,6 +87,8 @@ const PROJECTS_OTHER_PAGES = [
 
 /** Projects' own tabs, at the root of its own address. */
 export const PROJECTS_NAV: NavItem[] = [
+  // Today and the calendar are the same as Chores': chores and project steps together.
+  { to: '/today', label: 'Today', icon: Sun },
   {
     to: '/',
     label: 'Projects',
@@ -89,10 +96,14 @@ export const PROJECTS_NAV: NavItem[] = [
     // A project's own page is part of this tab.
     current: (pathname) => !PROJECTS_OTHER_PAGES.some((page) => pathname.startsWith(page)),
   },
-  { to: '/time', label: 'Time', icon: Timer },
+  { to: '/calendar', label: 'Calendar', icon: CalendarDays },
+  { to: '/time', label: 'Time', icon: Timer, phone: false },
   { to: '/to-buy', label: 'To buy', icon: ShoppingCart },
-  { to: '/reports', label: 'Reports', icon: ChartColumn },
+  { to: '/reports', label: 'Reports', icon: ChartColumn, phone: false },
 ];
+
+/** What Projects' phone tab bar leaves to the More page. */
+export const PROJECTS_MORE_NAV: NavItem[] = PROJECTS_NAV.filter((item) => item.phone === false);
 
 /** Projects' own views of the household's areas and tags. */
 export const PROJECTS_VIEW_NAV: NavItem[] = [
@@ -251,7 +262,9 @@ function SideRail({ app }: { app: AppName }) {
 
 function TabBar({ app }: { app: AppName }) {
   const location = useLocation();
-  const moreActive = MORE_PATHS.some(
+  const morePaths =
+    app === 'Projects' ? [...MORE_PATHS, ...PROJECTS_MORE_NAV.map((i) => i.to)] : MORE_PATHS;
+  const moreActive = morePaths.some(
     (path) => location.pathname === path || location.pathname.startsWith(`${path}/`),
   );
   const tab = (active: boolean) =>
@@ -265,21 +278,23 @@ function TabBar({ app }: { app: AppName }) {
       className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface lg:hidden"
     >
       <div className="mx-auto flex max-w-xl">
-        {(app === 'Projects' ? PROJECTS_NAV : MAIN_NAV).map((item) => {
-          const Icon = item.icon;
-          const active = isCurrent(item, location.pathname);
-          return (
-            <Link
-              key={item.to}
-              to={item.to}
-              className={tab(active)}
-              aria-current={active ? 'page' : undefined}
-            >
-              <Icon aria-hidden size={22} strokeWidth={active ? 2.4 : 1.9} />
-              {item.label}
-            </Link>
-          );
-        })}
+        {(app === 'Projects' ? PROJECTS_NAV : MAIN_NAV)
+          .filter((item) => item.phone !== false)
+          .map((item) => {
+            const Icon = item.icon;
+            const active = isCurrent(item, location.pathname);
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={tab(active)}
+                aria-current={active ? 'page' : undefined}
+              >
+                <Icon aria-hidden size={22} strokeWidth={active ? 2.4 : 1.9} />
+                {item.label}
+              </Link>
+            );
+          })}
         {/* "More" also stands for the screens reached through it. */}
         <Link to="/more" className={tab(moreActive)} aria-current={moreActive ? 'page' : undefined}>
           <span className="relative">

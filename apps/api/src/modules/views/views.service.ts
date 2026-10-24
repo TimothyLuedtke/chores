@@ -6,7 +6,9 @@ import {
   type CalendarEntryDto,
   type CalendarFeedDto,
   type CalendarFilters,
+  type CalendarStepDto,
   type ChoreDto,
+  type ISODate,
   type TagViewDto,
   type TodayViewDto,
 } from '@chores/shared';
@@ -17,7 +19,7 @@ import { validationFailed } from '../../common/errors.js';
 import { addDays, diffDays, projectOccurrences } from '../../engine/index.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { ChoresService } from '../chores/chores.service.js';
-import { entryBase, filterCalendarEntries } from './calendar.js';
+import { entryBase, filterCalendarEntries, filterCalendarSteps } from './calendar.js';
 import type { CalendarFilterDto, CalendarQueryDto } from './dto/views.dto.js';
 
 const MAX_CALENDAR_DAYS = 400;
@@ -236,17 +238,88 @@ export class ViewsService {
       }
     }
 
-    const filtered = filterCalendarEntries(entries, filters, {
+    const filtered = filterCalendarEntries(filters.source === 'projects' ? [] : entries, filters, {
       today,
       callerMemberId: auth.memberId,
     });
+    const steps =
+      filters.source === 'chores' ? [] : await this.calendarSteps(auth, query, filters, today);
     filtered.sort(
       (a, b) =>
         a.date.localeCompare(b.date) ||
         KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
         a.choreName.localeCompare(b.choreName),
     );
-    return { from: query.from, to: query.to, today, entries: filtered, truncated };
+    return { from: query.from, to: query.to, today, entries: filtered, steps, truncated };
+  }
+
+  /**
+   * Project steps planned for days in the range, from projects that are not
+   * archived or templates. A done project's unfinished steps are left out:
+   * the project is over.
+   */
+  private async calendarSteps(
+    auth: AuthContext,
+    query: CalendarQueryDto,
+    filters: CalendarFilters,
+    today: ISODate,
+  ): Promise<CalendarStepDto[]> {
+    const [rows, tree] = await Promise.all([
+      this.prisma.projectStep.findMany({
+        where: {
+          plannedOn: { gte: isoToDate(query.from), lte: isoToDate(query.to) },
+          project: { householdId: auth.householdId, archivedAt: null, isTemplate: false },
+        },
+        include: {
+          tags: { select: { tagId: true } },
+          members: { select: { memberId: true } },
+          project: {
+            select: { name: true, areaId: true, status: true, tags: { select: { tagId: true } } },
+          },
+        },
+        orderBy: [{ plannedOn: 'asc' }, { project: { name: 'asc' } }, { position: 'asc' }],
+        take: LIMITS.calendarEntries,
+      }),
+      this.prisma.project.findMany({
+        where: { householdId: auth.householdId },
+        select: { id: true, parentProjectId: true },
+      }),
+    ]);
+    const parentOf = new Map(tree.map((p) => [p.id, p.parentProjectId]));
+    const ancestorsOf = (projectId: string) => {
+      const found: string[] = [];
+      for (let at = parentOf.get(projectId); at && !found.includes(at); at = parentOf.get(at)) {
+        found.push(at);
+      }
+      return found;
+    };
+    const steps: CalendarStepDto[] = rows
+      .filter((row) => row.doneAt !== null || row.project.status !== 'DONE')
+      .flatMap((row) =>
+        row.plannedOn
+          ? [
+              {
+                stepId: row.id,
+                stepName: row.name,
+                projectId: row.projectId,
+                projectName: row.project.name,
+                date: dateToISO(row.plannedOn),
+                done: row.doneAt !== null,
+                memberIds: row.members.map((m) => m.memberId).sort(),
+                areaId: row.areaId ?? row.project.areaId,
+                tagIds: row.tags.length
+                  ? row.tags.map((t) => t.tagId)
+                  : row.project.tags.map((t) => t.tagId),
+                estimatedMinutes: row.estimatedMinutes,
+              },
+            ]
+          : [],
+      );
+    return filterCalendarSteps(steps, filters, {
+      today,
+      callerMemberId: auth.memberId,
+      ancestorsOf,
+    });
   }
 
   /** The caller's saved calendar filters, or the defaults if they have none. */
@@ -274,6 +347,7 @@ const KIND_ORDER = { COMPLETED: 0, DUE: 1, PROJECTED: 2 } as const;
 function withDefaults(partial: Partial<CalendarFilters>): CalendarFilters {
   const d = DEFAULT_CALENDAR_FILTERS;
   return {
+    source: partial.source ?? d.source,
     whose: partial.whose ?? d.whose,
     showCompleted: partial.showCompleted ?? d.showCompleted,
     showProjected: partial.showProjected ?? d.showProjected,

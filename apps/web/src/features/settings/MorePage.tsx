@@ -5,6 +5,7 @@ import { Avatar } from '@/components/Avatar';
 import { Page, PageHeader } from '@/components/Page';
 import {
   FeedbackBadge,
+  PROJECTS_MORE_NAV,
   PROJECTS_VIEW_NAV,
   SETUP_NAV,
   VIEW_NAV,
@@ -15,6 +16,8 @@ import { useApp } from '@/app/appHead';
 
 /** Where Projects' own pages differ from Chores'. */
 const PROJECTS_DESCRIPTIONS: Record<string, string> = {
+  '/time': 'Time tracked, and adding or fixing entries',
+  '/reports': 'Time on projects, by project, area, person, or week',
   '/areas': 'Projects in each part of the home, and new areas',
   '/tags': 'Projects by the kind of work, and new tags',
   '/lists': 'Areas and tags, shared with Chores',
@@ -111,7 +114,7 @@ export function MorePage() {
             </li>
           </ul>
         ) : null}
-        {group(app === 'Projects' ? PROJECTS_VIEW_NAV : VIEW_NAV)}
+        {group(app === 'Projects' ? [...PROJECTS_MORE_NAV, ...PROJECTS_VIEW_NAV] : VIEW_NAV)}
         {group(SETUP_NAV)}
       </nav>
       <button

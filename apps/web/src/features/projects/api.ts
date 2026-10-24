@@ -28,10 +28,11 @@ import type {
 import { api } from '@/lib/apiClient';
 import { qk } from '@/lib/queryKeys';
 
-export function useComingUp() {
+export function useComingUp(enabled = true) {
   return useQuery({
     queryKey: qk.projectsComingUp,
     queryFn: () => api.get<ComingUpStepDto[]>('/project-steps/coming-up'),
+    enabled,
   });
 }
 

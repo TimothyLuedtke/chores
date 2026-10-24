@@ -807,6 +807,8 @@ export interface TagViewDto {
 }
 
 export interface CalendarFilters {
+  /** Chores, project steps planned for a day, or both. */
+  source: ReportSource;
   /** `me`, `everyone`, or a member ID. */
   whose: string;
   showCompleted: boolean;
@@ -843,11 +845,30 @@ export interface CalendarEntryDto {
   completionId: string | null;
 }
 
+/** A project step planned for a day, as the calendar shows it. */
+export interface CalendarStepDto {
+  stepId: string;
+  stepName: string;
+  projectId: string;
+  projectName: string;
+  /** The day it is planned for. */
+  date: ISODate;
+  done: boolean;
+  /** Who is on it. Empty means nobody is named, so it shows for everyone. */
+  memberIds: string[];
+  /** Its own area and tags, or its project's when it has none. */
+  areaId: string | null;
+  tagIds: string[];
+  estimatedMinutes: number | null;
+}
+
 export interface CalendarFeedDto {
   from: ISODate;
   to: ISODate;
   today: ISODate;
   entries: CalendarEntryDto[];
+  /** Project steps planned for days in the range, unless the filters ask for chores only. */
+  steps: CalendarStepDto[];
   /** True when there were more expected repeats than one request may return. */
   truncated: boolean;
 }

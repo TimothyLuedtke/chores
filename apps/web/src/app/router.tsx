@@ -61,6 +61,20 @@ function ToProjects() {
   return target ? null : <NotFound />;
 }
 
+/**
+ * Chore pages Projects does not have (the list, a new chore, editing one) are
+ * Chores': sent on to its address, where they open as they would there.
+ */
+function ToChores() {
+  const { apps } = useSession();
+  const { pathname, search } = useLocation();
+  const target = `${apps.chores.replace(/\/$/, '')}${pathname}${search}`;
+  useEffect(() => {
+    window.location.replace(target);
+  }, [target]);
+  return null;
+}
+
 function NotFound() {
   return (
     <div className="mx-auto max-w-md px-6 py-16">
@@ -147,6 +161,20 @@ const PROJECTS_ROUTES: RouteObject[] = [
     lazy: lazyPage(() => import('@/features/projects/ProjectFormPage'), 'NewProjectPage'),
   },
   { path: '/time', lazy: lazyPage(() => import('@/features/projects/TimePage'), 'TimePage') },
+  // Today and the calendar, shared with Chores: chores and project steps together.
+  { path: '/today', element: <TodayPage /> },
+  {
+    path: '/calendar',
+    lazy: lazyPage(() => import('@/features/calendar/CalendarPage'), 'CalendarPage'),
+  },
+  // A chore opens here as it does in Chores; anything that changes it is Chores'.
+  {
+    path: '/chores/:id',
+    lazy: lazyPage(() => import('@/features/chores/ChoreDetailPage'), 'ChoreDetailPage'),
+  },
+  { path: '/chores', element: <ToChores /> },
+  { path: '/chores/new', element: <ToChores /> },
+  { path: '/chores/:id/edit', element: <ToChores /> },
   {
     path: '/areas',
     lazy: lazyPage(() => import('@/features/projects/ProjectsByListPage'), 'ProjectsByAreaPage'),

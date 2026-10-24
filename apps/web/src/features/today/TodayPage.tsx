@@ -15,6 +15,8 @@ import { ChoreList } from '@/features/chores/ChoreList';
 import { StarterChores } from '@/features/chores/StarterChores';
 import { AssistantButton } from '@/features/assistant/AssistantButton';
 import { useUndoCompletion } from '@/features/chores/mutations';
+import { TodaySteps } from '@/features/projects/ComingUp';
+import { useApp } from '@/app/appHead';
 
 function totalMinutes(chores: ChoreDto[]): number {
   return chores.reduce((sum, chore) => sum + (chore.estimatedMinutes ?? 0), 0);
@@ -85,7 +87,12 @@ function DoneToday({ today }: { today: string }) {
   );
 }
 
+/**
+ * Today, in Chores and Projects alike: the chores due and the project steps
+ * planned. Projects puts its steps first; Chores, its chores.
+ */
 export function TodayPage() {
+  const app = useApp();
   const { today, member } = useSession();
   const lists = useHouseholdLists();
   const view = useQuery({
@@ -126,6 +133,7 @@ export function TodayPage() {
           </>
         }
       />
+      {app === 'Projects' ? <TodaySteps /> : null}
       <Loaded query={view}>
         {(data) => {
           // Chores that fall to someone who does not sign in, one group per person.
@@ -138,7 +146,10 @@ export function TodayPage() {
           const nothingDue = data.mine.length + data.anyone.length + data.forOthers.length === 0;
           // With nothing due, wait to learn whether the household has any chores at all.
           if (nothingDue && all.isPending) return <LoadingRows rows={3} />;
-          if (nothingDue && all.data?.length === 0) return <StarterChores />;
+          // Projects does not offer to start a household's chores.
+          if (nothingDue && all.data?.length === 0) {
+            return app === 'Projects' ? null : <StarterChores />;
+          }
           return (
             <>
               <Section title={`Yours, ${member.displayName}`} aside={<Tally chores={data.mine} />}>
@@ -174,6 +185,7 @@ export function TodayPage() {
                   />
                 </Section>
               ))}
+              {app === 'Chores' ? <TodaySteps /> : null}
               <DoneToday today={data.today} />
               {nothingDue ? (
                 <p className="mt-6 text-ink-soft">

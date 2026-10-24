@@ -412,7 +412,7 @@ function MembersSection() {
           <ul className="list-disc space-y-1.5 pl-5">
             <li>Chores that were theirs alone become open to anyone.</li>
             <li>They leave every rotation they were in.</li>
-            {removing.targetSharePct !== null ? (
+            {removing.targetSharePct !== null && app === 'Chores' ? (
               <li>The target split is cleared for everyone, to be set again.</li>
             ) : null}
             {removing.hasLogin ? (
@@ -642,29 +642,6 @@ function OwnerSection() {
 }
 
 /**
- * Projects' stand-in for the target split, which is about chores: where to
- * set it, in Chores.
- */
-function SplitElsewhere() {
-  const other = useOtherApp('Projects');
-  return (
-    <Section title="Target split">
-      <p className="mt-3 max-w-prose text-ink-soft">
-        The share of the household’s chore time each person aims to do is set in Chores.
-      </p>
-      {other ? (
-        <a
-          href={`${other.href.replace(/\/$/, '')}/household#split`}
-          className="mt-2 inline-block text-sm font-semibold text-celadon underline underline-offset-4"
-        >
-          Set it in Chores
-        </a>
-      ) : null}
-    </Section>
-  );
-}
-
-/**
  * The household: its name and time zone, who is in it, and how they aim to
  * split the work. One household for Chores and Projects alike.
  */
@@ -687,9 +664,12 @@ export function HouseholdPage() {
       <HouseholdSection />
       <MembersSection />
       {isAdmin ? <InviteSection /> : null}
-      <div id="split" className="mt-8 scroll-mt-4">
-        {app === 'Projects' ? <SplitElsewhere /> : <SplitSection />}
-      </div>
+      {/* The target split is about chores, so only Chores shows it. */}
+      {app === 'Chores' ? (
+        <div id="split" className="mt-8 scroll-mt-4">
+          <SplitSection />
+        </div>
+      ) : null}
       {user.isAppOwner ? <OwnerSection /> : null}
     </Page>
   );

@@ -36,6 +36,7 @@ describe('calendar filters in the address bar', () => {
 
   it('round-trips every filter', () => {
     const filters: CalendarFilters = {
+      source: 'projects',
       whose: 'member-123',
       showCompleted: true,
       showProjected: true,
