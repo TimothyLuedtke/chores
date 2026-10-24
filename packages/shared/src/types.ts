@@ -444,6 +444,8 @@ export interface ProjectStepDto {
   tagIds: string[];
   /** Who is involved in this step. Empty means nobody has been named. */
   memberIds: string[];
+  /** The day it is planned for. */
+  plannedOn: ISODate | null;
   done: boolean;
   doneAt: ISODateTime | null;
   doneByMemberId: string | null;
@@ -451,6 +453,12 @@ export interface ProjectStepDto {
   subProjectId: string | null;
   /** Time tracked on this step. A child project's time is on the child. */
   trackedMinutes: number;
+}
+
+/** A step that is late or coming up soon, from any active project. */
+export interface ComingUpStepDto {
+  step: ProjectStepDto;
+  projectName: string;
 }
 
 export interface ProjectSupplyDto {
@@ -497,6 +505,7 @@ export interface ProjectStepInput {
   tagIds?: string[];
   /** Who is involved. They are added to the project's people too. */
   memberIds?: string[];
+  plannedOn?: ISODate | null;
 }
 
 export interface ProjectSupplyInput {
@@ -528,6 +537,8 @@ export interface ProjectStepEdit {
   name: string;
   /** Left out, an existing step keeps its estimate. */
   estimatedMinutes?: number | null;
+  /** Left out, an existing step keeps its date. */
+  plannedOn?: ISODate | null;
 }
 
 export type UpdateProjectBody = Partial<Omit<CreateProjectBody, 'steps' | 'supplies'>> & {

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   LIMITS,
+  type ComingUpStepDto,
   type ProjectNoteDto,
   type ProjectStepDto,
   type ProjectSupplyDto,
@@ -10,6 +11,7 @@ import { Clock } from '../../common/clock.js';
 import { conflict, forbidden, notFound, validationFailed } from '../../common/errors.js';
 import { DomainEvents } from '../../common/events/domain-events.js';
 import { PrismaService, type Tx } from '../../prisma/prisma.service.js';
+import { isoToDate } from '../../common/dates.js';
 import { TimeService } from '../time/time.service.js';
 import type {
   CreateProjectNoteDto,
@@ -20,6 +22,7 @@ import type {
   UpdateProjectSupplyDto,
 } from './dto/projects.dto.js';
 import { STEP_INCLUDE, toNoteDto, toStepDto, toSupplyDto } from './mappers.js';
+import { plannedOnColumn } from './project-rules.js';
 import {
   addProjectPeople,
   assertLists,
@@ -29,6 +32,10 @@ import {
   findProject,
   findStep,
 } from './project-access.js';
+
+/** Coming up looks this many days ahead, besides everything late. */
+const COMING_UP_DAYS = 7;
+const COMING_UP_LIMIT = 200;
 
 /**
  * A project's steps, supplies, and log. Each change is announced as a change
@@ -46,6 +53,32 @@ export class ProjectPartsService {
   // -------------------------------------------------------------------------
   // Steps
   // -------------------------------------------------------------------------
+
+  /**
+   * Steps not yet done that are planned for the coming week or are late, from
+   * projects still under way: not done, not archived. Soonest first.
+   */
+  async comingUp(auth: AuthContext): Promise<ComingUpStepDto[]> {
+    const today = isoToDate(this.clock.today(auth.timezone));
+    const until = new Date(today.getTime() + COMING_UP_DAYS * 24 * 60 * 60 * 1000);
+    const [steps, time] = await Promise.all([
+      this.prisma.projectStep.findMany({
+        where: {
+          project: { householdId: auth.householdId, archivedAt: null, status: { not: 'DONE' } },
+          doneAt: null,
+          plannedOn: { not: null, lte: until },
+        },
+        include: { ...STEP_INCLUDE, project: { select: { name: true } } },
+        orderBy: [{ plannedOn: 'asc' }, { projectId: 'asc' }, { position: 'asc' }],
+        take: COMING_UP_LIMIT,
+      }),
+      this.time.tracked(this.prisma, auth.householdId),
+    ]);
+    return steps.map((step) => ({
+      step: toStepDto(step, time.byStep.get(step.id) ?? 0),
+      projectName: step.project.name,
+    }));
+  }
 
   async addStep(
     auth: AuthContext,
@@ -71,6 +104,7 @@ export class ProjectPartsService {
           name: dto.name,
           notes: dto.notes ?? null,
           estimatedMinutes: dto.estimatedMinutes ?? null,
+          plannedOn: dto.plannedOn ? isoToDate(dto.plannedOn) : null,
           areaId: dto.areaId ?? null,
           position: (last?.position ?? -1) + 1,
           tags: { create: (dto.tagIds ?? []).map((tagId) => ({ tagId })) },
@@ -119,6 +153,7 @@ export class ProjectPartsService {
           name: dto.name,
           notes: dto.notes,
           estimatedMinutes: dto.estimatedMinutes,
+          ...plannedOnColumn(dto.plannedOn),
           areaId: dto.areaId,
           subProjectId: dto.subProjectId,
           ...(doneChanges

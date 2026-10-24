@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, ChartGantt, Plus } from 'lucide-react';
 import type { ProjectDetailDto, ProjectStepDto } from '@chores/shared';
 import { errorMessage } from '@/lib/apiClient';
 import { cn } from '@/lib/cn';
-import { useHouseholdLists } from '@/lib/data';
+import { useHouseholdLists, useSession } from '@/lib/data';
 import { formatMinutes } from '@/lib/describe';
 import { useOnline } from '@/lib/useOnline';
 import { Button, IconButton } from '@/components/Button';
@@ -22,6 +22,7 @@ import {
   useUpdateStep,
 } from './api';
 import { InlineNotes } from './InlineNotes';
+import { StepDate } from './StepDate';
 import { parseMinutes } from './StepsEditor';
 import { PeoplePicker, PeopleStack } from './People';
 import { TimeButton } from './TimeButton';
@@ -45,6 +46,7 @@ function StepSheet({
     name: step.name,
     notes: step.notes ?? '',
     minutes: step.estimatedMinutes === null ? '' : String(step.estimatedMinutes),
+    plannedOn: step.plannedOn ?? '',
     areaId: step.areaId ?? '',
     tagIds: step.tagIds,
     memberIds: step.memberIds,
@@ -64,6 +66,7 @@ function StepSheet({
           name: draft.name.trim(),
           notes: draft.notes.trim() || null,
           estimatedMinutes: minutes,
+          plannedOn: draft.plannedOn || null,
           areaId: draft.areaId || null,
           tagIds: draft.tagIds,
           memberIds: draft.memberIds,
@@ -102,6 +105,13 @@ function StepSheet({
             value={draft.minutes}
             onChange={(event) => setDraft({ ...draft, minutes: event.target.value })}
             error={minutes === 'invalid' ? 'Enter whole minutes' : undefined}
+          />
+          <TextField
+            label="Planned for"
+            type="date"
+            inputClassName="max-w-48"
+            value={draft.plannedOn}
+            onChange={(event) => setDraft({ ...draft, plannedOn: event.target.value })}
           />
           <TextArea
             label="Notes"
@@ -215,6 +225,7 @@ function StepSheet({
 
 /** A project's steps, in order: ticked off, timed, and opened for detail. */
 export function StepsSection({ project }: { project: ProjectDetailDto }) {
+  const { today } = useSession();
   const online = useOnline();
   const toast = useToast();
   const lists = useHouseholdLists();
@@ -306,6 +317,9 @@ export function StepsSection({ project }: { project: ProjectDetailDto }) {
                     </span>
                     {subProject ? (
                       <span className="text-sm text-celadon">A project of its own</span>
+                    ) : null}
+                    {step.plannedOn && !step.done ? (
+                      <StepDate plannedOn={step.plannedOn} today={today} />
                     ) : null}
                   </button>
                   <PeopleStack memberIds={step.memberIds} />

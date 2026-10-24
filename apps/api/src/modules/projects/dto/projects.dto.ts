@@ -84,6 +84,10 @@ export class ProjectStepInputDto implements ProjectStepInput {
   @IsString({ each: true })
   @MaxLength(64, { each: true })
   memberIds?: string[];
+
+  @IsOptional()
+  @IsISODate()
+  plannedOn?: string | null;
 }
 
 export class ProjectSupplyInputDto implements ProjectSupplyInput {
@@ -202,6 +206,10 @@ export class ProjectStepEditDto implements ProjectStepEdit {
   @Min(0)
   @Max(MAX_STEP_MINUTES)
   estimatedMinutes?: number | null;
+
+  @IsOptional()
+  @IsISODate()
+  plannedOn?: string | null;
 }
 
 export class UpdateProjectDto extends ProjectFieldsDto implements UpdateProjectBody {
@@ -281,6 +289,10 @@ export class UpdateProjectStepDto implements UpdateProjectStepBody {
   @IsString({ each: true })
   @MaxLength(64, { each: true })
   memberIds?: string[];
+
+  @IsOptional()
+  @IsISODate()
+  plannedOn?: string | null;
 
   @IsOptional()
   @IsBoolean()

@@ -107,13 +107,13 @@ test.describe('projects, at its own address', () => {
 
     await page.getByRole('button', { name: 'Project actions' }).click();
     await page.getByRole('menuitem', { name: 'Edit project' }).click();
-    await page.getByRole('textbox', { name: 'Step 1' }).fill('Tape the edges');
+    await page.getByRole('textbox', { name: 'Step 1', exact: true }).fill('Tape the edges');
     await page.getByRole('spinbutton', { name: 'Minutes for Paint' }).fill('60');
     await page.getByRole('button', { name: 'Move Paint up' }).click();
     await page.getByRole('button', { name: 'Remove Clean up' }).click();
     await expect(page.getByText('Taken out when you save')).toBeVisible();
     await page.getByRole('button', { name: 'Add a step' }).click();
-    await expect(page.getByRole('textbox', { name: 'Step 3' })).toBeFocused();
+    await expect(page.getByRole('textbox', { name: 'Step 3', exact: true })).toBeFocused();
     await page.keyboard.type('Second coat');
     await page.getByRole('button', { name: 'Save project' }).click();
 
@@ -129,6 +129,51 @@ test.describe('projects, at its own address', () => {
         .filter({ hasText: /^Paint/ })
         .getByText('1 hr'),
     ).toBeVisible();
+  });
+
+  test('steps planned for a day show in Coming up, and can be ticked off there', async ({
+    page,
+    household,
+  }) => {
+    const sam = await household.addMember('Sam');
+    await household.admin.api.post('/projects', {
+      name: 'Paint the hall',
+      steps: [
+        { name: 'Tape the edges', plannedOn: household.day(-2), memberIds: [household.admin.id] },
+        { name: 'First coat', plannedOn: household.day(1), memberIds: [sam.id] },
+        { name: 'Second coat' },
+      ],
+    });
+    await page.goto(`${PROJECTS_URL}/`);
+    await page.getByLabel('Email').fill(household.admin.email);
+    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+
+    const comingUp = page.getByRole('list', { name: 'Steps coming up' });
+    await expect(comingUp.getByRole('listitem')).toHaveCount(2);
+    await expect(comingUp.getByRole('listitem').first()).toContainText('2 days late');
+    await expect(comingUp.getByRole('listitem').nth(1)).toContainText('Tomorrow');
+
+    // Mine: only the steps I am named on.
+    await page.getByRole('radio', { name: 'Mine' }).click();
+    await expect(page.getByRole('radio', { name: 'Mine' })).toBeChecked();
+    await expect(comingUp.getByRole('listitem')).toHaveCount(1);
+    await expect(comingUp).toContainText('Tape the edges');
+    await comingUp.getByRole('checkbox', { name: 'Tape the edges done' }).check();
+    await expect(page.getByText('Nothing planned for you this week.')).toBeVisible();
+    await page.getByRole('radio', { name: 'Everyone' }).click();
+    await expect(comingUp.getByRole('listitem')).toHaveCount(1);
+
+    // A date set in the step sheet shows in the checklist.
+    await comingUp.getByRole('link', { name: /First coat/ }).click();
+    await page.getByRole('button', { name: 'Second coat', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Step' });
+    await sheet.getByLabel('Planned for').fill(household.today);
+    await sheet.getByRole('button', { name: 'Save step' }).click();
+    await expect(sheet).toBeHidden();
+    await expect(
+      page.getByRole('listitem').filter({ hasText: 'Second coat' }).first(),
+    ).toContainText('Today');
   });
 
   test('Chores no longer holds Projects, and old Projects links go to its address', async ({

@@ -100,6 +100,7 @@ const LIST_ROUTES: string[] = [
   '/tags',
   '/cadence-presets',
   '/projects',
+  '/project-steps/coming-up',
   '/timers',
   '/time-entries?from=2026-01-01&to=2026-12-31',
   '/chores',
@@ -209,7 +210,8 @@ describe('household isolation', () => {
           notes: `${MARKER} project notes`,
           areaId: area.id,
           tagIds: [tag.id],
-          steps: [{ name: `${MARKER} step`, tagIds: [tag.id] }],
+          // Planned for a past day, so it is late and would show in Coming up.
+          steps: [{ name: `${MARKER} step`, tagIds: [tag.id], plannedOn: '2026-10-01' }],
           supplies: [{ name: `${MARKER} supply` }],
         })
         .expect(201)

@@ -333,6 +333,110 @@ describe('projects', () => {
     ]);
   });
 
+  it('steps can be planned for a day, set, changed, and cleared', async () => {
+    const project = await createProject({
+      name: 'Paint the hall',
+      steps: [{ name: 'Tape', plannedOn: '2026-10-25' }, { name: 'Paint' }],
+    });
+    expect(project.steps.map((s: { plannedOn: string | null }) => s.plannedOn)).toEqual([
+      '2026-10-25',
+      null,
+    ]);
+    const [tape, paint] = project.steps;
+    const added = await home.admin.client
+      .post(`/projects/${project.id}/steps`, { name: 'Clean up', plannedOn: '2026-10-27' })
+      .expect(201);
+    expect(added.body.plannedOn).toBe('2026-10-27');
+    const moved = await home.admin.client
+      .patch(`/project-steps/${paint.id}`, { plannedOn: '2026-10-26' })
+      .expect(200);
+    expect(moved.body.plannedOn).toBe('2026-10-26');
+    // Other changes leave the date alone; null clears it.
+    const renamed = await home.admin.client
+      .patch(`/project-steps/${paint.id}`, { name: 'First coat' })
+      .expect(200);
+    expect(renamed.body.plannedOn).toBe('2026-10-26');
+    const cleared = await home.admin.client
+      .patch(`/project-steps/${paint.id}`, { plannedOn: null })
+      .expect(200);
+    expect(cleared.body.plannedOn).toBeNull();
+    // The edit form sets dates too, and leaves out the ones it did not send.
+    const edited = await home.admin.client
+      .patch(`/projects/${project.id}`, {
+        steps: [
+          { id: tape.id, name: 'Tape' },
+          { id: paint.id, name: 'First coat', plannedOn: '2026-11-01' },
+          { name: 'Second coat', plannedOn: '2026-11-02' },
+        ],
+      })
+      .expect(200);
+    expect(
+      edited.body.steps.map((s: { name: string; plannedOn: string | null }) => [
+        s.name,
+        s.plannedOn,
+      ]),
+    ).toEqual([
+      ['Tape', '2026-10-25'],
+      ['First coat', '2026-11-01'],
+      ['Second coat', '2026-11-02'],
+      ['Clean up', '2026-10-27'],
+    ]);
+    await home.admin.client
+      .patch(`/project-steps/${tape.id}`, { plannedOn: '2026-02-30' })
+      .expect(400);
+    await home.admin.client
+      .post(`/projects/${project.id}/steps`, { name: 'X', plannedOn: 'soon' })
+      .expect(400);
+  });
+
+  it('coming up lists late and soon steps from projects under way, soonest first', async () => {
+    t.clock.set('2026-10-24T17:00:00Z'); // Noon in Chicago.
+    const sam = await home.addNameOnly('Sam');
+    const hall = await createProject({
+      name: 'Paint the hall',
+      steps: [
+        { name: 'Tape', plannedOn: '2026-10-20' },
+        { name: 'Paint', plannedOn: '2026-10-24', memberIds: [sam.id] },
+        { name: 'Ticked', plannedOn: '2026-10-23' },
+        { name: 'Next month', plannedOn: '2026-11-20' },
+        { name: 'No date' },
+      ],
+    });
+    await home.admin.client.patch(`/project-steps/${hall.steps[2].id}`, { done: true }).expect(200);
+    await createProject({
+      name: 'Deck',
+      steps: [
+        { name: 'Sand', plannedOn: '2026-10-31' },
+        { name: 'Too far', plannedOn: '2026-11-01' },
+      ],
+    });
+    const done = await createProject({
+      name: 'Old',
+      status: 'DONE',
+      steps: [{ name: 'Forgotten', plannedOn: '2026-10-01' }],
+    });
+    const archived = await createProject({
+      name: 'Shelved',
+      steps: [{ name: 'Shelved step', plannedOn: '2026-10-22' }],
+    });
+    await home.admin.client.patch(`/projects/${archived.id}`, { archived: true }).expect(200);
+
+    const res = await home.admin.client.get('/project-steps/coming-up').expect(200);
+    expect(
+      res.body.map((c: { step: { name: string; plannedOn: string }; projectName: string }) => [
+        c.projectName,
+        c.step.name,
+        c.step.plannedOn,
+      ]),
+    ).toEqual([
+      ['Paint the hall', 'Tape', '2026-10-20'],
+      ['Paint the hall', 'Paint', '2026-10-24'],
+      ['Deck', 'Sand', '2026-10-31'],
+    ]);
+    expect(res.body[1].step.memberIds).toEqual([sam.id]);
+    expect(done.status).toBe('DONE');
+  });
+
   it('supplies can be tied to a step of the same project and ticked as got', async () => {
     const project = await createProject({ name: 'Shelves', steps: [{ name: 'Drill' }] });
     const other = await createProject({ name: 'Other', steps: [{ name: 'Elsewhere' }] });

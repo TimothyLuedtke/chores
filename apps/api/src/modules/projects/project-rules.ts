@@ -1,4 +1,5 @@
 import type { ISODate, ProjectStatus } from '@chores/shared';
+import { isoToDate } from '../../common/dates.js';
 
 /** A project's place in the tree: enough to check a new parent. */
 export interface ProjectNode {
@@ -102,4 +103,9 @@ export function plannedMinutes(
 ): number | null {
   const timed = steps.filter((s) => s.estimatedMinutes !== null);
   return timed.length === 0 ? null : timed.reduce((sum, s) => sum + (s.estimatedMinutes ?? 0), 0);
+}
+
+/** The step date as Prisma takes it: left alone when not sent, cleared by null. */
+export function plannedOnColumn(plannedOn: string | null | undefined) {
+  return plannedOn === undefined ? {} : { plannedOn: plannedOn ? isoToDate(plannedOn) : null };
 }

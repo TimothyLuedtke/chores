@@ -10,6 +10,7 @@ import { Button, ButtonLink } from '@/components/Button';
 import { TextField } from '@/components/Field';
 import { AssistantButton } from '@/features/assistant/AssistantButton';
 import { EmptyState, Loaded, Page, PageHeader, Section } from '@/components/Page';
+import { ComingUp } from './ComingUp';
 import { PeopleStack } from './People';
 import { TimeButton } from './TimeButton';
 import { useTimer } from './TimerProvider';
@@ -149,6 +150,7 @@ function ProjectList({ projects }: { projects: ProjectDto[] }) {
           onChange={(event) => setQuery(event.target.value)}
         />
       </div>
+      {matches ? null : <ComingUp />}
       {matches ? (
         matches.length === 0 ? (
           <p className="py-4 text-ink-soft">No project matches “{query}”.</p>

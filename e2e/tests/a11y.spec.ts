@@ -84,8 +84,15 @@ test.describe('accessibility', () => {
       name: 'Set up the homelab',
       notes: 'A mini PC under the desk.',
       steps: [
-        { name: 'Wire the rack', estimatedMinutes: 120, notes: 'Behind the building router.' },
-        { name: 'Set up backups' },
+        // One late and one for today, so Coming up and the red "late" are checked too.
+        {
+          name: 'Wire the rack',
+          estimatedMinutes: 120,
+          notes: 'Behind the building router.',
+          plannedOn: household.day(-2),
+          memberIds: [household.admin.id],
+        },
+        { name: 'Set up backups', plannedOn: household.today },
       ],
       supplies: [{ name: '8 TB drive', quantity: '4' }],
     })) as { id: string };
@@ -100,6 +107,7 @@ test.describe('accessibility', () => {
     for (const [path, heading] of [
       ['/', 'Projects'],
       [`/${project.id}`, 'Set up the homelab'],
+      [`/${project.id}/edit`, 'Edit project'],
       ['/new', 'New project'],
       ['/time', 'Time'],
       ['/reports?by=time', 'Reports'],

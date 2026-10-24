@@ -97,6 +97,7 @@ export function toStepDto(step: StepRow, trackedMinutes: number): ProjectStepDto
     areaId: step.areaId,
     tagIds: step.tags.map((t) => t.tagId),
     memberIds: step.members.map((m) => m.memberId).sort(),
+    plannedOn: dateToISOOrNull(step.plannedOn),
     done: step.doneAt !== null,
     doneAt: step.doneAt?.toISOString() ?? null,
     doneByMemberId: step.doneByMemberId,

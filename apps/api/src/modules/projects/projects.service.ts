@@ -22,7 +22,7 @@ import {
   findProject,
   findStep,
 } from './project-access.js';
-import { datesForStatus, linkPair, type ProjectDates } from './project-rules.js';
+import { datesForStatus, linkPair, plannedOnColumn, type ProjectDates } from './project-rules.js';
 
 /**
  * Projects: one-off pieces of work with steps, supplies, and a log, which
@@ -98,6 +98,7 @@ export class ProjectsService {
               name: step.name,
               notes: step.notes ?? null,
               estimatedMinutes: step.estimatedMinutes ?? null,
+              plannedOn: step.plannedOn ? isoToDate(step.plannedOn) : null,
               areaId: step.areaId ?? null,
               position,
               tags: { create: (step.tagIds ?? []).map((tagId) => ({ tagId })) },
@@ -353,7 +354,12 @@ async function saveSteps(
     if (step.id) {
       await tx.projectStep.update({
         where: { id: step.id },
-        data: { name: step.name, estimatedMinutes: step.estimatedMinutes, position },
+        data: {
+          name: step.name,
+          estimatedMinutes: step.estimatedMinutes,
+          ...plannedOnColumn(step.plannedOn),
+          position,
+        },
       });
     } else {
       await tx.projectStep.create({
@@ -361,6 +367,7 @@ async function saveSteps(
           projectId,
           name: step.name,
           estimatedMinutes: step.estimatedMinutes ?? null,
+          plannedOn: step.plannedOn ? isoToDate(step.plannedOn) : null,
           position,
         },
       });

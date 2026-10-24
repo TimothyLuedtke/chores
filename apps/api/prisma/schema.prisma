@@ -467,6 +467,8 @@ model ProjectStep {
   name             String
   notes            String?
   estimatedMinutes Int?
+  /// The day it is planned for. Late once past and not done.
+  plannedOn        DateTime? @db.Date
   position         Int
   areaId           String?
   doneAt           DateTime?
@@ -486,6 +488,7 @@ model ProjectStep {
   members     ProjectStepMember[]
 
   @@index([projectId])
+  @@index([plannedOn])
 }
 
 model ProjectStepTag {

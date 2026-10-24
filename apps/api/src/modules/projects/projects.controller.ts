@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put } from '@nestjs/common';
 import type {
+  ComingUpStepDto,
   ProjectDetailDto,
   ProjectDto,
   ProjectNoteDto,
@@ -92,6 +93,12 @@ export class ProjectsController {
     @Body() dto: ProjectStepOrderDto,
   ): Promise<ProjectStepDto[]> {
     return this.parts.reorderSteps(auth, id, dto.stepIds);
+  }
+
+  /** Late steps and those planned for the coming week, across projects. */
+  @Get('project-steps/coming-up')
+  comingUp(@CurrentMember() auth: AuthContext): Promise<ComingUpStepDto[]> {
+    return this.parts.comingUp(auth);
   }
 
   @Patch('project-steps/:id')

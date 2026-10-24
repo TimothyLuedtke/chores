@@ -12,6 +12,7 @@ export interface StepRow {
   id?: string;
   name: string;
   minutes: string;
+  plannedOn: string;
   done: boolean;
   trackedMinutes: number;
 }
@@ -22,6 +23,7 @@ export function stepRows(steps: ProjectStepDto[]): StepRow[] {
     id: step.id,
     name: step.name,
     minutes: step.estimatedMinutes === null ? '' : String(step.estimatedMinutes),
+    plannedOn: step.plannedOn ?? '',
     done: step.done,
     trackedMinutes: step.trackedMinutes,
   }));
@@ -51,7 +53,7 @@ export function stepRowsValid(rows: StepRow[]): boolean {
 /** True when the form changed the steps: their names, minutes, order, or number. */
 export function stepsChanged(rows: StepRow[], removed: StepRow[], initial: StepRow[]): boolean {
   const shape = (list: StepRow[]) =>
-    list.map((row) => [row.id, row.name.trim(), row.minutes.trim()]);
+    list.map((row) => [row.id, row.name.trim(), row.minutes.trim(), row.plannedOn]);
   return removed.length > 0 || JSON.stringify(shape(rows)) !== JSON.stringify(shape(initial));
 }
 
@@ -65,6 +67,7 @@ export function stepsBody(rows: StepRow[], removed: StepRow[]) {
         ...(row.id ? { id: row.id } : {}),
         name: row.name.trim().slice(0, 120),
         estimatedMinutes: minutes === 'invalid' ? undefined : minutes,
+        plannedOn: row.plannedOn || null,
       };
     });
   return { steps, removeStepIds: removed.flatMap((row) => (row.id ? [row.id] : [])) };
@@ -118,7 +121,17 @@ export function StepsEditor({
   const add = () => {
     nextKey += 1;
     onChange(
-      [...rows, { key: `new-${nextKey}`, name: '', minutes: '', done: false, trackedMinutes: 0 }],
+      [
+        ...rows,
+        {
+          key: `new-${nextKey}`,
+          name: '',
+          minutes: '',
+          plannedOn: '',
+          done: false,
+          trackedMinutes: 0,
+        },
+      ],
       removed,
     );
     // Focus the new row's name once it is drawn.
@@ -131,7 +144,7 @@ export function StepsEditor({
   return (
     <FieldGroup
       legend="Steps"
-      hint="In order, with the minutes each should take. Tick them off, add notes, and name people on the project's page."
+      hint="In order, with the minutes each should take and the day it is planned for. Tick them off, add notes, and name people on the project's page."
     >
       {rows.length > 0 ? (
         <ol ref={list} className="flex flex-col gap-2">
@@ -158,7 +171,7 @@ export function StepsEditor({
                   onChange={(event) => setRow(index, { name: event.target.value })}
                   error={error.name}
                 />
-                <div className="flex items-start gap-1 pl-7 sm:pl-0">
+                <div className="flex flex-wrap items-start gap-1 pl-7 sm:flex-nowrap sm:pl-0">
                   <TextField
                     label={`Minutes for ${label}`}
                     hideLabel
@@ -170,6 +183,14 @@ export function StepsEditor({
                     value={row.minutes}
                     onChange={(event) => setRow(index, { minutes: event.target.value })}
                     error={error.minutes}
+                  />
+                  <TextField
+                    label={`Day for ${label}`}
+                    hideLabel
+                    type="date"
+                    className="w-40 shrink-0"
+                    value={row.plannedOn}
+                    onChange={(event) => setRow(index, { plannedOn: event.target.value })}
                   />
                   <IconButton
                     label={`Move ${label} up`}

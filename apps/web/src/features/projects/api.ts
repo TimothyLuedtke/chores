@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type {
+  ComingUpStepDto,
   CreateProjectBody,
   CreateProjectNoteBody,
   CreateProjectSupplyBody,
@@ -23,6 +24,13 @@ import type {
 } from '@chores/shared';
 import { api } from '@/lib/apiClient';
 import { qk } from '@/lib/queryKeys';
+
+export function useComingUp() {
+  return useQuery({
+    queryKey: qk.projectsComingUp,
+    queryFn: () => api.get<ComingUpStepDto[]>('/project-steps/coming-up'),
+  });
+}
 
 export function useProject(id: string) {
   return useQuery({
