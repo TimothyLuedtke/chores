@@ -94,7 +94,10 @@ test.describe('accessibility', () => {
         },
         { name: 'Set up backups', plannedOn: household.today },
       ],
-      supplies: [{ name: '8 TB drive', quantity: '4' }],
+      supplies: [
+        { name: '8 TB drive', quantity: '4', store: 'https://example.com/drive', costCents: 15999 },
+        { name: 'Cable ties', store: 'Home Depot' },
+      ],
     })) as { id: string };
     await household.admin.api.post('/timers', { projectId: project.id });
     const template = (await household.admin.api.post(`/projects/${project.id}/copy`, {
@@ -115,6 +118,8 @@ test.describe('accessibility', () => {
       ['/new', 'New project'],
       [`/${template.id}`, 'Homelab template'],
       ['/time', 'Time'],
+      ['/to-buy', 'To buy'],
+      ['/to-buy?by=where', 'To buy'],
       ['/reports?by=time', 'Reports'],
     ] as const) {
       await page.goto(`${PROJECTS_URL}${path}`);

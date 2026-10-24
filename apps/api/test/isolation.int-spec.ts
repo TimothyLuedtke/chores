@@ -102,6 +102,7 @@ const LIST_ROUTES: string[] = [
   '/cadence-presets',
   '/projects',
   '/project-steps/coming-up',
+  '/project-supplies/to-buy',
   '/timers',
   '/time-entries?from=2026-01-01&to=2026-12-31',
   '/chores',

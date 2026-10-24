@@ -457,6 +457,14 @@ export interface ProjectStepDto {
   trackedMinutes: number;
 }
 
+/** A supply not yet got, from a project still under way. */
+export interface ToBuyDto {
+  supply: ProjectSupplyDto;
+  projectName: string;
+  /** The step that needs it, if any. */
+  stepName: string | null;
+}
+
 /** A step that is late or coming up soon, from any active project. */
 export interface ComingUpStepDto {
   step: ProjectStepDto;
@@ -469,6 +477,7 @@ export interface ProjectSupplyDto {
   stepId: string | null;
   name: string;
   quantity: string | null;
+  store: string | null;
   notes: string | null;
   costCents: number | null;
   position: number;
@@ -513,6 +522,8 @@ export interface ProjectStepInput {
 export interface ProjectSupplyInput {
   name: string;
   quantity?: string | null;
+  /** Where to get it: a store's name, or a link. */
+  store?: string | null;
   notes?: string | null;
   costCents?: number | null;
 }

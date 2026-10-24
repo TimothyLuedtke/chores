@@ -148,6 +148,7 @@ export class ProjectsService {
             create: (dto.supplies ?? []).map((supply, position) => ({
               name: supply.name,
               quantity: supply.quantity ?? null,
+              store: supply.store ?? null,
               notes: supply.notes ?? null,
               costCents: supply.costCents ?? null,
               position,
@@ -339,6 +340,7 @@ export class ProjectsService {
             stepId: supply.stepId ? (stepCopies.get(supply.stepId) ?? null) : null,
             name: supply.name,
             quantity: supply.quantity,
+            store: supply.store,
             notes: supply.notes,
             costCents: supply.costCents,
             position: supply.position,

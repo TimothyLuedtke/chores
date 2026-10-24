@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import type {
   ComingUpStepDto,
   CopyProjectBody,
+  ToBuyDto,
   CreateProjectBody,
   CreateProjectNoteBody,
   CreateProjectSupplyBody,
@@ -30,6 +31,13 @@ export function useComingUp() {
   return useQuery({
     queryKey: qk.projectsComingUp,
     queryFn: () => api.get<ComingUpStepDto[]>('/project-steps/coming-up'),
+  });
+}
+
+export function useToBuy() {
+  return useQuery({
+    queryKey: qk.projectsToBuy,
+    queryFn: () => api.get<ToBuyDto[]>('/project-supplies/to-buy'),
   });
 }
 

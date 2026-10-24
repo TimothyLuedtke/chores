@@ -114,6 +114,7 @@ export function toSupplyDto(supply: ProjectSupply): ProjectSupplyDto {
     stepId: supply.stepId,
     name: supply.name,
     quantity: supply.quantity,
+    store: supply.store,
     notes: supply.notes,
     costCents: supply.costCents,
     position: supply.position,

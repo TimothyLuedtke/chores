@@ -694,6 +694,73 @@ describe('projects', () => {
     await home.admin.client.delete(`/project-supplies/${supply.body.id}`).expect(204);
   });
 
+  it('supplies say where to get them, and To buy lists what is still to get', async () => {
+    const hall = await createProject({
+      name: 'Paint the hall',
+      steps: [{ name: 'First coat' }],
+      supplies: [
+        { name: 'Tape', store: 'Home Depot', costCents: 600 },
+        { name: 'Brushes', quantity: '2' },
+      ],
+    });
+    expect(hall.supplies.map((s: { store: string | null }) => s.store)).toEqual([
+      'Home Depot',
+      null,
+    ]);
+    const paint = await home.admin.client
+      .post(`/projects/${hall.id}/supplies`, {
+        name: 'Paint',
+        store: ' https://example.com/paint ',
+        stepId: hall.steps[0].id,
+        costCents: 4500,
+      })
+      .expect(201);
+    expect(paint.body.store).toBe('https://example.com/paint');
+    const moved = await home.admin.client
+      .patch(`/project-supplies/${hall.supplies[1].id}`, { store: 'Lowes' })
+      .expect(200);
+    expect(moved.body.store).toBe('Lowes');
+    const cleared = await home.admin.client
+      .patch(`/project-supplies/${hall.supplies[1].id}`, { store: '  ' })
+      .expect(200);
+    expect(cleared.body.store).toBeNull();
+    await home.admin.client
+      .patch(`/project-supplies/${hall.supplies[0].id}`, { have: true })
+      .expect(200);
+
+    const deck = await createProject({
+      name: 'Build a deck',
+      supplies: [{ name: 'Screws', store: 'Home Depot' }],
+    });
+    // Not listed: projects done, archived, or templates.
+    await createProject({ name: 'Old', status: 'DONE', supplies: [{ name: 'Old thing' }] });
+    const shelved = await createProject({ name: 'Shelved', supplies: [{ name: 'Shelf' }] });
+    await home.admin.client.patch(`/projects/${shelved.id}`, { archived: true }).expect(200);
+    await home.admin.client.post(`/projects/${deck.id}/copy`, { asTemplate: true }).expect(201);
+
+    const res = await home.admin.client.get('/project-supplies/to-buy').expect(200);
+    expect(
+      res.body.map(
+        (row: {
+          projectName: string;
+          stepName: string | null;
+          supply: { name: string; store: string | null };
+        }) => [row.projectName, row.supply.name, row.supply.store, row.stepName],
+      ),
+    ).toEqual([
+      ['Build a deck', 'Screws', 'Home Depot', null],
+      ['Paint the hall', 'Brushes', null, null],
+      ['Paint the hall', 'Paint', 'https://example.com/paint', 'First coat'],
+    ]);
+
+    // A copy brings the store along.
+    const copy = (await home.admin.client.post(`/projects/${deck.id}/copy`, {}).expect(201)).body;
+    expect(copy.supplies[0].store).toBe('Home Depot');
+    await home.admin.client
+      .patch(`/project-supplies/${hall.supplies[1].id}`, { store: 'x'.repeat(501) })
+      .expect(400);
+  });
+
   it('the log is newest first, and only its writer or an admin can change an entry', async () => {
     const timberly = await home.addMember('Timberly');
     const project = await createProject({ name: 'Homelab' });

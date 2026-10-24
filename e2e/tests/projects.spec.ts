@@ -244,6 +244,53 @@ test.describe('projects, at its own address', () => {
     await expect(page.getByRole('heading', { name: 'Paint the bedroom (copy)' })).toBeVisible();
   });
 
+  test('supplies say where to get them, and To buy gathers what is still to get', async ({
+    page,
+    household,
+  }) => {
+    await household.admin.api.post('/projects', {
+      name: 'Paint the hall',
+      supplies: [
+        { name: 'Tape', store: 'Home Depot', costCents: 600 },
+        { name: 'Brushes', quantity: '2' },
+      ],
+    });
+    await household.admin.api.post('/projects', {
+      name: 'Build a deck',
+      supplies: [{ name: 'Screws', store: 'home depot', costCents: 1200 }],
+    });
+    await page.goto(`${PROJECTS_URL}/`);
+    await page.getByLabel('Email').fill(household.admin.email);
+    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+
+    // Where is set in the supply's sheet.
+    await page.getByRole('link', { name: 'Paint the hall', exact: true }).click();
+    await page.getByRole('button', { name: /^Brushes/ }).click();
+    const sheet = page.getByRole('dialog', { name: 'Supply' });
+    await sheet.getByLabel('Where').fill('https://www.example.com/brushes');
+    await sheet.getByRole('button', { name: 'Save' }).click();
+    await expect(sheet).toBeHidden();
+    await expect(page.getByText('At: example.com')).toBeVisible();
+
+    await page.getByRole('link', { name: 'To buy' }).first().click();
+    await expect(page.getByRole('heading', { name: 'To buy' })).toBeVisible();
+    await expect(page.getByText('3 things to get · $18.00 (1 with no cost)')).toBeVisible();
+    await expect(page.getByRole('link', { name: /example\.com/ })).toHaveAttribute(
+      'href',
+      'https://www.example.com/brushes',
+    );
+
+    await page.getByRole('radio', { name: 'Where' }).click();
+    await expect(page.getByRole('heading', { name: 'Home Depot' })).toBeVisible();
+    const homeDepot = page.getByRole('region', { name: 'Home Depot' });
+    await expect(homeDepot.getByRole('checkbox')).toHaveCount(2);
+
+    await homeDepot.getByRole('checkbox', { name: 'Got Screws' }).check();
+    await expect(homeDepot.getByRole('checkbox')).toHaveCount(1);
+    await expect(page.getByText('2 things to get · $6.00')).toBeVisible();
+  });
+
   test('Chores no longer holds Projects, and old Projects links go to its address', async ({
     page,
     household,

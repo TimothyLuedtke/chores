@@ -5,6 +5,7 @@ import {
   CalendarDays,
   ChartColumn,
   ChartGantt,
+  ShoppingCart,
   Timer,
   Ellipsis,
   LayoutGrid,
@@ -68,6 +69,7 @@ export const VIEW_NAV: NavItem[] = [
 /** Pages of the Projects app that are not a project's. */
 const PROJECTS_OTHER_PAGES = [
   '/time',
+  '/to-buy',
   '/reports',
   '/more',
   '/lists',
@@ -86,6 +88,7 @@ export const PROJECTS_NAV: NavItem[] = [
     current: (pathname) => !PROJECTS_OTHER_PAGES.some((page) => pathname.startsWith(page)),
   },
   { to: '/time', label: 'Time', icon: Timer },
+  { to: '/to-buy', label: 'To buy', icon: ShoppingCart },
   { to: '/reports', label: 'Reports', icon: ChartColumn },
 ];
 

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   LIMITS,
   type ComingUpStepDto,
+  type ToBuyDto,
   type ProjectNoteDto,
   type ProjectStepDto,
   type ProjectSupplyDto,
@@ -36,6 +37,7 @@ import {
 /** Coming up looks this many days ahead, besides everything late. */
 const COMING_UP_DAYS = 7;
 const COMING_UP_LIMIT = 200;
+const TO_BUY_LIMIT = 1000;
 
 /**
  * A project's steps, supplies, and log. Each change is announced as a change
@@ -244,6 +246,32 @@ export class ProjectPartsService {
   // Supplies
   // -------------------------------------------------------------------------
 
+  /**
+   * Everything still to get, from projects under way (not done, archived, or
+   * a template), project by project in the order they list it.
+   */
+  async toBuy(auth: AuthContext): Promise<ToBuyDto[]> {
+    const supplies = await this.prisma.projectSupply.findMany({
+      where: {
+        haveAt: null,
+        project: {
+          householdId: auth.householdId,
+          archivedAt: null,
+          isTemplate: false,
+          status: { not: 'DONE' },
+        },
+      },
+      include: { project: { select: { name: true } }, step: { select: { name: true } } },
+      orderBy: [{ project: { name: 'asc' } }, { projectId: 'asc' }, { position: 'asc' }],
+      take: TO_BUY_LIMIT,
+    });
+    return supplies.map((supply) => ({
+      supply: toSupplyDto(supply),
+      projectName: supply.project.name,
+      stepName: supply.step?.name ?? null,
+    }));
+  }
+
   async addSupply(
     auth: AuthContext,
     projectId: string,
@@ -265,6 +293,7 @@ export class ProjectPartsService {
           stepId: dto.stepId ?? null,
           name: dto.name,
           quantity: dto.quantity ?? null,
+          store: dto.store ?? null,
           notes: dto.notes ?? null,
           costCents: dto.costCents ?? null,
           position: (last?.position ?? -1) + 1,
@@ -288,6 +317,7 @@ export class ProjectPartsService {
       data: {
         name: dto.name,
         quantity: dto.quantity,
+        store: dto.store,
         notes: dto.notes,
         costCents: dto.costCents,
         stepId: dto.stepId,

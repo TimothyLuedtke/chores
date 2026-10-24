@@ -15,6 +15,8 @@ export const qk = {
   projectDetail: (id: string) => ['projects', 'detail', id] as const,
   /** Late and soon steps across projects. Under the same prefix, so it refreshes with them. */
   projectsComingUp: ['projects', 'coming-up'] as const,
+  /** Supplies still to get across projects, refreshed with them. */
+  projectsToBuy: ['projects', 'to-buy'] as const,
   timers: ['timers'] as const,
   timeEntries: ['time-entries'] as const,
   timeEntryList: (query: Record<string, unknown>) => ['time-entries', query] as const,

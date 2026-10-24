@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put } from '@nestjs/common';
 import type {
   ComingUpStepDto,
+  ToBuyDto,
   ProjectDetailDto,
   ProjectDto,
   ProjectNoteDto,
@@ -145,6 +146,12 @@ export class ProjectsController {
     @Body() dto: CreateProjectSupplyDto,
   ): Promise<ProjectSupplyDto> {
     return this.parts.addSupply(auth, id, dto);
+  }
+
+  /** What is still to get, across projects under way. */
+  @Get('project-supplies/to-buy')
+  toBuy(@CurrentMember() auth: AuthContext): Promise<ToBuyDto[]> {
+    return this.parts.toBuy(auth);
   }
 
   @Patch('project-supplies/:id')

@@ -104,6 +104,13 @@ export class ProjectSupplyInputDto implements ProjectSupplyInput {
   @MaxLength(40)
   quantity?: string | null;
 
+  /** A store's name or a link, so a link of some length. */
+  @IsOptional()
+  @Transform(trimOrNull)
+  @IsString()
+  @MaxLength(500)
+  store?: string | null;
+
   @IsOptional()
   @Transform(trimOrNull)
   @IsString()
@@ -358,6 +365,13 @@ export class UpdateProjectSupplyDto implements UpdateProjectSupplyBody {
   @IsString()
   @MaxLength(40)
   quantity?: string | null;
+
+  /** A store's name or a link, so a link of some length. */
+  @IsOptional()
+  @Transform(trimOrNull)
+  @IsString()
+  @MaxLength(500)
+  store?: string | null;
 
   @IsOptional()
   @Transform(trimOrNull)

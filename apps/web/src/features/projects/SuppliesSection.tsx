@@ -10,6 +10,7 @@ import { ErrorNote, Section } from '@/components/Page';
 import { Sheet } from '@/components/Sheet';
 import { useToast } from '@/components/Toast';
 import { useAddSupply, useDeleteSupply, useUpdateSupply } from './api';
+import { storeLabel } from './store';
 
 const money = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' });
 
@@ -39,6 +40,7 @@ function SupplySheet({
   const [draft, setDraft] = useState({
     name: supply.name,
     quantity: supply.quantity ?? '',
+    store: supply.store ?? '',
     cost: supply.costCents === null ? '' : (supply.costCents / 100).toFixed(2),
     stepId: supply.stepId ?? '',
     notes: supply.notes ?? '',
@@ -54,6 +56,7 @@ function SupplySheet({
         body: {
           name: draft.name.trim(),
           quantity: draft.quantity.trim() || null,
+          store: draft.store.trim() || null,
           costCents: cost,
           stepId: draft.stepId || null,
           notes: draft.notes.trim() || null,
@@ -91,6 +94,14 @@ function SupplySheet({
             error={cost === 'invalid' ? 'Enter an amount such as 12.50' : undefined}
           />
         </div>
+        <TextField
+          label="Where"
+          hint="A store, or a link to it. To buy can group by it."
+          maxLength={500}
+          placeholder="Home Depot"
+          value={draft.store}
+          onChange={(event) => setDraft({ ...draft, store: event.target.value })}
+        />
         {project.steps.length > 0 ? (
           <SelectField
             label="For the step"
@@ -107,7 +118,7 @@ function SupplySheet({
         ) : null}
         <TextArea
           label="Notes"
-          hint="Where to get it, which model, a link."
+          hint="Which model, what to check, anything else."
           maxLength={2000}
           value={draft.notes}
           onChange={(event) => setDraft({ ...draft, notes: event.target.value })}
@@ -207,9 +218,10 @@ export function SuppliesSection({ project }: { project: ProjectDetailDto }) {
                     <span className="font-normal text-ink-soft"> · {supply.quantity}</span>
                   ) : null}
                 </span>
-                {stepName(supply.stepId) || supply.notes ? (
+                {stepName(supply.stepId) || supply.store || supply.notes ? (
                   <span className="line-clamp-1 text-sm text-ink-soft">
                     {[
+                      supply.store ? `At: ${storeLabel(supply.store)}` : null,
                       stepName(supply.stepId) ? `For: ${stepName(supply.stepId)}` : null,
                       supply.notes,
                     ]

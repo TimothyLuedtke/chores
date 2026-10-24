@@ -539,6 +539,8 @@ model ProjectSupply {
   name      String
   /// Free text, such as "4" or "2 m".
   quantity  String?
+  /// Where to get it: a store's name, or a link.
+  store     String?
   notes     String?
   /// What it cost or will cost, in cents.
   costCents Int?
