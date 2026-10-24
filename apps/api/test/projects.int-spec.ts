@@ -761,6 +761,80 @@ describe('projects', () => {
       .expect(400);
   });
 
+  it('search finds words inside names, notes, steps, supplies, and the log', async () => {
+    const hall = await createProject({
+      name: 'Paint the hall',
+      notes: 'Two coats of eggshell, the colour is Swiss Coffee.',
+      steps: [
+        { name: 'Tape the edges', notes: 'Blue painters tape, not the green.' },
+        { name: 'First coat' },
+      ],
+      supplies: [
+        { name: 'Paint', store: 'Home Depot', notes: 'Swiss coffee, eggshell' },
+        { name: 'Rollers' },
+      ],
+    });
+    await home.admin.client
+      .post(`/projects/${hall.id}/notes`, { text: 'Bought the blue tape at the hardware store.' })
+      .expect(201);
+    const deck = await createProject({
+      name: 'Build a deck',
+      steps: [{ name: 'Sand_it' }, { name: 'Sandxit' }],
+    });
+    await home.admin.client.patch(`/projects/${deck.id}`, { archived: true }).expect(200);
+    await home.admin.client
+      .post(`/projects/${hall.id}/copy`, { asTemplate: true, name: 'Paint any room' })
+      .expect(201);
+
+    const search = async (q: string) =>
+      (await home.admin.client.get(`/project-search?q=${encodeURIComponent(q)}`).expect(200))
+        .body as {
+        kind: string;
+        field: string;
+        title: string | null;
+        projectName: string;
+        projectArchived: boolean;
+        projectTemplate: boolean;
+        snippet: string;
+        createdAt: string | null;
+      }[];
+
+    // Every word, in any order and case, in the same field.
+    const tape = await search('TAPE blue');
+    expect(tape.map((h) => [h.kind, h.field, h.title, h.projectName])).toEqual([
+      ['step', 'notes', 'Tape the edges', 'Paint any room'],
+      ['step', 'notes', 'Tape the edges', 'Paint the hall'],
+      ['note', 'text', null, 'Paint the hall'],
+    ]);
+    expect(tape[1]?.snippet).toBe('Blue painters tape, not the green.');
+    expect(tape[2]?.createdAt).not.toBeNull();
+    expect(tape.find((h) => h.projectName === 'Paint any room')?.projectTemplate).toBe(true);
+
+    const coffee = await search('swiss coffee');
+    expect(coffee.map((h) => [h.kind, h.field, h.projectName])).toEqual([
+      ['project', 'notes', 'Paint any room'],
+      ['project', 'notes', 'Paint the hall'],
+      ['supply', 'notes', 'Paint any room'],
+      ['supply', 'notes', 'Paint the hall'],
+    ]);
+    expect((await search('home depot')).map((h) => [h.kind, h.field, h.title])).toEqual([
+      ['supply', 'store', 'Paint'],
+      ['supply', 'store', 'Paint'],
+    ]);
+    // A name match is the one hit for its record, even when the notes match too.
+    expect((await search('paint')).filter((h) => h.kind === 'supply').map((h) => h.field)).toEqual([
+      'name',
+      'name',
+    ]);
+    // Archived projects are found and marked; a LIKE wildcard is a plain character.
+    const sand = await search('sand_it');
+    expect(sand.map((h) => [h.title, h.projectArchived])).toEqual([['Sand_it', true]]);
+    expect(await search('green tape coat')).toEqual([]);
+
+    await home.admin.client.get('/project-search?q=a').expect(400);
+    await home.admin.client.get('/project-search').expect(400);
+  });
+
   it('the log is newest first, and only its writer or an admin can change an entry', async () => {
     const timberly = await home.addMember('Timberly');
     const project = await createProject({ name: 'Homelab' });

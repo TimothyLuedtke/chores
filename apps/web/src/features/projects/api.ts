@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import type {
   ComingUpStepDto,
   CopyProjectBody,
+  ProjectSearchHitDto,
   ToBuyDto,
   CreateProjectBody,
   CreateProjectNoteBody,
@@ -38,6 +39,17 @@ export function useToBuy() {
   return useQuery({
     queryKey: qk.projectsToBuy,
     queryFn: () => api.get<ToBuyDto[]>('/project-supplies/to-buy'),
+  });
+}
+
+/** Search inside projects. Asks only once there are two letters to look for. */
+export function useProjectSearch(q: string) {
+  const query = q.trim();
+  return useQuery({
+    queryKey: [...qk.projects, 'search', query],
+    queryFn: () => api.get<ProjectSearchHitDto[]>(`/project-search?q=${encodeURIComponent(query)}`),
+    enabled: query.length >= 2,
+    staleTime: 30_000,
   });
 }
 

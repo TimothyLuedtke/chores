@@ -22,6 +22,7 @@ import {
   type CreateProjectNoteBody,
   type CreateProjectSupplyBody,
   type ProjectRelatedBody,
+  type ProjectSearchQuery,
   type ProjectStatus,
   type ProjectStepEdit,
   type ProjectStepInput,
@@ -267,6 +268,14 @@ export class CopyProjectDto implements CopyProjectBody {
   @IsOptional()
   @IsBoolean()
   asTemplate?: boolean;
+}
+
+export class ProjectSearchQueryDto implements ProjectSearchQuery {
+  @Transform(trim)
+  @IsString()
+  @MinLength(2, { message: 'Search for at least two letters' })
+  @MaxLength(100)
+  q!: string;
 }
 
 export class ProjectRelatedDto implements ProjectRelatedBody {

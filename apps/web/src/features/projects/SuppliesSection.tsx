@@ -188,7 +188,11 @@ export function SuppliesSection({ project }: { project: ProjectDetailDto }) {
       ) : (
         <ul>
           {supplies.map((supply) => (
-            <li key={supply.id} className="flex items-center gap-1 border-b border-line py-1">
+            <li
+              key={supply.id}
+              id={`supply-${supply.id}`}
+              className="flex items-center gap-1 border-b border-line py-1"
+            >
               <input
                 type="checkbox"
                 aria-label={`Got ${supply.name}`}

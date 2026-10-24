@@ -102,8 +102,11 @@ export function Section({
   aside,
   children,
   className,
+  id,
 }: {
   title: string;
+  /** For linking straight to the section. */
+  id?: string;
   /** Shown at the right of the heading: a count, or a small action. */
   aside?: ReactNode;
   children: ReactNode;
@@ -111,7 +114,7 @@ export function Section({
 }) {
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className={cn('mt-8 first:mt-0', className)}>
+    <section id={id} aria-labelledby={headingId} className={cn('mt-8 first:mt-0', className)}>
       <div className="flex items-baseline justify-between gap-3 border-b-2 border-ink pb-1.5">
         <h2 id={headingId} className="text-lg">
           {title}

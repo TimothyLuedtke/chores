@@ -130,7 +130,7 @@ export function LogSection({ project }: { project: ProjectDetailDto }) {
             const author = lists.members.find((m) => m.id === note.authorMemberId);
             const mine = note.authorMemberId === member.id;
             return (
-              <li key={note.id} className="border-b border-line py-3">
+              <li key={note.id} id={`note-${note.id}`} className="border-b border-line py-3">
                 <div className="flex items-center gap-2 text-sm text-ink-soft">
                   {author ? (
                     <MemberName

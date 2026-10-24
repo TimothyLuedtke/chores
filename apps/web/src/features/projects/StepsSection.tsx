@@ -290,7 +290,7 @@ export function StepsSection({ project }: { project: ProjectDetailDto }) {
               .filter(Boolean)
               .join(' ');
             return (
-              <li key={step.id} className="border-b border-line py-1">
+              <li key={step.id} id={`step-${step.id}`} className="border-b border-line py-1">
                 <div className="flex items-center gap-1">
                   {/* A template's steps are a plan to copy: nothing to tick or time. */}
                   {project.isTemplate ? (

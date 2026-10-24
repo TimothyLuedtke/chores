@@ -291,6 +291,48 @@ test.describe('projects, at its own address', () => {
     await expect(page.getByText('2 things to get · $6.00')).toBeVisible();
   });
 
+  test('search finds words inside steps, supplies, and the log, and opens the project there', async ({
+    page,
+    household,
+  }) => {
+    const hall = (await household.admin.api.post('/projects', {
+      name: 'Paint the hall',
+      steps: [
+        { name: 'First coat' },
+        { name: 'Tape the edges', notes: 'Blue painters tape, not the green.' },
+      ],
+      supplies: [{ name: 'Paint', store: 'Home Depot', notes: 'Swiss coffee, eggshell' }],
+    })) as { id: string };
+    await household.admin.api.post(`/projects/${hall.id}/notes`, {
+      text: 'Bought the blue tape at the hardware store.',
+    });
+    await page.goto(`${PROJECTS_URL}/`);
+    await page.getByLabel('Email').fill(household.admin.email);
+    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+
+    await page.getByRole('searchbox', { name: 'Search projects' }).fill('blue tape');
+    const found = page.getByRole('list', { name: 'Found inside projects' });
+    await expect(found.getByRole('listitem')).toHaveCount(2);
+    await expect(found.getByRole('listitem').first()).toContainText('Step: Tape the edges');
+    await expect(found.locator('mark').first()).toHaveText('Blue');
+
+    await page.getByRole('searchbox', { name: 'Search projects' }).fill('swiss coffee');
+    await expect(found.getByRole('listitem')).toHaveCount(1);
+    await expect(found).toContainText('Supply: Paint');
+
+    await page.getByRole('searchbox', { name: 'Search projects' }).fill('painters');
+    await found.getByRole('link', { name: /Tape the edges/ }).click();
+    await expect(page.getByRole('heading', { name: 'Paint the hall' })).toBeVisible();
+    await expect(
+      page.locator('li[id^="step-"]').filter({ hasText: 'Tape the edges' }),
+    ).toBeFocused();
+
+    await page.goto(`${PROJECTS_URL}/`);
+    await page.getByRole('searchbox', { name: 'Search projects' }).fill('zebra stripes');
+    await expect(page.getByText('Nothing matches “zebra stripes”.')).toBeVisible();
+  });
+
   test('Chores no longer holds Projects, and old Projects links go to its address', async ({
     page,
     household,

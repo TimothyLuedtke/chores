@@ -1,6 +1,18 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import type {
   ComingUpStepDto,
+  ProjectSearchHitDto,
   ToBuyDto,
   ProjectDetailDto,
   ProjectDto,
@@ -16,6 +28,7 @@ import {
   CreateProjectNoteDto,
   CreateProjectSupplyDto,
   ProjectRelatedDto,
+  ProjectSearchQueryDto,
   ProjectStepInputDto,
   ProjectStepOrderDto,
   UpdateProjectDto,
@@ -24,6 +37,7 @@ import {
   UpdateProjectSupplyDto,
 } from './dto/projects.dto.js';
 import { ProjectPartsService } from './project-parts.service.js';
+import { ProjectSearchService } from './project-search.service.js';
 import { ProjectsService } from './projects.service.js';
 
 @Controller()
@@ -31,7 +45,17 @@ export class ProjectsController {
   constructor(
     private readonly projects: ProjectsService,
     private readonly parts: ProjectPartsService,
+    private readonly searcher: ProjectSearchService,
   ) {}
+
+  /** Search inside every project: names, notes, steps, supplies, and the log. */
+  @Get('project-search')
+  search(
+    @CurrentMember() auth: AuthContext,
+    @Query() query: ProjectSearchQueryDto,
+  ): Promise<ProjectSearchHitDto[]> {
+    return this.searcher.search(auth, query.q);
+  }
 
   // -- Projects -------------------------------------------------------------
 

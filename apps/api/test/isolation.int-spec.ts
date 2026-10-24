@@ -103,6 +103,8 @@ const LIST_ROUTES: string[] = [
   '/projects',
   '/project-steps/coming-up',
   '/project-supplies/to-buy',
+  // Searching for the other household's own words must still find nothing of theirs.
+  '/project-search?q=ZZ-OTHER-HOUSEHOLD',
   '/timers',
   '/time-entries?from=2026-01-01&to=2026-12-31',
   '/chores',

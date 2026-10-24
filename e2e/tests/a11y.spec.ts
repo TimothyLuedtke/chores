@@ -127,5 +127,11 @@ test.describe('accessibility', () => {
       await page.waitForLoadState('networkidle');
       await expectNoViolations(page);
     }
+
+    // Search results, with their marked words.
+    await page.goto(`${PROJECTS_URL}/`);
+    await page.getByRole('searchbox', { name: 'Search projects' }).fill('building router');
+    await expect(page.getByRole('list', { name: 'Found inside projects' })).toBeVisible();
+    await expectNoViolations(page);
   });
 });

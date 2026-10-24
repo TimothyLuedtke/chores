@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import {
   Archive,
   ArchiveRestore,
@@ -363,8 +363,29 @@ function LinksSection({ project }: { project: ProjectDetailDto }) {
   );
 }
 
+/**
+ * Opened at a search hit (`#step-…`, `#supply-…`, `#note-…`, `#notes`), the
+ * page scrolls there, gives it focus for screen readers, and flashes it.
+ */
+function useScrollToHit() {
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (!hash) return;
+    const target = document.getElementById(decodeURIComponent(hash.slice(1)));
+    if (!target) return;
+    target.scrollIntoView({ block: 'center' });
+    target.setAttribute('tabindex', '-1');
+    target.focus({ preventScroll: true });
+    target.animate?.(
+      [{ backgroundColor: 'var(--ochre-wash)' }, { backgroundColor: 'transparent' }],
+      { duration: 2000, easing: 'ease-out' },
+    );
+  }, [hash]);
+}
+
 function ProjectDetail({ project }: { project: ProjectDetailDto }) {
   const { today } = useSession();
+  useScrollToHit();
   const navigate = useNavigate();
   const lists = useHouseholdLists();
   const online = useOnline();
@@ -523,7 +544,7 @@ function ProjectDetail({ project }: { project: ProjectDetailDto }) {
           </Fact>
         ) : null}
       </dl>
-      <Section title="Notes">
+      <Section title="Notes" id="notes">
         <InlineNotes
           notes={project.notes}
           label={`notes for ${project.name}`}

@@ -457,6 +457,32 @@ export interface ProjectStepDto {
   trackedMinutes: number;
 }
 
+/** What a search hit is: the project itself, one of its steps or supplies, or a log entry. */
+export type ProjectSearchKind = 'project' | 'step' | 'supply' | 'note';
+
+/** One place a search matched, in a project of the household. */
+export interface ProjectSearchHitDto {
+  kind: ProjectSearchKind;
+  /** The step, supply, or log entry; the project's own ID for a project hit. */
+  id: string;
+  projectId: string;
+  projectName: string;
+  projectArchived: boolean;
+  projectTemplate: boolean;
+  /** What matched: a name, notes, where to get a supply, or a log entry's text. */
+  field: 'name' | 'notes' | 'store' | 'text';
+  /** The step's or supply's name; null for a project or a log entry. */
+  title: string | null;
+  /** A log entry's date. */
+  createdAt: ISODateTime | null;
+  /** The matching text, cut down around the first match. */
+  snippet: string;
+}
+
+export interface ProjectSearchQuery {
+  q: string;
+}
+
 /** A supply not yet got, from a project still under way. */
 export interface ToBuyDto {
   supply: ProjectSupplyDto;

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { CornerDownRight, Plus, Search } from 'lucide-react';
 import type { ProjectDto, ProjectStatus } from '@chores/shared';
@@ -13,6 +13,7 @@ import { AssistantButton } from '@/features/assistant/AssistantButton';
 import { EmptyState, Loaded, Page, PageHeader, Section } from '@/components/Page';
 import { ComingUp } from './ComingUp';
 import { PeopleStack } from './People';
+import { SearchResults } from './SearchResults';
 import { TimeButton } from './TimeButton';
 import { useTimer } from './TimerProvider';
 import { STATUS_LABELS, projectTree, timeSummary, type Branch } from './tree';
@@ -103,6 +104,12 @@ function ProjectList({ projects }: { projects: ProjectDto[] }) {
   const [params, setParams] = useSearchParams();
   const showArchived = params.get('archived') === '1';
   const [query, setQuery] = useState('');
+  // Looking inside projects waits for a pause in typing.
+  const [settled, setSettled] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(query), 250);
+    return () => clearTimeout(timer);
+  }, [query]);
 
   const shown = useMemo(
     () => projects.filter((p) => showArchived || !p.archivedAt),
@@ -160,7 +167,7 @@ function ProjectList({ projects }: { projects: ProjectDto[] }) {
           label="Search projects"
           hideLabel
           type="search"
-          placeholder="Search projects"
+          placeholder="Search projects, steps, supplies, notes"
           inputClassName="pl-10"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -168,19 +175,20 @@ function ProjectList({ projects }: { projects: ProjectDto[] }) {
       </div>
       {matches ? null : <ComingUp />}
       {matches ? (
-        matches.length === 0 ? (
-          <p className="py-4 text-ink-soft">No project matches “{query}”.</p>
-        ) : (
-          <ul aria-label="Matching projects">
-            {matches.map((project) => (
-              <ProjectRow
-                key={project.id}
-                branch={{ project, depth: 0 }}
-                sectionStatus={project.status}
-              />
-            ))}
-          </ul>
-        )
+        <>
+          {matches.length > 0 ? (
+            <ul aria-label="Matching projects">
+              {matches.map((project) => (
+                <ProjectRow
+                  key={project.id}
+                  branch={{ project, depth: 0 }}
+                  sectionStatus={project.status}
+                />
+              ))}
+            </ul>
+          ) : null}
+          <SearchResults q={settled} nameMatches={matches.length} />
+        </>
       ) : (
         sections
           .filter((section) => section.branches.length > 0)
