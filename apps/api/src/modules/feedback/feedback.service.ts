@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import type { FeedbackContextDto, FeedbackDto, FeedbackSummaryDto } from '@chores/shared';
+import type {
+  FeedbackApp,
+  FeedbackContextDto,
+  FeedbackDto,
+  FeedbackSummaryDto,
+} from '@chores/shared';
 import type { AuthContext } from '../../common/auth-context.js';
 import { Clock } from '../../common/clock.js';
 import { forbidden, notFound } from '../../common/errors.js';
@@ -36,6 +41,7 @@ function contextOf(value: Prisma.JsonValue | null): FeedbackContextDto | null {
 function toDto(row: FeedbackRow): FeedbackDto {
   return {
     id: row.id,
+    app: row.app,
     kind: row.kind,
     text: row.text,
     status: row.status,
@@ -64,9 +70,10 @@ export class FeedbackService {
     private readonly events: DomainEvents,
   ) {}
 
-  async list(auth: AuthContext): Promise<FeedbackDto[]> {
+  /** One app's feedback: each app's Feedback page lists only its own. */
+  async list(auth: AuthContext, app: FeedbackApp = 'CHORES'): Promise<FeedbackDto[]> {
     const rows = await this.prisma.feedback.findMany({
-      where: { householdId: auth.householdId },
+      where: { householdId: auth.householdId, app },
       include: WITH_NAMES,
       orderBy: { createdAt: 'desc' },
       take: MAX_LISTED,
@@ -96,6 +103,7 @@ export class FeedbackService {
       data: {
         householdId: auth.householdId,
         authorMemberId: auth.memberId,
+        app: dto.app ?? 'CHORES',
         kind: dto.kind,
         text: dto.text,
         context: context as Prisma.InputJsonValue | undefined,
@@ -158,26 +166,32 @@ export class FeedbackService {
     this.events.emit(row.householdId, 'feedback', row.id, 'deleted');
   }
 
-  /** Feedback others added or changed since the caller last opened the page. */
-  async summary(auth: AuthContext): Promise<FeedbackSummaryDto> {
+  /**
+   * One app's feedback that others added or changed since the caller last
+   * opened that app's Feedback page.
+   */
+  async summary(auth: AuthContext, app: FeedbackApp = 'CHORES'): Promise<FeedbackSummaryDto> {
     const member = await this.prisma.member.findUniqueOrThrow({
       where: { id: auth.memberId },
-      select: { feedbackSeenAt: true },
+      select: { feedbackSeenAt: true, projectsFeedbackSeenAt: true },
     });
+    const seenAt = app === 'PROJECTS' ? member.projectsFeedbackSeenAt : member.feedbackSeenAt;
     const unseen = await this.prisma.feedback.count({
       where: {
         householdId: auth.householdId,
+        app,
         lastChangedByMemberId: { not: auth.memberId },
-        ...(member.feedbackSeenAt ? { updatedAt: { gt: member.feedbackSeenAt } } : {}),
+        ...(seenAt ? { updatedAt: { gt: seenAt } } : {}),
       },
     });
     return { unseen };
   }
 
-  async markSeen(auth: AuthContext): Promise<void> {
+  async markSeen(auth: AuthContext, app: FeedbackApp = 'CHORES'): Promise<void> {
+    const now = this.clock.now();
     await this.prisma.member.update({
       where: { id: auth.memberId },
-      data: { feedbackSeenAt: this.clock.now() },
+      data: app === 'PROJECTS' ? { projectsFeedbackSeenAt: now } : { feedbackSeenAt: now },
     });
   }
 }

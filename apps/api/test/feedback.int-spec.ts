@@ -110,13 +110,12 @@ describe('Feedback', () => {
       .post('/feedback', { kind: 'NOTE', text: 'Next door' })
       .expect(201);
     await timberly.client.post('/feedback', { kind: 'NOTE', text: 'Ours' }).expect(201);
-    // The option to list every household's is gone, and asking for it changes nothing.
-    for (const path of ['/feedback', '/feedback?everyone=true']) {
-      const texts = (await tim.client.get(path).expect(200)).body.map(
-        (f: { text: string }) => f.text,
-      );
-      expect(texts).toEqual(['Ours']);
-    }
+    const texts = (await tim.client.get('/feedback').expect(200)).body.map(
+      (f: { text: string }) => f.text,
+    );
+    expect(texts).toEqual(['Ours']);
+    // The option to list every household's is gone: asking for it is refused.
+    await tim.client.get('/feedback?everyone=true').expect(400);
   });
 
   it('lets an admin set the status and reply, and nobody else', async () => {
@@ -148,6 +147,49 @@ describe('Feedback', () => {
     await timberly.client.delete(`/feedback/${mine.id}`).expect(204);
     await tim.client.delete(`/feedback/${other.id}`).expect(204);
     expect(await t.prisma.feedback.count()).toBe(0);
+  });
+
+  it('keeps Chores’ and Projects’ feedback apart, each with its own list and badge', async () => {
+    const chores = await timberly.client
+      .post('/feedback', { kind: 'SUGGESTION', text: 'Could the calendar start on Monday?' })
+      .expect(201);
+    expect(chores.body.app).toBe('CHORES');
+    const projects = await timberly.client
+      .post('/feedback', { app: 'PROJECTS', kind: 'NOTE', text: 'To buy is handy.' })
+      .expect(201);
+    expect(projects.body.app).toBe('PROJECTS');
+
+    const listOf = async (query: string) =>
+      ((await tim.client.get(`/feedback${query}`).expect(200)).body as { text: string }[]).map(
+        (f) => f.text,
+      );
+    expect(await listOf('')).toEqual(['Could the calendar start on Monday?']);
+    expect(await listOf('?app=CHORES')).toEqual(['Could the calendar start on Monday?']);
+    expect(await listOf('?app=PROJECTS')).toEqual(['To buy is handy.']);
+
+    // Each app's badge counts its own, and opening one page clears only that one.
+    const unseen = async (query: string) =>
+      (await tim.client.get(`/feedback/summary${query}`).expect(200)).body.unseen as number;
+    expect(await unseen('')).toBe(1);
+    expect(await unseen('?app=PROJECTS')).toBe(1);
+    await tim.client.post('/feedback/seen?app=PROJECTS').expect(204);
+    expect(await unseen('?app=PROJECTS')).toBe(0);
+    expect(await unseen('?app=CHORES')).toBe(1);
+    t.clock.advance(1000);
+    await tim.client.post('/feedback/seen').expect(204);
+    expect(await unseen('')).toBe(0);
+
+    // A reply on Projects' feedback lights Projects' badge only.
+    t.clock.advance(1000);
+    await tim.client.patch(`/feedback/${projects.body.id}`, { reply: 'Thanks!' }).expect(200);
+    const timberlyUnseen = async (query: string) =>
+      (await timberly.client.get(`/feedback/summary${query}`).expect(200)).body.unseen as number;
+    await timberly.client.post('/feedback/seen').expect(204);
+    expect(await timberlyUnseen('?app=PROJECTS')).toBe(1);
+    expect(await timberlyUnseen('')).toBe(0);
+
+    await tim.client.get('/feedback?app=GARDEN').expect(400);
+    await timberly.client.post('/feedback', { app: 'GARDEN', kind: 'NOTE', text: 'x' }).expect(400);
   });
 
   it('counts what others added or changed since the page was last opened', async () => {

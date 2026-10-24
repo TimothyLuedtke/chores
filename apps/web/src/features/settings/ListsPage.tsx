@@ -21,6 +21,7 @@ import { Sheet } from '@/components/Sheet';
 import { useToast } from '@/components/Toast';
 import { invalidateChoreData } from '@/features/chores/mutations';
 import { UNIT_LABELS } from '@/features/chores/labels';
+import { useApp } from '@/app/appHead';
 
 type Key = readonly unknown[];
 
@@ -234,8 +235,8 @@ function AreasSection() {
           onConfirm={() => remove.mutate(deleting.id, { onSuccess: () => setDeleting(null) })}
         >
           <p>
-            Its chores are kept and move to “No area”. Adding an area with the same name later does
-            not put them back.
+            Its chores and projects are kept and move to “No area”. Adding an area with the same
+            name later does not put them back.
           </p>
         </ConfirmSheet>
       ) : null}
@@ -326,7 +327,7 @@ function TagsSection() {
           onClose={() => setDeleting(null)}
           onConfirm={() => remove.mutate(deleting.id, { onSuccess: () => setDeleting(null) })}
         >
-          <p>It is taken off every chore that has it. The chores themselves are kept.</p>
+          <p>It is taken off every chore and project that has it. They themselves are kept.</p>
         </ConfirmSheet>
       ) : null}
     </Section>
@@ -517,19 +518,32 @@ function ProjectsMoved() {
   );
 }
 
-/** The household's own vocabulary: the lists a chore's fields are picked from. */
+/**
+ * The household's own vocabulary: the lists a chore's or project's fields are
+ * picked from. Projects shows the areas and tags it shares with Chores; the
+ * repeat presets are Chores' alone.
+ */
 export function ListsPage() {
+  const app = useApp();
   return (
     <Page>
       <PageHeader
         title="Lists"
-        lead="The areas, tags, and presets that chores and projects are sorted into. Everyone in the household can change them."
+        lead={
+          app === 'Projects'
+            ? 'The areas and tags that projects and chores are sorted into, the same in both apps. Everyone in the household can change them.'
+            : 'The areas, tags, and presets that chores and projects are sorted into. Everyone in the household can change them.'
+        }
         back={{ to: '/more', label: 'More', phoneOnly: true }}
       />
       <AreasSection />
       <TagsSection />
-      <PresetsSection />
-      <ProjectsMoved />
+      {app === 'Chores' ? (
+        <>
+          <PresetsSection />
+          <ProjectsMoved />
+        </>
+      ) : null}
     </Page>
   );
 }

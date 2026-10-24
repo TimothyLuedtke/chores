@@ -12,10 +12,13 @@ import {
   ValidateNested,
 } from 'class-validator';
 import {
+  FEEDBACK_APPS,
   FEEDBACK_KINDS,
   FEEDBACK_STATUSES,
   LIMITS,
   type CreateFeedbackBody,
+  type FeedbackApp,
+  type FeedbackAppQuery,
   type FeedbackContextBody,
   type FeedbackError,
   type FeedbackKind,
@@ -75,7 +78,18 @@ class FeedbackContextInputDto implements FeedbackContextBody {
   screen?: string | null;
 }
 
+/** Which app's feedback a request is about. Chores when left out. */
+export class FeedbackAppQueryDto implements FeedbackAppQuery {
+  @IsOptional()
+  @IsIn(FEEDBACK_APPS)
+  app?: FeedbackApp;
+}
+
 export class CreateFeedbackDto implements CreateFeedbackBody {
+  @IsOptional()
+  @IsIn(FEEDBACK_APPS)
+  app?: FeedbackApp;
+
   @IsIn(FEEDBACK_KINDS)
   kind!: FeedbackKind;
 

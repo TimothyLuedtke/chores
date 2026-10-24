@@ -119,6 +119,10 @@ test.describe('accessibility', () => {
       [`/${template.id}`, 'Homelab template'],
       ['/time', 'Time'],
       ['/to-buy', 'To buy'],
+      ['/areas', 'By area'],
+      ['/tags', 'By tag'],
+      ['/lists', 'Lists'],
+      ['/household', 'Household'],
       ['/to-buy?by=where', 'To buy'],
       ['/reports?by=time', 'Reports'],
     ] as const) {

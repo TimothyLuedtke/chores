@@ -6,6 +6,7 @@ import type {
   ChoreSort,
   ChoreStatus,
   ErrorCode,
+  FeedbackApp,
   FeedbackKind,
   FeedbackStatus,
   FrequencyClass,
@@ -1197,6 +1198,7 @@ export interface FeedbackContextDto {
 
 export interface FeedbackDto {
   id: string;
+  app: FeedbackApp;
   kind: FeedbackKind;
   text: string;
   status: FeedbackStatus;
@@ -1212,6 +1214,8 @@ export interface FeedbackDto {
 }
 
 export interface CreateFeedbackBody {
+  /** The app it is sent from. Chores when left out, as before Projects had its own. */
+  app?: FeedbackApp;
   kind: FeedbackKind;
   text: string;
   /** Problem reports only; ignored for the others. */
@@ -1223,6 +1227,11 @@ export interface UpdateFeedbackBody {
   status?: FeedbackStatus;
   /** Empty or null removes the reply. */
   reply?: string | null;
+}
+
+/** Which app's feedback to list, count, or mark seen. Chores when left out. */
+export interface FeedbackAppQuery {
+  app?: FeedbackApp;
 }
 
 export interface FeedbackSummaryDto {

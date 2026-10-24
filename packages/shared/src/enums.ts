@@ -117,6 +117,10 @@ export type CalendarEntryKind = (typeof CALENDAR_ENTRY_KINDS)[number];
 export const CALENDAR_TIMEFRAMES = ['ALL', 'NEXT_7', 'NEXT_30', 'OVERDUE'] as const;
 export type CalendarTimeframe = (typeof CALENDAR_TIMEFRAMES)[number];
 
+/** Which app feedback is about. Each app's Feedback page lists only its own. */
+export const FEEDBACK_APPS = ['CHORES', 'PROJECTS'] as const;
+export type FeedbackApp = (typeof FEEDBACK_APPS)[number];
+
 export const FEEDBACK_KINDS = ['SUGGESTION', 'PROBLEM', 'NOTE'] as const;
 export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
 

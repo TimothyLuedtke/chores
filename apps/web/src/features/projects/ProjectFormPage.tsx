@@ -10,12 +10,13 @@ import {
 import { ApiError } from '@/lib/apiClient';
 import { useHouseholdLists, useSession } from '@/lib/data';
 import { Button, ButtonLink } from '@/components/Button';
-import { Chip, Segmented } from '@/components/Choice';
+import { Segmented } from '@/components/Choice';
 import { FieldGroup, SelectField, TextArea, TextField } from '@/components/Field';
 import { ErrorNote, Loaded, Page, PageHeader } from '@/components/Page';
 import { useToast } from '@/components/Toast';
 import { useCreateProject, useProject, useUpdateProject } from './api';
 import { CopyProjectSheet } from './CopyProjectSheet';
+import { AreaPicker, TagPicker, useNewListItem, withNewListItems } from './ListPickers';
 import { PeoplePicker } from './People';
 import {
   StepsEditor,
@@ -105,15 +106,22 @@ function ProjectForm({
     ),
   );
 
-  const submit = (event: FormEvent) => {
+  const newArea = useNewListItem('area');
+  const newTag = useNewListItem('tag');
+
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
     setTouched(true);
     if (!values.name.trim() || !stepRowsValid(values.stepRows)) return;
-    onSubmit(values);
+    // An area or tag typed but never added is still meant: it is added now.
+    const withLists = await withNewListItems(values, newArea, newTag);
+    if (!withLists) return;
+    setValues(withLists);
+    onSubmit(withLists);
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-6" noValidate>
+    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-6" noValidate>
       <TextField
         label="Name"
         autoFocus={!projectId}
@@ -185,43 +193,17 @@ function ProjectForm({
           </option>
         ))}
       </SelectField>
-      <SelectField
-        label="Area"
+      <AreaPicker
         value={values.areaId}
-        onChange={(event) => set('areaId', event.target.value)}
-      >
-        <option value="">No area</option>
-        {lists.areas.map((area) => (
-          <option key={area.id} value={area.id}>
-            {area.name}
-          </option>
-        ))}
-      </SelectField>
-      {lists.tags.length > 0 ? (
-        <FieldGroup
-          legend="Tags"
-          hint="The same tags chores use, so reports can put them together."
-        >
-          <div className="flex flex-wrap gap-2">
-            {lists.tags.map((tag) => (
-              <Chip
-                key={tag.id}
-                selected={values.tagIds.includes(tag.id)}
-                onToggle={() =>
-                  set(
-                    'tagIds',
-                    values.tagIds.includes(tag.id)
-                      ? values.tagIds.filter((id) => id !== tag.id)
-                      : [...values.tagIds, tag.id],
-                  )
-                }
-              >
-                {tag.name}
-              </Chip>
-            ))}
-          </div>
-        </FieldGroup>
-      ) : null}
+        onChange={(areaId) => set('areaId', areaId)}
+        newArea={newArea}
+      />
+      <TagPicker
+        hint="The same areas and tags chores use, so reports can put them together."
+        value={values.tagIds}
+        onChange={(tagIds) => set('tagIds', tagIds)}
+        newTag={newTag}
+      />
       <FieldGroup
         legend="Dates"
         hint={

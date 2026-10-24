@@ -69,6 +69,8 @@ export const VIEW_NAV: NavItem[] = [
 /** Pages of the Projects app that are not a project's. */
 const PROJECTS_OTHER_PAGES = [
   '/time',
+  '/areas',
+  '/tags',
   '/to-buy',
   '/reports',
   '/more',
@@ -90,6 +92,12 @@ export const PROJECTS_NAV: NavItem[] = [
   { to: '/time', label: 'Time', icon: Timer },
   { to: '/to-buy', label: 'To buy', icon: ShoppingCart },
   { to: '/reports', label: 'Reports', icon: ChartColumn },
+];
+
+/** Projects' own views of the household's areas and tags. */
+export const PROJECTS_VIEW_NAV: NavItem[] = [
+  { to: '/areas', label: 'By area', icon: LayoutGrid },
+  { to: '/tags', label: 'By tag', icon: Tags },
 ];
 
 /**
@@ -215,14 +223,10 @@ function SideRail({ app }: { app: AppName }) {
           <RailLink key={item.to} item={item} app={app} />
         ))}
         <OtherAppRailLink app={app} />
-        {app === 'Chores' ? (
-          <>
-            <hr className="mx-3 my-2.5 border-line" />
-            {VIEW_NAV.map((item) => (
-              <RailLink key={item.to} item={item} app={app} />
-            ))}
-          </>
-        ) : null}
+        <hr className="mx-3 my-2.5 border-line" />
+        {(app === 'Projects' ? PROJECTS_VIEW_NAV : VIEW_NAV).map((item) => (
+          <RailLink key={item.to} item={item} app={app} />
+        ))}
         <hr className="mx-3 my-2.5 border-line" />
         {SETUP_NAV.map((item) => (
           <RailLink key={item.to} item={item} app={app} />

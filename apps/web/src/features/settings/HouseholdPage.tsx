@@ -24,10 +24,35 @@ import { Sheet } from '@/components/Sheet';
 import { TimezoneField } from '@/components/TimezoneField';
 import { useToast } from '@/components/Toast';
 import { invalidateChoreData } from '@/features/chores/mutations';
+import { useOtherApp } from '@/app/AppShell';
+import { useApp } from '@/app/appHead';
 
 const linkTo = (path: string) => `${window.location.origin}${path}`;
 
+/**
+ * Chores and Projects are one household: the same members, invite link, name,
+ * and time zone, whichever app they are changed in.
+ */
+function SharedNote() {
+  const app = useApp();
+  const other = useOtherApp(app);
+  if (!other) return null;
+  return (
+    <p className="mb-6 max-w-prose rounded-md bg-sunken px-3 py-2 text-sm text-ink-soft">
+      The same household as in {other.label}: its members, invite link, name, and time zone are
+      shared, and everyone signs in to both apps with the same account.{' '}
+      <a
+        href={`${other.href.replace(/\/$/, '')}/household`}
+        className="font-semibold text-ink underline underline-offset-4"
+      >
+        Open it in {other.label}
+      </a>
+    </p>
+  );
+}
+
 function HouseholdSection() {
+  const app = useApp();
   const { household } = useSession();
   const isAdmin = useIsAdmin();
   const queryClient = useQueryClient();
@@ -63,7 +88,9 @@ function HouseholdSection() {
           </div>
         </dl>
         <p className="mt-3 text-sm text-ink-soft">
-          An admin can change these, add members, and set the target split.
+          {app === 'Projects'
+            ? 'An admin can change these and add members.'
+            : 'An admin can change these, add members, and set the target split.'}
         </p>
       </Section>
     );
@@ -173,6 +200,7 @@ function IssuedLinkSheet({
 }
 
 function MembersSection() {
+  const app = useApp();
   const { member: me } = useSession();
   const isAdmin = useIsAdmin();
   const members = useMembers();
@@ -351,7 +379,11 @@ function MembersSection() {
         >
           <TextField
             label="Add someone who will not sign in"
-            hint="Such as a child. Others check chores off for them."
+            hint={
+              app === 'Projects'
+                ? 'Such as a child. Others name them on projects and log their time.'
+                : 'Such as a child. Others check chores off for them.'
+            }
             className="flex-1"
             maxLength={60}
             value={newName}
@@ -386,6 +418,8 @@ function MembersSection() {
             {removing.hasLogin ? (
               <li>They are signed out, and their Google Calendar connection is removed.</li>
             ) : null}
+            <li>Their project timer stops, if it is running.</li>
+            <li>They stay named on the projects and steps they were on.</li>
             <li>The household’s invite link is replaced, so the old one stops working.</li>
           </ul>
           <p>Everything they have done stays in the history and the reports.</p>
@@ -423,8 +457,8 @@ function InviteSection() {
   return (
     <Section title="Invite link">
       <p className="mt-3 max-w-prose text-ink-soft">
-        Send this to someone to let them create an account and join this household. Anyone with the
-        link can join, so replace it once everyone is in.
+        Send this to someone to let them create an account and join this household, in Chores and
+        Projects alike. Anyone with the link can join, so replace it once everyone is in.
       </p>
       <Loaded query={invite} rows={1}>
         {(data) => (
@@ -588,8 +622,8 @@ function OwnerSection() {
   return (
     <Section title="Invite another household">
       <p className="mt-3 max-w-prose text-ink-soft">
-        You run this copy of Chores, so you can let another household use it. They get their own
-        chores, members, and reports, kept apart from yours.
+        You run this copy of Chores and Projects, so you can let another household use them. They
+        get their own chores, projects, members, and reports, kept apart from yours.
       </p>
       <Button className="mt-4" pending={issue.isPending} onClick={() => issue.mutate()}>
         Make a sign-up link
@@ -607,8 +641,35 @@ function OwnerSection() {
   );
 }
 
-/** The household: its name and time zone, who is in it, and how they aim to split the work. */
+/**
+ * Projects' stand-in for the target split, which is about chores: where to
+ * set it, in Chores.
+ */
+function SplitElsewhere() {
+  const other = useOtherApp('Projects');
+  return (
+    <Section title="Target split">
+      <p className="mt-3 max-w-prose text-ink-soft">
+        The share of the household’s chore time each person aims to do is set in Chores.
+      </p>
+      {other ? (
+        <a
+          href={`${other.href.replace(/\/$/, '')}/household#split`}
+          className="mt-2 inline-block text-sm font-semibold text-celadon underline underline-offset-4"
+        >
+          Set it in Chores
+        </a>
+      ) : null}
+    </Section>
+  );
+}
+
+/**
+ * The household: its name and time zone, who is in it, and how they aim to
+ * split the work. One household for Chores and Projects alike.
+ */
 export function HouseholdPage() {
+  const app = useApp();
   const { user } = useSession();
   const isAdmin = useIsAdmin();
   const location = useLocation();
@@ -622,11 +683,12 @@ export function HouseholdPage() {
   return (
     <Page>
       <PageHeader title="Household" back={{ to: '/more', label: 'More', phoneOnly: true }} />
+      <SharedNote />
       <HouseholdSection />
       <MembersSection />
       {isAdmin ? <InviteSection /> : null}
       <div id="split" className="mt-8 scroll-mt-4">
-        <SplitSection />
+        {app === 'Projects' ? <SplitElsewhere /> : <SplitSection />}
       </div>
       {user.isAppOwner ? <OwnerSection /> : null}
     </Page>

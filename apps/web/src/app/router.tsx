@@ -148,6 +148,14 @@ const PROJECTS_ROUTES: RouteObject[] = [
   },
   { path: '/time', lazy: lazyPage(() => import('@/features/projects/TimePage'), 'TimePage') },
   {
+    path: '/areas',
+    lazy: lazyPage(() => import('@/features/projects/ProjectsByListPage'), 'ProjectsByAreaPage'),
+  },
+  {
+    path: '/tags',
+    lazy: lazyPage(() => import('@/features/projects/ProjectsByListPage'), 'ProjectsByTagPage'),
+  },
+  {
     path: '/to-buy',
     lazy: lazyPage(() => import('@/features/projects/ToBuyPage'), 'ToBuyPage'),
   },

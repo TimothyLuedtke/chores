@@ -1,4 +1,4 @@
-import { PASSWORD, PROJECTS_URL } from '../support/env.ts';
+import { BASE_URL, PASSWORD, PROJECTS_URL } from '../support/env.ts';
 import { expect, test } from '../support/fixtures.ts';
 
 test.describe('projects, at its own address', () => {
@@ -331,6 +331,134 @@ test.describe('projects, at its own address', () => {
     await page.goto(`${PROJECTS_URL}/`);
     await page.getByRole('searchbox', { name: 'Search projects' }).fill('zebra stripes');
     await expect(page.getByText('Nothing matches “zebra stripes”.')).toBeVisible();
+  });
+
+  test('new areas and tags are made from the project form and the By area page', async ({
+    page,
+    household,
+  }) => {
+    await page.goto(`${PROJECTS_URL}/`);
+    await page.getByLabel('Email').fill(household.admin.email);
+    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+
+    await page.getByRole('link', { name: 'New project' }).first().click();
+    await page.getByLabel('Name', { exact: true }).fill('Build a workbench');
+    await page.getByRole('combobox', { name: 'Area' }).selectOption({ label: 'New area…' });
+    await page.getByRole('textbox', { name: 'New area' }).fill('Workshop');
+    await page.getByRole('button', { name: 'Add area' }).click();
+    await expect(page.getByRole('combobox', { name: 'Area' })).toHaveValue(/.+/);
+    await expect(page.getByRole('combobox', { name: 'Area' }).locator('option:checked')).toHaveText(
+      'Workshop',
+    );
+    await page.getByRole('textbox', { name: 'New tag' }).fill('woodwork');
+    await page.getByRole('button', { name: 'Add tag' }).click();
+    await expect(page.getByRole('button', { name: 'woodwork', pressed: true })).toBeVisible();
+    // Typed but never added: saving adds it all the same.
+    await page.getByRole('textbox', { name: 'New tag' }).fill('Power tools');
+    await page.getByRole('button', { name: 'Add project' }).click();
+
+    await expect(page.getByRole('heading', { name: 'Build a workbench' })).toBeVisible();
+    await expect(page.getByText('Workshop · woodwork, Power tools')).toBeVisible();
+
+    await page.goto(`${PROJECTS_URL}/areas`);
+    await expect(page.getByRole('heading', { name: 'By area' })).toBeVisible();
+    const workshop = page.getByRole('region', { name: 'Workshop' });
+    await expect(workshop.getByRole('link', { name: 'Build a workbench' })).toBeVisible();
+    await page.getByLabel('New area').fill('Attic');
+    await page.getByRole('button', { name: 'Add area' }).click();
+    await expect(page.getByRole('region', { name: 'Attic' })).toContainText('Nothing under way.');
+
+    await page.goto(`${PROJECTS_URL}/tags`);
+    await expect(page.getByRole('region', { name: 'woodwork' })).toContainText('Build a workbench');
+    await expect(page.getByRole('region', { name: 'Power tools' })).toContainText(
+      'Build a workbench',
+    );
+
+    // Lists in Projects: areas and tags, without Chores' repeat presets.
+    await page.goto(`${PROJECTS_URL}/lists`);
+    await expect(page.getByRole('heading', { name: 'Areas' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Repeat presets' })).toHaveCount(0);
+  });
+
+  test('the Household page in Projects is the same household, worded for Projects', async ({
+    page,
+    household,
+    signIn,
+  }) => {
+    await page.goto(`${PROJECTS_URL}/`);
+    await page.getByLabel('Email').fill(household.admin.email);
+    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+
+    await page.goto(`${PROJECTS_URL}/household`);
+    await expect(page.getByText('The same household as in Chores')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open it in Chores' })).toHaveAttribute(
+      'href',
+      `${BASE_URL}/household`,
+    );
+    // The target split is about chores, so it is set over there.
+    await expect(page.getByRole('link', { name: 'Set it in Chores' })).toHaveAttribute(
+      'href',
+      `${BASE_URL}/household#split`,
+    );
+    await expect(page.getByText('Others name them on projects and log their time.')).toBeVisible();
+    // An invite made here joins from Projects' own address.
+    await expect(page.getByLabel('Link to join this household')).toHaveValue(
+      new RegExp(`^${PROJECTS_URL.replaceAll('.', '\\.')}/join/`),
+    );
+
+    // And Chores points back the other way.
+    await signIn(household.admin);
+    await page.goto('/household');
+    await expect(page.getByRole('link', { name: 'Open it in Projects' })).toHaveAttribute(
+      'href',
+      `${PROJECTS_URL}/household`,
+    );
+    await expect(page.getByRole('heading', { name: 'Target split' })).toBeVisible();
+  });
+
+  test('Projects keeps its own feedback, apart from Chores', async ({
+    page,
+    household,
+    signIn,
+  }) => {
+    const timberly = await household.addMember('Timberly');
+    await timberly.api.post('/feedback', {
+      kind: 'SUGGESTION',
+      text: 'Chores: start weeks on Monday',
+    });
+    await timberly.api.post('/feedback', {
+      app: 'PROJECTS',
+      kind: 'NOTE',
+      text: 'Projects: To buy is handy',
+    });
+
+    await page.goto(`${PROJECTS_URL}/`);
+    await page.getByLabel('Email').fill(household.admin.email);
+    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+
+    await page.goto(`${PROJECTS_URL}/feedback`);
+    await expect(page.getByText('Projects: To buy is handy')).toBeVisible();
+    await expect(page.getByText('Chores: start weeks on Monday')).toHaveCount(0);
+
+    // Sent from Projects, it is Projects' feedback.
+    await page.getByRole('button', { name: 'New' }).click();
+    const form = page.getByRole('dialog', { name: 'Feedback' });
+    await form.getByRole('textbox').first().fill('Projects: a Gantt view would help');
+    await form.getByRole('button', { name: 'Send' }).click();
+    await expect(page.getByText('Projects: a Gantt view would help')).toBeVisible();
+
+    // Chores lists its own, still unread there, and none of Projects'.
+    await signIn(household.admin);
+    await page.goto('/more');
+    await expect(page.getByRole('link', { name: /Feedback/ }).first()).toContainText('1');
+    await page.goto('/feedback');
+    await expect(page.getByText('Chores: start weeks on Monday')).toBeVisible();
+    await expect(page.getByText(/^Projects:/)).toHaveCount(0);
   });
 
   test('Chores no longer holds Projects, and old Projects links go to its address', async ({

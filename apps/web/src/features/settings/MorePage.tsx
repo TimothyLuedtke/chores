@@ -3,8 +3,23 @@ import { ChevronRight, LogOut } from 'lucide-react';
 import { useHouseholdLists, useSession } from '@/lib/data';
 import { Avatar } from '@/components/Avatar';
 import { Page, PageHeader } from '@/components/Page';
-import { FeedbackBadge, SETUP_NAV, VIEW_NAV, useOtherApp, useSignOut } from '@/app/AppShell';
+import {
+  FeedbackBadge,
+  PROJECTS_VIEW_NAV,
+  SETUP_NAV,
+  VIEW_NAV,
+  useOtherApp,
+  useSignOut,
+} from '@/app/AppShell';
 import { useApp } from '@/app/appHead';
+
+/** Where Projects' own pages differ from Chores'. */
+const PROJECTS_DESCRIPTIONS: Record<string, string> = {
+  '/areas': 'Projects in each part of the home, and new areas',
+  '/tags': 'Projects by the kind of work, and new tags',
+  '/lists': 'Areas and tags, shared with Chores',
+  '/household': 'Members and the invite link, shared with Chores',
+};
 
 const DESCRIPTIONS: Record<string, string> = {
   Projects: 'One-off projects, their steps, and the time they take',
@@ -48,7 +63,10 @@ export function MorePage() {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">{item.label}</span>
-                <span className="block text-sm text-ink-soft">{DESCRIPTIONS[item.to]}</span>
+                <span className="block text-sm text-ink-soft">
+                  {(app === 'Projects' ? PROJECTS_DESCRIPTIONS[item.to] : undefined) ??
+                    DESCRIPTIONS[item.to]}
+                </span>
               </span>
               {item.to === '/feedback' ? <FeedbackBadge className="shrink-0" /> : null}
               <ChevronRight aria-hidden size={18} className="shrink-0 text-ink-faint" />
@@ -93,7 +111,7 @@ export function MorePage() {
             </li>
           </ul>
         ) : null}
-        {app === 'Chores' ? group(VIEW_NAV) : null}
+        {group(app === 'Projects' ? PROJECTS_VIEW_NAV : VIEW_NAV)}
         {group(SETUP_NAV)}
       </nav>
       <button

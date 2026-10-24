@@ -21,13 +21,14 @@ import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { SelectField, TextArea } from '@/components/Field';
 import { EmptyState, ErrorNote, Loaded, Page, PageHeader, Section } from '@/components/Page';
 import { useToast } from '@/components/Toast';
-import { KINDS, STATUSES, describeVisits, isOpenStatus, timeOf } from './labels';
+import { APP } from '@/app/appHead';
+import { FEEDBACK_APP, KINDS, STATUSES, describeVisits, isOpenStatus, timeOf } from './labels';
 
 /** How many pieces of feedback others added or changed since this member last looked. */
 export function useFeedbackUnseen(): number {
   const summary = useQuery({
     queryKey: qk.feedback.summary,
-    queryFn: () => api.get<FeedbackSummaryDto>('/feedback/summary'),
+    queryFn: () => api.get<FeedbackSummaryDto>(`/feedback/summary?app=${FEEDBACK_APP}`),
     staleTime: 60_000,
   });
   return summary.data?.unseen ?? 0;
@@ -35,7 +36,7 @@ export function useFeedbackUnseen(): number {
 
 /** The open items as plain text, to paste into a conversation about fixing them. */
 export function feedbackAsText(items: FeedbackDto[]): string {
-  const lines = [`Chores feedback: ${plural(items.length, 'open item')}`, ''];
+  const lines = [`${APP} feedback: ${plural(items.length, 'open item')}`, ''];
   items.forEach((item, index) => {
     lines.push(
       `${index + 1}. [${KINDS[item.kind].label}] from ${item.authorName}, ${formatTimestamp(item.createdAt)}, ${STATUSES[item.status]}`,
@@ -237,12 +238,12 @@ export function FeedbackPage() {
 
   const list = useQuery({
     queryKey: qk.feedback.list,
-    queryFn: () => api.get<FeedbackDto[]>('/feedback'),
+    queryFn: () => api.get<FeedbackDto[]>(`/feedback?app=${FEEDBACK_APP}`),
   });
 
   // Opening the page, and anything new arriving while it is open, counts as seen.
   const seen = useMutation({
-    mutationFn: () => api.post('/feedback/seen'),
+    mutationFn: () => api.post(`/feedback/seen?app=${FEEDBACK_APP}`),
     onSuccess: () =>
       queryClient.setQueryData<FeedbackSummaryDto>(qk.feedback.summary, { unseen: 0 }),
   });
@@ -274,7 +275,9 @@ export function FeedbackPage() {
     <Page>
       <PageHeader
         title="Feedback"
-        lead="Suggestions, notes, and problems. Everyone in the household can read them."
+        lead={`Suggestions, notes, and problems about ${APP}. Everyone in the household can read them. ${
+          APP === 'Projects' ? 'Chores' : 'Projects'
+        } keeps its own.`}
         back={{ to: '/more', label: 'More', phoneOnly: true }}
         actions={
           report ? (

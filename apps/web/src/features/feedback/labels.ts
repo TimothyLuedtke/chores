@@ -1,5 +1,9 @@
 import { Bug, Lightbulb, NotebookPen } from 'lucide-react';
-import type { FeedbackKind, FeedbackStatus, FeedbackVisit } from '@chores/shared';
+import type { FeedbackApp, FeedbackKind, FeedbackStatus, FeedbackVisit } from '@chores/shared';
+import { APP } from '@/app/appHead';
+
+/** The app this page is, whose feedback it lists and sends. Each app keeps its own. */
+export const FEEDBACK_APP: FeedbackApp = APP === 'Projects' ? 'PROJECTS' : 'CHORES';
 
 export const KINDS: Record<FeedbackKind, { label: string; Icon: typeof Bug }> = {
   SUGGESTION: { label: 'Suggestion', Icon: Lightbulb },

@@ -20,7 +20,13 @@ import { STATUS_LABELS, projectTree, timeSummary, type Branch } from './tree';
 
 const SECTIONS: ProjectStatus[] = ['IN_PROGRESS', 'PLANNED', 'DONE'];
 
-function ProjectRow({ branch, sectionStatus }: { branch: Branch; sectionStatus: ProjectStatus }) {
+export function ProjectRow({
+  branch,
+  sectionStatus,
+}: {
+  branch: Branch;
+  sectionStatus: ProjectStatus;
+}) {
   const { project, depth } = branch;
   const lists = useHouseholdLists();
   const timer = useTimer();

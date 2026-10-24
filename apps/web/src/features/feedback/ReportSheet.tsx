@@ -17,7 +17,7 @@ import { TextArea } from '@/components/Field';
 import { ErrorNote } from '@/components/Page';
 import { Sheet } from '@/components/Sheet';
 import { useToast } from '@/components/Toast';
-import { KINDS, describeVisits, timeOf } from './labels';
+import { FEEDBACK_APP, KINDS, describeVisits, timeOf } from './labels';
 
 const PROMPTS: Record<FeedbackKind, { label: string; hint: string }> = {
   SUGGESTION: {
@@ -64,6 +64,7 @@ export function ReportSheet({ request, onClose }: { request: ReportRequest; onCl
   const submit = () => {
     if (!text.trim()) return;
     send.mutate({
+      app: FEEDBACK_APP,
       kind,
       text: text.trim(),
       ...(kind === 'PROBLEM'

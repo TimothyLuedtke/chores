@@ -9,9 +9,8 @@ import { formatDay } from '@/lib/dates';
 import { formatMinutes, plural } from '@/lib/describe';
 import { useOnline } from '@/lib/useOnline';
 import { Button, IconButton } from '@/components/Button';
-import { Chip } from '@/components/Choice';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
-import { FieldGroup, SelectField, TextArea, TextField } from '@/components/Field';
+import { TextArea, TextField } from '@/components/Field';
 import { ErrorNote, Section } from '@/components/Page';
 import { Sheet } from '@/components/Sheet';
 import { useToast } from '@/components/Toast';
@@ -23,6 +22,7 @@ import {
   useUpdateStep,
 } from './api';
 import { InlineNotes } from './InlineNotes';
+import { AreaPicker, TagPicker, useNewListItem, withNewListItems } from './ListPickers';
 import { StepDate } from './StepDate';
 import { parseMinutes } from './StepsEditor';
 import { PeoplePicker, PeopleStack } from './People';
@@ -57,20 +57,27 @@ function StepSheet({
     ? lists.projects.find((p) => p.id === step.subProjectId)
     : undefined;
 
-  const submit = (event: FormEvent) => {
+  const newArea = useNewListItem('area');
+  const newTag = useNewListItem('tag');
+
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!draft.name.trim() || minutes === 'invalid') return;
+    // An area or tag typed but never added is still meant: it is added now.
+    const withLists = await withNewListItems(draft, newArea, newTag);
+    if (!withLists) return;
+    setDraft(withLists);
     update.mutate(
       {
         id: step.id,
         body: {
-          name: draft.name.trim(),
-          notes: draft.notes.trim() || null,
+          name: withLists.name.trim(),
+          notes: withLists.notes.trim() || null,
           estimatedMinutes: minutes,
-          plannedOn: draft.plannedOn || null,
-          areaId: draft.areaId || null,
-          tagIds: draft.tagIds,
-          memberIds: draft.memberIds,
+          plannedOn: withLists.plannedOn || null,
+          areaId: withLists.areaId || null,
+          tagIds: withLists.tagIds,
+          memberIds: withLists.memberIds,
         },
       },
       { onSuccess: onClose },
@@ -89,7 +96,7 @@ function StepSheet({
             : undefined
         }
       >
-        <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+        <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4" noValidate>
           <TextField
             label="Name"
             maxLength={120}
@@ -126,41 +133,19 @@ function StepSheet({
             value={draft.memberIds}
             onChange={(memberIds) => setDraft({ ...draft, memberIds })}
           />
-          <SelectField
-            label="Area"
+          <AreaPicker
             hint="Leave it to count under the project's area."
+            emptyLabel="The project's"
             value={draft.areaId}
-            onChange={(event) => setDraft({ ...draft, areaId: event.target.value })}
-          >
-            <option value="">The project's</option>
-            {lists.areas.map((area) => (
-              <option key={area.id} value={area.id}>
-                {area.name}
-              </option>
-            ))}
-          </SelectField>
-          {lists.tags.length > 0 ? (
-            <FieldGroup legend="Tags" hint="None means the project's tags.">
-              <div className="flex flex-wrap gap-2">
-                {lists.tags.map((tag) => (
-                  <Chip
-                    key={tag.id}
-                    selected={draft.tagIds.includes(tag.id)}
-                    onToggle={() =>
-                      setDraft({
-                        ...draft,
-                        tagIds: draft.tagIds.includes(tag.id)
-                          ? draft.tagIds.filter((id) => id !== tag.id)
-                          : [...draft.tagIds, tag.id],
-                      })
-                    }
-                  >
-                    {tag.name}
-                  </Chip>
-                ))}
-              </div>
-            </FieldGroup>
-          ) : null}
+            onChange={(areaId) => setDraft((current) => ({ ...current, areaId }))}
+            newArea={newArea}
+          />
+          <TagPicker
+            hint="None means the project's tags."
+            value={draft.tagIds}
+            onChange={(tagIds) => setDraft((current) => ({ ...current, tagIds }))}
+            newTag={newTag}
+          />
           <div className="rounded-md bg-sunken p-3 text-sm">
             {subProject ? (
               <p>

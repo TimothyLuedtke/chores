@@ -79,6 +79,12 @@ enum SyncStatus {
   ERROR
 }
 
+/// Which app a piece of feedback is about. Each app lists only its own.
+enum FeedbackApp {
+  CHORES
+  PROJECTS
+}
+
 enum FeedbackKind {
   SUGGESTION
   PROBLEM
@@ -155,8 +161,10 @@ model Member {
   targetSharePct Int?
   isActive       Boolean    @default(true)
   createdAt      DateTime   @default(now())
-  /// When this member last opened the Feedback page. Newer changes by others make the badge.
+  /// When this member last opened Chores' Feedback page. Newer changes by others make the badge.
   feedbackSeenAt DateTime?
+  /// The same for Projects' Feedback page, which lists Projects' own feedback.
+  projectsFeedbackSeenAt DateTime?
 
   household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
   user      User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
@@ -787,6 +795,8 @@ model Feedback {
   id                    String         @id @default(uuid(7))
   householdId           String
   authorMemberId        String
+  /// The app it was sent from, and is listed in. Older feedback is Chores'.
+  app                   FeedbackApp    @default(CHORES)
   kind                  FeedbackKind
   text                  String
   status                FeedbackStatus @default(NEW)
@@ -805,5 +815,5 @@ model Feedback {
   author    Member    @relation("FeedbackAuthor", fields: [authorMemberId], references: [id], onDelete: Cascade)
   repliedBy Member?   @relation("FeedbackReplier", fields: [repliedByMemberId], references: [id], onDelete: SetNull)
 
-  @@index([householdId, updatedAt])
+  @@index([householdId, app, updatedAt])
 }

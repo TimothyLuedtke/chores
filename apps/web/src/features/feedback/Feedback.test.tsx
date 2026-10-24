@@ -12,6 +12,7 @@ import { FeedbackProvider } from './FeedbackProvider';
 
 const problem: FeedbackDto = {
   id: 'f1',
+  app: 'CHORES',
   kind: 'PROBLEM',
   text: 'Checking off the bins said it was already done',
   status: 'NEW',
@@ -68,7 +69,7 @@ describe('feedback', () => {
     sessionStorage.clear();
     vi.stubGlobal('fetch', fetchMock);
     fetchMock.mockImplementation(async (url, init) => {
-      const path = String(url);
+      const path = String(url).split('?')[0] ?? '';
       if (path.endsWith('/feedback/summary')) return json({ unseen: 0 });
       if (path.endsWith('/feedback/seen')) return new Response(null, { status: 204 });
       if (init?.method === 'POST') return json({ ...problem, id: 'new' }, 201);
@@ -120,6 +121,7 @@ describe('feedback', () => {
     const sent = requests().find((r) => r.method === 'POST');
     expect(sent?.url).toBe('/api/v1/feedback');
     expect(sent?.body).toMatchObject({
+      app: 'CHORES',
       kind: 'PROBLEM',
       text: 'The bins would not check off',
       context: {
@@ -169,9 +171,9 @@ describe('feedback', () => {
     expect(within(open).getByText('Today → Take out the bins')).toBeInTheDocument();
     expect(screen.getByText('Done in today’s update')).toBeInTheDocument();
     await waitFor(() =>
-      expect(requests().some((r) => r.url.endsWith('/feedback/seen') && r.method === 'POST')).toBe(
-        true,
-      ),
+      expect(
+        requests().some((r) => r.url.endsWith('/feedback/seen?app=CHORES') && r.method === 'POST'),
+      ).toBe(true),
     );
   });
 
