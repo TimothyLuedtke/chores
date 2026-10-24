@@ -316,6 +316,178 @@ describe('Assistant', () => {
     );
   });
 
+  describe('about projects', () => {
+    /** One projects change as the model writes it: every key present, empty when not said. */
+    const projectChange = (overrides: Record<string, unknown>) => ({
+      action: 'create_project',
+      ...Object.fromEntries(
+        [
+          'replaces',
+          'projectId',
+          'heard',
+          'name',
+          'notes',
+          'status',
+          'areaId',
+          'newAreaName',
+          'parentProjectId',
+          'targetOn',
+          'logNote',
+          'stepId',
+          'memberId',
+          'date',
+          'startTime',
+        ].map((k) => [k, '']),
+      ),
+      ...Object.fromEntries(
+        ['tagIds', 'newTagNames', 'steps', 'stepChanges', 'supplies'].map((k) => [k, []]),
+      ),
+      minutes: 0,
+      ...overrides,
+    });
+
+    it('uses its own instructions, sends the projects and the open one, and saves nothing', async () => {
+      const homelab = (
+        await tim.client
+          .post('/projects', {
+            name: 'Set up the homelab',
+            notes: 'A mini PC.',
+            steps: [{ name: 'Wire the rack', estimatedMinutes: 120 }],
+          })
+          .expect(201)
+      ).body;
+      await createChore(tim, { name: 'Vacuum' });
+      ai.answer = {
+        reply: 'Here is a plan, and the time.',
+        suggestions: ['Add estimates'],
+        changes: [
+          projectChange({
+            name: 'Build the Chores app',
+            parentProjectId: homelab.id,
+            steps: [{ name: 'Write the API', notes: '', estimatedMinutes: 600 }],
+          }),
+          projectChange({
+            action: 'update_project',
+            projectId: homelab.id,
+            stepChanges: [
+              {
+                stepId: homelab.steps[0].id,
+                name: '',
+                notes: '',
+                estimatedMinutes: 0,
+                done: 'done',
+              },
+            ],
+            logNote: 'The rack is wired.',
+          }),
+          projectChange({
+            action: 'log_time',
+            projectId: homelab.id,
+            stepId: homelab.steps[0].id,
+            minutes: 90,
+          }),
+        ],
+      };
+
+      const res = await tim.client
+        .post(
+          '/assistant/messages',
+          said('plan the chores app, and I finished the rack in an hour and a half', {
+            scope: 'projects',
+            focusProjectId: homelab.id,
+          }),
+        )
+        .expect(200);
+
+      const request = ai.requests.at(-1);
+      expect(request?.instructions).toContain("household's Projects app");
+      expect(request?.schema).toHaveProperty('properties.changes');
+      const household = ai.lastHousehold();
+      expect(household).toMatchObject({
+        today: '2026-10-07',
+        timeNow: '10:00',
+        projects: [expect.objectContaining({ id: homelab.id, name: 'Set up the homelab' })],
+        focusProject: {
+          id: homelab.id,
+          notes: 'A mini PC.',
+          steps: [expect.objectContaining({ name: 'Wire the rack', done: false })],
+        },
+      });
+      // Chores are not part of a projects conversation.
+      expect(household).not.toHaveProperty('chores');
+
+      expect(res.body.proposals.map((p: { kind: string }) => p.kind)).toEqual([
+        'create_project',
+        'update_project',
+        'log_time',
+      ]);
+      expect(res.body.proposals[1].current).toMatchObject({ id: homelab.id, stepCount: 1 });
+      expect(res.body.proposals[2]).toMatchObject({
+        projectName: 'Set up the homelab',
+        stepName: 'Wire the rack',
+        timeGuessed: true,
+        body: {
+          memberId: tim.id,
+          startedAt: '2026-10-07T13:30:00.000Z',
+          endedAt: '2026-10-07T15:00:00.000Z',
+        },
+      });
+      expect(res.body.suggestions).toEqual(['Add estimates']);
+      // Nothing was saved.
+      expect((await tim.client.get('/projects').expect(200)).body).toHaveLength(1);
+      expect(await t.prisma.timeEntry.count()).toBe(0);
+    });
+
+    it('a saved card goes through the usual endpoints', async () => {
+      const hall = (await tim.client.post('/projects', { name: 'Paint the hall' }).expect(201))
+        .body;
+      ai.answer = {
+        reply: 'Logged.',
+        suggestions: [],
+        changes: [projectChange({ action: 'log_time', projectId: hall.id, minutes: 45 })],
+      };
+      const res = await tim.client
+        .post('/assistant/messages', said('45 minutes on the hall', { scope: 'projects' }))
+        .expect(200);
+      await tim.client.post('/time-entries', res.body.proposals[0].body).expect(201);
+      const detail = (await tim.client.get(`/projects/${hall.id}`).expect(200)).body;
+      expect(detail.trackedMinutes).toBe(45);
+    });
+
+    it('never sees or names another household’s projects', async () => {
+      const other = await createHousehold(t, { name: 'Other' });
+      const theirs = (
+        await other.admin.client.post('/projects', { name: 'Their secret project' }).expect(201)
+      ).body;
+      ai.answer = {
+        reply: 'OK.',
+        suggestions: [],
+        changes: [
+          projectChange({ action: 'log_time', projectId: theirs.id, minutes: 30 }),
+          projectChange({ action: 'update_project', projectId: theirs.id, logNote: 'Mine now' }),
+          projectChange({ name: 'Inside theirs', parentProjectId: theirs.id }),
+        ],
+      };
+      const res = await tim.client
+        .post(
+          '/assistant/messages',
+          said('log it', { scope: 'projects', focusProjectId: theirs.id }),
+        )
+        .expect(200);
+      expect(res.body.proposals).toEqual([]);
+      expect(res.body.notUnderstood).toHaveLength(3);
+      const household = JSON.stringify(ai.lastHousehold());
+      expect(household).not.toContain('Their secret project');
+      expect(household).not.toContain(theirs.id);
+    });
+
+    it('rejects a scope it does not know', async () => {
+      await tim.client
+        .post('/assistant/messages', said('hello', { scope: 'everything' }))
+        .expect(400);
+    });
+  });
+
   it('limits how often one member can ask in an hour', async () => {
     const timberly = await home.addMember('Timberly');
     for (let i = 0; i < 30; i++) {

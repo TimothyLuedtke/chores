@@ -58,8 +58,22 @@ export const LIVE_ENTITIES = [
   'list',
   'household',
   'feedback',
+  'project',
+  'timer',
 ] as const;
 export type LiveEntity = (typeof LIVE_ENTITIES)[number];
+
+/** Before, during, and after. */
+export const PROJECT_STATUSES = ['PLANNED', 'IN_PROGRESS', 'DONE'] as const;
+export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
+
+/** Whether time came from a timer or was entered by hand. */
+export const TIME_ENTRY_SOURCES = ['TIMER', 'MANUAL'] as const;
+export type TimeEntrySource = (typeof TIME_ENTRY_SOURCES)[number];
+
+/** What the assistant talks about: the household's chores, or its projects. */
+export const ASSISTANT_SCOPES = ['chores', 'projects'] as const;
+export type AssistantScope = (typeof ASSISTANT_SCOPES)[number];
 
 export const LIVE_ACTIONS = ['created', 'updated', 'deleted'] as const;
 export type LiveAction = (typeof LIVE_ACTIONS)[number];
@@ -86,8 +100,16 @@ export const CHORE_SORTS = [
 ] as const;
 export type ChoreSort = (typeof CHORE_SORTS)[number];
 
-export const REPORT_GROUPS = ['area', 'tag', 'chore'] as const;
+/**
+ * How a report breaks time down. "chore" is what was done: a chore, or a
+ * project's step. "day", "week", and "month" show time over the period.
+ */
+export const REPORT_GROUPS = ['area', 'tag', 'chore', 'project', 'day', 'week', 'month'] as const;
 export type ReportGroup = (typeof REPORT_GROUPS)[number];
+
+/** Which time a report counts: checked-off chores, tracked project time, or both. */
+export const REPORT_SOURCES = ['all', 'chores', 'projects'] as const;
+export type ReportSource = (typeof REPORT_SOURCES)[number];
 
 export const CALENDAR_ENTRY_KINDS = ['DUE', 'COMPLETED', 'PROJECTED'] as const;
 export type CalendarEntryKind = (typeof CALENDAR_ENTRY_KINDS)[number];

@@ -25,11 +25,36 @@ export function BrandMark({ size = 28, className }: { size?: number; className?:
   );
 }
 
-export function Brand({ className }: { className?: string }) {
+/** Projects' mark: the same dish, holding a project's steps as staggered bars. */
+export function ProjectsMark({ size = 28, className }: { size?: number; className?: string }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 36 36"
+      aria-hidden
+      className={cn('shrink-0', className)}
+    >
+      <circle cx="18" cy="18" r="16" fill="var(--surface)" />
+      <circle cx="18" cy="18" r="16" fill="none" stroke="var(--celadon)" strokeWidth="2.5" />
+      <rect x="10" y="11.5" width="9" height="3.4" rx="1.7" fill="var(--celadon)" />
+      <rect x="13.5" y="16.3" width="10.5" height="3.4" rx="1.7" fill="var(--celadon)" />
+      <rect x="17" y="21.1" width="8.5" height="3.4" rx="1.7" fill="var(--celadon)" />
+    </svg>
+  );
+}
+
+export function Brand({
+  app = 'Chores',
+  className,
+}: {
+  app?: 'Chores' | 'Projects';
+  className?: string;
+}) {
   return (
     <span className={cn('inline-flex items-center gap-2.5', className)}>
-      <BrandMark />
-      <span className="text-xl [font-stretch:80%] font-bold tracking-tight">Chores</span>
+      {app === 'Projects' ? <ProjectsMark /> : <BrandMark />}
+      <span className="text-xl [font-stretch:80%] font-bold tracking-tight">{app}</span>
     </span>
   );
 }

@@ -21,6 +21,7 @@ import {
 import { AppConfig } from '../../config/app-config.service.js';
 import { PrismaService, type Tx } from '../../prisma/prisma.service.js';
 import { SessionService } from '../auth/session.service.js';
+import { TimeService } from '../time/time.service.js';
 import type {
   CreateAwayPeriodDto,
   TargetSplitDto,
@@ -42,6 +43,7 @@ export class HouseholdsService {
     private readonly sessions: SessionService,
     private readonly events: DomainEvents,
     private readonly emitter: EventEmitter2,
+    private readonly time: TimeService,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -145,6 +147,8 @@ export class HouseholdsService {
       throw conflict('You cannot remove yourself. Ask another admin to do it.');
     }
     let removedConnection: GoogleConnectionRemoved | null = null;
+    // Set inside the transaction, which TypeScript cannot follow.
+    let stoppedTimer = null as { id: string; projectId: string } | null;
     const affectedChoreIds = await this.prisma.$transaction(
       async (tx) => {
         await lockHousehold(tx, householdId);
@@ -179,6 +183,8 @@ export class HouseholdsService {
           await this.sessions.endAllForUser(member.userId, undefined, tx);
           await tx.passwordReset.deleteMany({ where: { userId: member.userId, usedAt: null } });
         }
+        // Their timer stops: nobody else can stop it for them.
+        stoppedTimer = await this.time.stopRunning(tx, member.id, this.clock.now());
         await tx.googleConnection.deleteMany({ where: { memberId: member.id } });
         await tx.calendarFilter.deleteMany({ where: { memberId: member.id } });
         await this.replaceInvite(tx, auth);
@@ -190,6 +196,10 @@ export class HouseholdsService {
     );
 
     this.events.emit(householdId, 'member', memberId, 'updated');
+    if (stoppedTimer) {
+      this.events.emit(householdId, 'timer', stoppedTimer.id, 'updated');
+      this.events.emit(householdId, 'project', stoppedTimer.projectId, 'updated');
+    }
     for (const choreId of affectedChoreIds) {
       this.events.emit(householdId, 'chore', choreId, 'updated');
     }

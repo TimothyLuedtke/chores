@@ -3,7 +3,6 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
-  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -20,7 +19,6 @@ import {
   type IntervalUnit,
   type NameBody,
   type UpdateAreaBody,
-  type UpdateProjectBody,
 } from '@chores/shared';
 import { IsISODate } from '../../../common/validators/is-iso-date.js';
 
@@ -82,19 +80,6 @@ export class UpdateCadencePresetDto implements Partial<CadencePresetBody> {
   @IsOptional()
   @IsIn(INTERVAL_UNITS)
   intervalUnit?: IntervalUnit;
-}
-
-export class UpdateProjectDto implements UpdateProjectBody {
-  @IsOptional()
-  @Transform(trim)
-  @IsString()
-  @MinLength(1, { message: 'Enter a name' })
-  @MaxLength(60)
-  name?: string;
-
-  @IsOptional()
-  @IsBoolean()
-  archived?: boolean;
 }
 
 export class ImportStarterChoresDto implements ImportStarterChoresBody {

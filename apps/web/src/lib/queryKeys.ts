@@ -10,7 +10,12 @@ export const qk = {
   areas: ['areas'] as const,
   tags: ['tags'] as const,
   presets: ['presets'] as const,
+  /** The list. A project's own page is under the same prefix, so both refresh together. */
   projects: ['projects'] as const,
+  projectDetail: (id: string) => ['projects', 'detail', id] as const,
+  timers: ['timers'] as const,
+  timeEntries: ['time-entries'] as const,
+  timeEntryList: (query: Record<string, unknown>) => ['time-entries', query] as const,
   starterChores: ['starter-chores'] as const,
   chores: {
     all: ['chores'] as const,
@@ -32,9 +37,8 @@ export const qk = {
   },
   reports: {
     all: ['reports'] as const,
-    history: (from: string, to: string, groupBy: string) =>
-      ['reports', 'history', from, to, groupBy] as const,
-    split: (from: string, to: string) => ['reports', 'split', from, to] as const,
+    history: (query: Record<string, unknown>) => ['reports', 'history', query] as const,
+    split: (query: Record<string, unknown>) => ['reports', 'split', query] as const,
     workload: (days: number) => ['reports', 'workload', days] as const,
   },
   google: ['google'] as const,
@@ -81,4 +85,7 @@ export const LIVE_INVALIDATIONS: Record<LiveEntity, Key[]> = {
   ],
   household: [],
   feedback: [qk.feedback.all],
+  // A project's name shows on its chores, and the chore list and calendar filter by it.
+  project: [qk.projects, qk.chores.all, qk.calendar.all, qk.reports.all],
+  timer: [qk.timers, qk.timeEntries, qk.projects, qk.reports.all],
 };

@@ -19,23 +19,44 @@ import {
   type ChoreFormValues,
 } from '@/features/chores/choreFormValues';
 import type { AssistantControls } from './AssistantProvider';
+import { ProjectCardEditor } from './ProjectCardEditor';
 import { ProposalCard } from './ProposalCard';
 import {
   bodyToForm,
   currentSuggestions,
   hasSomethingToSave,
   isOpen,
+  isProjectCard,
   newNamesOf,
   withChanges,
   type Card,
+  type ChoreCard,
 } from './conversation';
 import { useDictation } from './useDictation';
 
-const EXAMPLES = [
-  'Vacuum the living room every Saturday. Sam and I take turns.',
-  'I did the dishes last night, and Timberly took out the trash.',
-  'Move taking out the bins to Thursday nights.',
-];
+/** What each scope is for, said at the top of an empty conversation. */
+const INTRO = {
+  chores: {
+    description:
+      'Add chores, change them, or say what’s been done. Nothing is saved until you confirm it.',
+    lead: 'Describe chores to add, changes to the ones you have, or what’s been done and by whom. You’ll see each one as a card to check, adjust, and confirm. For example:',
+    examples: [
+      'Vacuum the living room every Saturday. Sam and I take turns.',
+      'I did the dishes last night, and Timberly took out the trash.',
+      'Move taking out the bins to Thursday nights.',
+    ],
+  },
+  projects: {
+    description:
+      'Plan projects, keep them up to date, write them up, and log time. Nothing is saved until you confirm it.',
+    lead: 'Describe a project to plan, what’s changed on one, what happened, or time you spent on it. You’ll see each one as a card to check, adjust, and confirm. For example:',
+    examples: [
+      'Plan painting the hall: two coats, we start next weekend.',
+      'I spent two hours on the rack last night, and it’s done.',
+      'Add four 8 TB drives at $160 each to the supplies.',
+    ],
+  },
+} as const;
 
 type EditProps<K extends Card['kind']> = {
   card: Extract<Card, { kind: K }>;
@@ -72,7 +93,22 @@ function EditCheckOff({ card, onDone, onClose }: EditProps<'complete'>) {
 }
 
 /** Opens the right form for a card: the check-off sheet, or the chore form. Saves nothing itself. */
-function EditCard({ card, onDone, onClose }: EditProps<Card['kind']>) {
+function EditCard({
+  card,
+  onDone,
+  onClose,
+}: { card: Card } & Omit<EditProps<Card['kind']>, 'card'>) {
+  if (isProjectCard(card)) {
+    return <ProjectCardEditor card={card} onDone={onDone} onClose={onClose} />;
+  }
+  return <EditChoreCard card={card} onDone={onDone} onClose={onClose} />;
+}
+
+function EditChoreCard({
+  card,
+  onDone,
+  onClose,
+}: { card: ChoreCard } & Omit<EditProps<Card['kind']>, 'card'>) {
   return card.kind === 'complete' ? (
     <EditCheckOff card={card} onDone={onDone} onClose={onClose} />
   ) : (
@@ -391,7 +427,7 @@ export function AssistantSheet({
       onOpenChange={onOpenChange}
       wide
       title="Assistant"
-      description="Add chores, change them, or say what’s been done. Nothing is saved until you confirm it."
+      description={INTRO[controls.scope].description}
       footer={
         <div className="flex w-full flex-col gap-2">
           {waiting.length > 0 ? (
@@ -423,12 +459,9 @@ export function AssistantSheet({
               <Sparkles aria-hidden size={16} className="text-cobalt" />
               What should change?
             </p>
-            <p className="mt-1 text-ink-soft">
-              Describe chores to add, changes to the ones you have, or what’s been done and by whom.
-              You’ll see each one as a card to check, adjust, and confirm. For example:
-            </p>
+            <p className="mt-1 text-ink-soft">{INTRO[controls.scope].lead}</p>
             <ul className="mt-2 flex flex-col gap-1.5">
-              {EXAMPLES.map((example) => (
+              {INTRO[controls.scope].examples.map((example) => (
                 <li key={example}>
                   <button
                     type="button"

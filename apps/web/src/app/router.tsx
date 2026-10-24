@@ -164,6 +164,52 @@ export const routes: RouteObject[] = [
                   })),
               },
               {
+                path: '/projects',
+                lazy: () =>
+                  import('@/features/projects/ProjectsListPage').then((m) => ({
+                    Component: m.ProjectsListPage,
+                  })),
+              },
+              {
+                path: '/projects/new',
+                lazy: () =>
+                  import('@/features/projects/ProjectFormPage').then((m) => ({
+                    Component: m.NewProjectPage,
+                  })),
+              },
+              {
+                path: '/projects/time',
+                lazy: () =>
+                  import('@/features/projects/TimePage').then((m) => ({ Component: m.TimePage })),
+              },
+              {
+                // Projects' own Reports tab, so the installed app stays in its scope.
+                path: '/projects/reports',
+                lazy: () =>
+                  import('@/features/reports/ReportsPage').then((m) => ({
+                    Component: m.ReportsPage,
+                  })),
+              },
+              {
+                path: '/projects/more',
+                lazy: () =>
+                  import('@/features/settings/MorePage').then((m) => ({ Component: m.MorePage })),
+              },
+              {
+                path: '/projects/:id',
+                lazy: () =>
+                  import('@/features/projects/ProjectPage').then((m) => ({
+                    Component: m.ProjectPage,
+                  })),
+              },
+              {
+                path: '/projects/:id/edit',
+                lazy: () =>
+                  import('@/features/projects/ProjectFormPage').then((m) => ({
+                    Component: m.EditProjectPage,
+                  })),
+              },
+              {
                 path: '/lists',
                 lazy: () =>
                   import('@/features/settings/ListsPage').then((m) => ({ Component: m.ListsPage })),

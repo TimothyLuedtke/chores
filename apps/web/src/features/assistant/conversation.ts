@@ -5,9 +5,11 @@ import {
   type AssistantMessageInput,
   type AssistantProposalDto,
   type AssistantReplyDto,
+  type AssistantScope,
   type ChoreDetailDto,
   type CreateChoreBody,
   type NewListNames,
+  type ProjectUpdates,
 } from '@chores/shared';
 import { hasNewNames } from './newNames';
 import { emptyChoreForm, type ChoreFormValues } from '@/features/chores/choreFormValues';
@@ -25,7 +27,25 @@ export type Card = AssistantProposalDto & {
   savedChoreId: string | null;
   /** For a check-off that was saved, the completion, so it can be undone. */
   completionId: string | null;
+  /** For a saved new project, where it now lives. */
+  savedProjectId?: string | null;
+  /** For time that was logged, the entry, so it can be undone. */
+  timeEntryId?: string | null;
 };
+
+export type ChoreCard = Extract<Card, { kind: 'create' | 'update' | 'complete' }>;
+export type ProjectCard = Extract<Card, { kind: 'create_project' | 'update_project' | 'log_time' }>;
+
+export const isProjectCard = (card: Card): card is ProjectCard =>
+  card.kind === 'create_project' || card.kind === 'update_project' || card.kind === 'log_time';
+
+/** Whether a proposed change to a project still has anything in it. */
+export const hasProjectUpdates = (updates: ProjectUpdates) =>
+  Object.keys(updates.changes).length > 0 ||
+  updates.addSteps.length > 0 ||
+  updates.stepChanges.length > 0 ||
+  updates.addSupplies.length > 0 ||
+  Boolean(updates.logNote);
 
 export interface Turn {
   id: string;
@@ -49,12 +69,14 @@ export interface Conversation {
 export const EMPTY: Conversation = { turns: [], cards: {} };
 
 const KEY = 'chores.assistant-conversation';
+/** Each scope has a conversation of its own. Chores keeps the key it always had. */
+const keyFor = (scope: AssistantScope) => (scope === 'chores' ? KEY : `${KEY}.${scope}`);
 
 // Kept for this tab only, so it survives a reload or a trip to another page.
 // Storage can be missing or full; the conversation then lasts until a reload.
-export function loadConversation(): Conversation {
+export function loadConversation(scope: AssistantScope = 'chores'): Conversation {
   try {
-    const raw = sessionStorage.getItem(KEY);
+    const raw = sessionStorage.getItem(keyFor(scope));
     if (!raw) return EMPTY;
     const saved = JSON.parse(raw) as Conversation;
     // Turns kept from before suggestions existed have none.
@@ -67,10 +89,13 @@ export function loadConversation(): Conversation {
   }
 }
 
-export function saveConversation(conversation: Conversation): void {
+export function saveConversation(
+  conversation: Conversation,
+  scope: AssistantScope = 'chores',
+): void {
   try {
-    if (conversation.turns.length === 0) sessionStorage.removeItem(KEY);
-    else sessionStorage.setItem(KEY, JSON.stringify(conversation));
+    if (conversation.turns.length === 0) sessionStorage.removeItem(keyFor(scope));
+    else sessionStorage.setItem(keyFor(scope), JSON.stringify(conversation));
   } catch {
     // Nothing to do: see above.
   }
@@ -112,7 +137,11 @@ export const isOpen = (card: Card) => card.status === 'pending';
 
 /** A change with nothing left in it has nothing to save. */
 export const hasSomethingToSave = (card: Card) =>
-  !(card.kind === 'update' && Object.keys(card.changes).length === 0 && !hasNewNames(card));
+  card.kind === 'update'
+    ? Object.keys(card.changes).length > 0 || hasNewNames(card)
+    : card.kind === 'update_project'
+      ? hasProjectUpdates(card.updates) || hasNewNames(card)
+      : true;
 
 /**
  * What to send with the next message: the latest turns, as many as fit the
@@ -149,6 +178,18 @@ export function requestFor(conversation: Conversation): {
           };
         case 'complete':
           return { id: card.id, kind: 'complete', choreId: card.choreId, body: card.body };
+        case 'create_project':
+          return { id: card.id, kind: 'create_project', body: card.body, ...newNamesOf(card) };
+        case 'update_project':
+          return {
+            id: card.id,
+            kind: 'update_project',
+            projectId: card.projectId,
+            updates: card.updates,
+            ...newNamesOf(card),
+          };
+        case 'log_time':
+          return { id: card.id, kind: 'log_time', projectId: card.projectId, body: card.body };
       }
     });
   return { messages, drafts };
@@ -167,6 +208,8 @@ export function withReply(conversation: Conversation, reply: AssistantReplyDto):
       edited: false,
       savedChoreId: null,
       completionId: null,
+      savedProjectId: null,
+      timeEntryId: null,
     };
   }
   const turn: Turn = {

@@ -1,9 +1,11 @@
 import type { ComponentType } from 'react';
-import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router';
+import { Link, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   CalendarDays,
   ChartColumn,
+  ChartGantt,
+  Timer,
   Ellipsis,
   LayoutGrid,
   ListChecks,
@@ -29,6 +31,9 @@ import { AssistantProvider } from '@/features/assistant/AssistantProvider';
 import { FeedbackProvider } from '@/features/feedback/FeedbackProvider';
 import { useFeedbackUnseen } from '@/features/feedback/FeedbackPage';
 import { ChoreActionsProvider } from '@/features/chores/ChoreActions';
+import { TimerBar } from '@/features/projects/TimerBar';
+import { TimerProvider } from '@/features/projects/TimerProvider';
+import { useAppHead, type AppName } from './appHead';
 import { useAppUpdate } from './pwa';
 
 interface NavItem {
@@ -36,7 +41,16 @@ interface NavItem {
   label: string;
   icon: ComponentType<{ size?: number; 'aria-hidden'?: boolean; strokeWidth?: number }>;
   end?: boolean;
+  /** When the link counts as current, if not simply its own address. */
+  current?: (pathname: string) => boolean;
 }
+
+const isCurrent = (item: NavItem, pathname: string) =>
+  item.current
+    ? item.current(pathname)
+    : item.end
+      ? pathname === item.to
+      : pathname === item.to || pathname.startsWith(`${item.to}/`);
 
 export const MAIN_NAV: NavItem[] = [
   { to: '/', label: 'Today', icon: Sun, end: true },
@@ -50,6 +64,29 @@ export const VIEW_NAV: NavItem[] = [
   { to: '/tags', label: 'By tag', icon: Tags },
   { to: '/as-needed', label: 'As needed', icon: Sparkles },
 ];
+
+const PROJECTS_OWN_PAGES = ['/projects/time', '/projects/reports', '/projects/more'];
+
+/** Projects' own tabs. Every Projects screen stays under /projects/, its installed scope. */
+export const PROJECTS_NAV: NavItem[] = [
+  {
+    to: '/projects',
+    label: 'Projects',
+    icon: ChartGantt,
+    // A project's own page is part of this tab.
+    current: (pathname) =>
+      (pathname === '/projects' || pathname.startsWith('/projects/')) &&
+      !PROJECTS_OWN_PAGES.some((page) => pathname.startsWith(page)),
+  },
+  { to: '/projects/time', label: 'Time', icon: Timer },
+  { to: '/projects/reports', label: 'Reports', icon: ChartColumn },
+];
+
+/** Each app's way to the other. */
+export const OTHER_APP: Record<AppName, NavItem> = {
+  Chores: { to: '/projects', label: 'Projects', icon: ChartGantt },
+  Projects: { to: '/', label: 'Chores', icon: ListChecks },
+};
 
 export const SETUP_NAV: NavItem[] = [
   { to: '/lists', label: 'Lists', icon: Layers },
@@ -102,47 +139,57 @@ export function useSignOut() {
   });
 }
 
-function RailLink({ item }: { item: NavItem }) {
+function RailLink({ item, app }: { item: NavItem; app: AppName }) {
   const Icon = item.icon;
+  const { pathname } = useLocation();
+  const active = isCurrent(item, pathname);
   return (
-    <NavLink
+    <Link
       to={item.to}
-      end={item.end}
-      className={({ isActive }) =>
-        cn(
-          'flex h-10 items-center gap-3 rounded-md px-3 text-[0.9375rem] font-medium',
-          isActive ? 'bg-cobalt-wash text-cobalt' : 'text-ink-soft hover:bg-sunken hover:text-ink',
-        )
-      }
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'flex h-10 items-center gap-3 rounded-md px-3 text-[0.9375rem] font-medium',
+        active
+          ? app === 'Projects'
+            ? 'bg-celadon-wash text-celadon'
+            : 'bg-cobalt-wash text-cobalt'
+          : 'text-ink-soft hover:bg-sunken hover:text-ink',
+      )}
     >
       <Icon aria-hidden size={18} />
       {item.label}
       {item.to === '/feedback' ? <FeedbackBadge className="ml-auto" /> : null}
-    </NavLink>
+    </Link>
   );
 }
 
-function SideRail() {
+function SideRail({ app }: { app: AppName }) {
   const { member, household } = useSession();
   const { members } = useHouseholdLists();
   const signOut = useSignOut();
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-line bg-surface lg:flex">
       <div className="px-5 pt-6 pb-5">
-        <Brand />
+        <Brand app={app} />
         <p className="mt-1.5 truncate text-sm text-ink-soft">{household.name}</p>
       </div>
       <nav aria-label="Main" className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2.5">
-        {MAIN_NAV.map((item) => (
-          <RailLink key={item.to} item={item} />
+        {(app === 'Projects' ? PROJECTS_NAV : MAIN_NAV).map((item) => (
+          <RailLink key={item.to} item={item} app={app} />
         ))}
         <hr className="mx-3 my-2.5 border-line" />
-        {VIEW_NAV.map((item) => (
-          <RailLink key={item.to} item={item} />
-        ))}
+        <RailLink item={OTHER_APP[app]} app={app} />
+        {app === 'Chores' ? (
+          <>
+            <hr className="mx-3 my-2.5 border-line" />
+            {VIEW_NAV.map((item) => (
+              <RailLink key={item.to} item={item} app={app} />
+            ))}
+          </>
+        ) : null}
         <hr className="mx-3 my-2.5 border-line" />
         {SETUP_NAV.map((item) => (
-          <RailLink key={item.to} item={item} />
+          <RailLink key={item.to} item={item} app={app} />
         ))}
       </nav>
       <div className="flex items-center gap-2.5 border-t border-line px-4 py-3">
@@ -162,15 +209,18 @@ function SideRail() {
   );
 }
 
-function TabBar() {
+function TabBar({ app }: { app: AppName }) {
   const location = useLocation();
-  const moreActive = MORE_PATHS.some(
-    (path) => location.pathname === path || location.pathname.startsWith(`${path}/`),
-  );
+  const moreActive =
+    app === 'Projects'
+      ? location.pathname === '/projects/more'
+      : MORE_PATHS.some(
+          (path) => location.pathname === path || location.pathname.startsWith(`${path}/`),
+        );
   const tab = (active: boolean) =>
     cn(
       'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-semibold',
-      active ? 'text-cobalt' : 'text-ink-faint',
+      active ? (app === 'Projects' ? 'text-celadon' : 'text-cobalt') : 'text-ink-faint',
     );
   return (
     <nav
@@ -178,26 +228,27 @@ function TabBar() {
       className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface lg:hidden"
     >
       <div className="mx-auto flex max-w-xl">
-        {MAIN_NAV.map((item) => {
+        {(app === 'Projects' ? PROJECTS_NAV : MAIN_NAV).map((item) => {
           const Icon = item.icon;
+          const active = isCurrent(item, location.pathname);
           return (
-            <NavLink
+            <Link
               key={item.to}
               to={item.to}
-              end={item.end}
-              className={({ isActive }) => tab(isActive)}
+              className={tab(active)}
+              aria-current={active ? 'page' : undefined}
             >
-              {({ isActive }) => (
-                <>
-                  <Icon aria-hidden size={22} strokeWidth={isActive ? 2.4 : 1.9} />
-                  {item.label}
-                </>
-              )}
-            </NavLink>
+              <Icon aria-hidden size={22} strokeWidth={active ? 2.4 : 1.9} />
+              {item.label}
+            </Link>
           );
         })}
-        {/* A plain link: "More" also stands for the screens reached through it. */}
-        <Link to="/more" className={tab(moreActive)} aria-current={moreActive ? 'page' : undefined}>
+        {/* "More" also stands for the screens reached through it. */}
+        <Link
+          to={app === 'Projects' ? '/projects/more' : '/more'}
+          className={tab(moreActive)}
+          aria-current={moreActive ? 'page' : undefined}
+        >
           <span className="relative">
             <Ellipsis aria-hidden size={22} strokeWidth={moreActive ? 2.4 : 1.9} />
             <FeedbackBadge className="absolute -top-1.5 -right-3 min-w-4 px-1 text-[0.625rem]" />
@@ -241,25 +292,29 @@ function Banners() {
 
 /** The frame around every signed-in screen: navigation, banners, and the page itself. */
 export function AppShell() {
+  const app = useAppHead();
   return (
     <ChoreActionsProvider>
       <FeedbackProvider>
         <AssistantProvider>
-          <div className="min-h-dvh lg:pl-60">
-            <a
-              href="#main"
-              className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:shadow-sheet"
-            >
-              Skip to content
-            </a>
-            <SideRail />
-            <Banners />
-            <main id="main" className="pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
-              <Outlet />
-            </main>
-            <TabBar />
-            <ScrollRestoration />
-          </div>
+          <TimerProvider>
+            <div className="min-h-dvh lg:pl-60">
+              <a
+                href="#main"
+                className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:shadow-sheet"
+              >
+                Skip to content
+              </a>
+              <SideRail app={app} />
+              <Banners />
+              <main id="main" className="pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
+                <Outlet />
+                <TimerBar />
+              </main>
+              <TabBar app={app} />
+              <ScrollRestoration />
+            </div>
+          </TimerProvider>
         </AssistantProvider>
       </FeedbackProvider>
     </ChoreActionsProvider>

@@ -1,0 +1,369 @@
+import { createTestApp, type TestApp } from './support/app.js';
+import { createChore, createHousehold, type TestHousehold } from './support/factory.js';
+
+describe('projects', () => {
+  let t: TestApp;
+  let home: TestHousehold;
+
+  beforeAll(async () => {
+    t = await createTestApp();
+  });
+  afterAll(async () => {
+    await t.close();
+  });
+  beforeEach(async () => {
+    await t.resetDb();
+    home = await createHousehold(t);
+  });
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  async function createProject(body: Record<string, unknown>): Promise<any> {
+    const res = await home.admin.client.post('/projects', body);
+    if (res.status !== 201) {
+      throw new Error(`Creating a project failed: ${res.status} ${JSON.stringify(res.body)}`);
+    }
+    return res.body;
+  }
+
+  async function listIds() {
+    const areas = (await home.admin.client.get('/areas').expect(200)).body;
+    const tags = (await home.admin.client.get('/tags').expect(200)).body;
+    return { area: areas[0].id as string, tag: tags[0].id as string, tag2: tags[1].id as string };
+  }
+
+  it('a project is made with its steps and supplies, and adds up what is planned', async () => {
+    const { area, tag } = await listIds();
+    const project = await createProject({
+      name: ' Set up the homelab ',
+      notes: 'A mini PC under the desk.',
+      areaId: area,
+      tagIds: [tag],
+      targetOn: '2026-12-01',
+      steps: [
+        { name: 'Install Ubuntu', estimatedMinutes: 60 },
+        { name: 'Wire the network', estimatedMinutes: 90, tagIds: [tag] },
+        { name: 'Celebrate' },
+      ],
+      supplies: [{ name: '8 TB drive', quantity: '4', costCents: 15999 }],
+    });
+
+    expect(project).toMatchObject({
+      name: 'Set up the homelab',
+      notes: 'A mini PC under the desk.',
+      status: 'PLANNED',
+      areaId: area,
+      tagIds: [tag],
+      targetOn: '2026-12-01',
+      startedOn: null,
+      stepCount: 3,
+      stepsDone: 0,
+      plannedMinutes: 150,
+      parentProjectId: null,
+      relatedProjectIds: [],
+      chores: [],
+      log: [],
+    });
+    expect(
+      project.steps.map((s: { name: string; position: number }) => [s.name, s.position]),
+    ).toEqual([
+      ['Install Ubuntu', 0],
+      ['Wire the network', 1],
+      ['Celebrate', 2],
+    ]);
+    expect(project.steps[1].tagIds).toEqual([tag]);
+    expect(project.supplies[0]).toMatchObject({
+      name: '8 TB drive',
+      quantity: '4',
+      costCents: 15999,
+      have: false,
+    });
+
+    const list = await home.admin.client.get('/projects').expect(200);
+    expect(list.body).toHaveLength(1);
+    expect(list.body[0]).not.toHaveProperty('steps');
+    expect(list.body[0]).toMatchObject({ id: project.id, plannedMinutes: 150 });
+  });
+
+  it('status fills in the start and finish dates, which can be changed', async () => {
+    const project = await createProject({ name: 'Paint the hall' });
+    const started = await home.admin.client
+      .patch(`/projects/${project.id}`, { status: 'IN_PROGRESS' })
+      .expect(200);
+    expect(started.body).toMatchObject({ startedOn: '2026-10-07', finishedOn: null });
+
+    t.clock.set('2026-10-12');
+    const done = await home.admin.client
+      .patch(`/projects/${project.id}`, { status: 'DONE' })
+      .expect(200);
+    expect(done.body).toMatchObject({ startedOn: '2026-10-07', finishedOn: '2026-10-12' });
+
+    const fixed = await home.admin.client
+      .patch(`/projects/${project.id}`, { startedOn: '2026-10-05' })
+      .expect(200);
+    expect(fixed.body).toMatchObject({ startedOn: '2026-10-05', finishedOn: '2026-10-12' });
+
+    const backwards = await home.admin.client
+      .patch(`/projects/${project.id}`, { finishedOn: '2026-10-01' })
+      .expect(400);
+    expect(backwards.body.details[0].field).toBe('finishedOn');
+  });
+
+  it('projects sit inside one another, without loops or endless depth', async () => {
+    const homelab = await createProject({ name: 'Set up the homelab' });
+    const chores = await createProject({
+      name: 'Build the Chores app',
+      parentProjectId: homelab.id,
+    });
+    const projects = await createProject({ name: 'Add Projects', parentProjectId: chores.id });
+    expect(projects.parentProjectId).toBe(chores.id);
+
+    const loop = await home.admin.client
+      .patch(`/projects/${homelab.id}`, { parentProjectId: projects.id })
+      .expect(400);
+    expect(loop.body.details[0].field).toBe('parentProjectId');
+    await home.admin.client
+      .patch(`/projects/${homelab.id}`, { parentProjectId: homelab.id })
+      .expect(400);
+
+    // Six levels at most, counting the top.
+    let parent = projects.id;
+    for (const name of ['Four', 'Five', 'Six']) {
+      parent = (await createProject({ name, parentProjectId: parent })).id;
+    }
+    await home.admin.client
+      .post('/projects', { name: 'Seven', parentProjectId: parent })
+      .expect(400);
+
+    // Standing alone again.
+    const alone = await home.admin.client
+      .patch(`/projects/${chores.id}`, { parentProjectId: null })
+      .expect(200);
+    expect(alone.body.parentProjectId).toBeNull();
+  });
+
+  it("a step can become a project of its own, inside the step's project", async () => {
+    const { area, tag } = await listIds();
+    const homelab = await createProject({
+      name: 'Set up the homelab',
+      areaId: area,
+      tagIds: [tag],
+      steps: [{ name: 'Build the Chores app', notes: 'NestJS and React', estimatedMinutes: 600 }],
+    });
+    const stepId = homelab.steps[0].id;
+
+    const res = await home.admin.client.post(`/project-steps/${stepId}/sub-project`).expect(201);
+    expect(res.body).toMatchObject({
+      name: 'Build the Chores app',
+      notes: 'NestJS and React',
+      parentProjectId: homelab.id,
+      parentStepId: stepId,
+      areaId: area,
+      tagIds: [tag],
+      status: 'PLANNED',
+    });
+    const after = await home.admin.client.get(`/projects/${homelab.id}`).expect(200);
+    expect(after.body.steps[0]).toMatchObject({ subProjectId: res.body.id, estimatedMinutes: 600 });
+
+    await home.admin.client.post(`/project-steps/${stepId}/sub-project`).expect(409);
+
+    // Moving the child out of the homelab unlinks the step.
+    await home.admin.client
+      .patch(`/projects/${res.body.id}`, { parentProjectId: null })
+      .expect(200);
+    const unlinked = await home.admin.client.get(`/projects/${homelab.id}`).expect(200);
+    expect(unlinked.body.steps[0].subProjectId).toBeNull();
+
+    // An existing project with no parent can fill the step, and moves inside.
+    const linked = await home.admin.client
+      .patch(`/project-steps/${stepId}`, { subProjectId: res.body.id })
+      .expect(200);
+    expect(linked.body.subProjectId).toBe(res.body.id);
+    const moved = await home.admin.client.get(`/projects/${res.body.id}`).expect(200);
+    expect(moved.body).toMatchObject({ parentProjectId: homelab.id, parentStepId: stepId });
+
+    // A project inside something else cannot.
+    const garden = await createProject({ name: 'Garden' });
+    const shed = await createProject({ name: 'Build a shed', parentProjectId: garden.id });
+    const other = await home.admin.client
+      .post(`/projects/${homelab.id}/steps`, { name: 'Another' })
+      .expect(201);
+    await home.admin.client
+      .patch(`/project-steps/${other.body.id}`, { subProjectId: shed.id })
+      .expect(400);
+    // Nor one that already fills a step.
+    await home.admin.client
+      .patch(`/project-steps/${other.body.id}`, { subProjectId: res.body.id })
+      .expect(409);
+  });
+
+  it('steps are added, changed, ticked, reordered, and removed', async () => {
+    const { tag, tag2 } = await listIds();
+    const project = await createProject({ name: 'Garage', steps: [{ name: 'Empty it' }] });
+    const added = await home.admin.client
+      .post(`/projects/${project.id}/steps`, { name: 'Sweep', estimatedMinutes: 20, tagIds: [tag] })
+      .expect(201);
+    expect(added.body).toMatchObject({ name: 'Sweep', position: 1, done: false });
+
+    t.clock.set('2026-10-08T18:00:00Z');
+    const ticked = await home.admin.client
+      .patch(`/project-steps/${added.body.id}`, {
+        done: true,
+        notes: 'Under the bench too',
+        tagIds: [tag2],
+      })
+      .expect(200);
+    expect(ticked.body.doneAt).toMatch(/^2026-10-08T18:00/);
+    expect(ticked.body).toMatchObject({
+      done: true,
+      doneByMemberId: home.admin.id,
+      notes: 'Under the bench too',
+      tagIds: [tag2],
+    });
+    // Ticking again keeps the first time.
+    t.clock.set('2026-10-09');
+    const again = await home.admin.client
+      .patch(`/project-steps/${added.body.id}`, { done: true })
+      .expect(200);
+    expect(again.body.doneAt).toBe(ticked.body.doneAt);
+
+    const reordered = await home.admin.client
+      .put(`/projects/${project.id}/steps/order`, {
+        stepIds: [added.body.id, project.steps[0].id],
+      })
+      .expect(200);
+    expect(reordered.body.map((s: { name: string }) => s.name)).toEqual(['Sweep', 'Empty it']);
+    await home.admin.client
+      .put(`/projects/${project.id}/steps/order`, { stepIds: [added.body.id] })
+      .expect(400);
+
+    const summary = (await home.admin.client.get('/projects').expect(200)).body[0];
+    expect(summary).toMatchObject({ stepCount: 2, stepsDone: 1, plannedMinutes: 20 });
+
+    await home.admin.client.delete(`/project-steps/${added.body.id}`).expect(204);
+    await home.admin.client.delete(`/project-steps/${added.body.id}`).expect(404);
+  });
+
+  it('supplies can be tied to a step of the same project and ticked as got', async () => {
+    const project = await createProject({ name: 'Shelves', steps: [{ name: 'Drill' }] });
+    const other = await createProject({ name: 'Other', steps: [{ name: 'Elsewhere' }] });
+    const supply = await home.admin.client
+      .post(`/projects/${project.id}/supplies`, {
+        name: 'Wall plugs',
+        quantity: '12',
+        stepId: project.steps[0].id,
+      })
+      .expect(201);
+    expect(supply.body).toMatchObject({ stepId: project.steps[0].id, position: 0, have: false });
+
+    await home.admin.client
+      .post(`/projects/${project.id}/supplies`, { name: 'Wrong', stepId: other.steps[0].id })
+      .expect(404);
+
+    const got = await home.admin.client
+      .patch(`/project-supplies/${supply.body.id}`, { have: true, costCents: 450 })
+      .expect(200);
+    expect(got.body).toMatchObject({ have: true, costCents: 450 });
+
+    // Removing the step keeps the supply, on the project.
+    await home.admin.client.delete(`/project-steps/${project.steps[0].id}`).expect(204);
+    const detail = await home.admin.client.get(`/projects/${project.id}`).expect(200);
+    expect(detail.body.supplies[0]).toMatchObject({ name: 'Wall plugs', stepId: null });
+
+    await home.admin.client.delete(`/project-supplies/${supply.body.id}`).expect(204);
+  });
+
+  it('the log is newest first, and only its writer or an admin can change an entry', async () => {
+    const timberly = await home.addMember('Timberly');
+    const project = await createProject({ name: 'Homelab' });
+    const first = await timberly.client
+      .post(`/projects/${project.id}/notes`, { text: 'Ordered the mini PC.' })
+      .expect(201);
+    t.clock.set('2026-10-09');
+    await home.admin.client
+      .post(`/projects/${project.id}/notes`, { text: 'It arrived.' })
+      .expect(201);
+
+    const detail = await home.admin.client.get(`/projects/${project.id}`).expect(200);
+    expect(detail.body.log.map((n: { text: string }) => n.text)).toEqual([
+      'It arrived.',
+      'Ordered the mini PC.',
+    ]);
+    expect(detail.body.log[1].authorMemberId).toBe(timberly.id);
+
+    const edited = await timberly.client
+      .patch(`/project-notes/${first.body.id}`, { text: 'Ordered the HX99G.' })
+      .expect(200);
+    expect(edited.body.editedAt).not.toBeNull();
+
+    const tims = detail.body.log[0].id;
+    await timberly.client.patch(`/project-notes/${tims}`, { text: 'Mine now' }).expect(403);
+    await timberly.client.delete(`/project-notes/${tims}`).expect(403);
+    // The admin can tidy anyone's entry.
+    await home.admin.client.delete(`/project-notes/${first.body.id}`).expect(204);
+    await home.admin.client.post(`/projects/${project.id}/notes`, { text: '  ' }).expect(400);
+  });
+
+  it('related projects link both ways and never to themselves', async () => {
+    const a = await createProject({ name: 'Homelab' });
+    const b = await createProject({ name: 'Chores app' });
+    const c = await createProject({ name: 'Garden' });
+
+    const res = await home.admin.client
+      .put(`/projects/${b.id}/related`, { projectIds: [a.id, c.id] })
+      .expect(200);
+    expect(res.body.relatedProjectIds).toEqual([a.id, c.id].sort());
+    expect((await home.admin.client.get(`/projects/${a.id}`)).body.relatedProjectIds).toEqual([
+      b.id,
+    ]);
+
+    await home.admin.client.put(`/projects/${a.id}/related`, { projectIds: [] }).expect(200);
+    expect((await home.admin.client.get(`/projects/${b.id}`)).body.relatedProjectIds).toEqual([
+      c.id,
+    ]);
+    await home.admin.client.put(`/projects/${a.id}/related`, { projectIds: [a.id] }).expect(400);
+    await home.admin.client
+      .put(`/projects/${a.id}/related`, { projectIds: [c.id, c.id] })
+      .expect(400);
+  });
+
+  it('projects are archived, not deleted, and their chores keep the link', async () => {
+    const project = await createProject({ name: 'Garage clear-out' });
+    expect(project.archivedAt).toBeNull();
+    const task = await createChore(home.admin, {
+      name: 'Sort the shelves',
+      repeatKind: 'ONE_TIME',
+      projectId: project.id,
+    });
+    const detail = await home.admin.client.get(`/projects/${project.id}`).expect(200);
+    expect(detail.body.chores).toEqual([
+      { id: task.id, name: 'Sort the shelves', archived: false },
+    ]);
+
+    await home.admin.client.delete(`/projects/${project.id}`).expect(204);
+    const list = await home.admin.client.get('/projects').expect(200);
+    expect(list.body[0].archivedAt).not.toBeNull();
+    expect((await home.admin.client.get(`/chores/${task.id}`).expect(200)).body.projectId).toBe(
+      project.id,
+    );
+
+    const restored = await home.admin.client
+      .patch(`/projects/${project.id}`, { archived: false, name: 'Garage' })
+      .expect(200);
+    expect(restored.body).toMatchObject({ name: 'Garage', archivedAt: null });
+  });
+
+  it('checks names, areas, tags, and parents', async () => {
+    await home.admin.client.post('/projects', { name: '' }).expect(400);
+    await home.admin.client.post('/projects', { name: 'X', status: 'SOMEDAY' }).expect(400);
+    await home.admin.client.post('/projects', { name: 'X', areaId: 'nope' }).expect(404);
+    await home.admin.client.post('/projects', { name: 'X', tagIds: ['nope'] }).expect(404);
+    await home.admin.client
+      .post('/projects', { name: 'X', steps: [{ name: 'Y', tagIds: ['nope'] }] })
+      .expect(404);
+    await home.admin.client.post('/projects', { name: 'X', parentProjectId: 'nope' }).expect(404);
+    await home.admin.client
+      .post('/projects', { name: 'X', steps: [{ name: 'Y', estimatedMinutes: -1 }] })
+      .expect(400);
+    expect((await home.admin.client.get('/projects').expect(200)).body).toEqual([]);
+  });
+});

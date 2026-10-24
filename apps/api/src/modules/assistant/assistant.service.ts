@@ -1,11 +1,13 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   LIMITS,
+  type AssistantMessageInput,
   type AssistantProposalDto,
   type AssistantReplyDto,
   type AssistantRequestBody,
   type AssistantStatusDto,
   type ChoreDto,
+  type ProjectDetailDto,
 } from '@chores/shared';
 import type { AuthContext } from '../../common/auth-context.js';
 import { Clock } from '../../common/clock.js';
@@ -13,8 +15,11 @@ import { AppError, conflict, validationFailed } from '../../common/errors.js';
 import { AppConfig } from '../../config/app-config.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { ChoresService } from '../chores/chores.service.js';
+import { ProjectsService } from '../projects/projects.service.js';
 import { AI_PROVIDER, AiProviderError, type AiProvider } from './ai-provider.js';
 import { ANSWER_SCHEMA, INSTRUCTIONS } from './answer-schema.js';
+import { PROJECT_ANSWER_SCHEMA, PROJECT_INSTRUCTIONS } from './project-answer-schema.js';
+import { checkProjectAnswer, readProjectDrafts, type ProjectFacts } from './project-proposals.js';
 import { checkAnswer, readDrafts, type HouseholdFacts } from './proposals.js';
 
 const HOUR = 60 * 60 * 1000;
@@ -52,6 +57,61 @@ function choreForModel(chore: ChoreDto) {
   };
 }
 
+/** Only what the model needs to work on the project the person has open. */
+function projectForModel(project: ProjectDetailDto) {
+  const cut = (value: string | null, max: number) =>
+    value && value.length > max ? `${value.slice(0, max - 1)}…` : value;
+  return {
+    id: project.id,
+    name: project.name,
+    notes: cut(project.notes, 2000),
+    status: project.status,
+    areaId: project.areaId,
+    tagIds: project.tagIds,
+    parentProjectId: project.parentProjectId,
+    targetOn: project.targetOn,
+    steps: project.steps.map((step) => ({
+      id: step.id,
+      name: step.name,
+      notes: cut(step.notes, 300),
+      estimatedMinutes: step.estimatedMinutes,
+      done: step.done,
+      trackedMinutes: step.trackedMinutes,
+    })),
+    supplies: project.supplies.map((supply) => ({
+      name: supply.name,
+      quantity: supply.quantity,
+      have: supply.have,
+    })),
+    // The latest few, which is what "what did we decide" is usually about.
+    log: project.log.slice(0, 10).map((note) => ({
+      date: note.createdAt.slice(0, 10),
+      text: cut(note.text, 300),
+    })),
+  };
+}
+
+/** The conversation as the model reads it, after the household's facts. */
+function conversationText(messages: AssistantMessageInput[]): string {
+  const turns = messages
+    .map(({ role, text }) => {
+      const tag = role === 'user' ? 'person' : 'assistant';
+      return `<${tag}>\n${text}\n</${tag}>`;
+    })
+    .join('\n');
+  return `<conversation>\n${turns}\n</conversation>`;
+}
+
+/** The time of day in a time zone, as HH:MM. */
+function clockIn(timezone: string, now: Date): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: timezone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(now);
+}
+
 /** Says what came of a turn when the model said nothing itself. */
 function fallbackReply(proposals: number, notes: number): string {
   if (proposals > 0) return 'Here is what I would change. Check each one before saving.';
@@ -60,11 +120,11 @@ function fallbackReply(proposals: number, notes: number): string {
 }
 
 /**
- * A short conversation about the household's chores. Each turn sends the
- * conversation, the unsaved proposals, and the household's chore, member,
- * area, and tag names to the configured AI provider, and saves nothing: the
- * person reviews each proposal and applies it through the usual chore
- * endpoints.
+ * A short conversation about the household's chores, or about its projects.
+ * Each turn sends the conversation, the unsaved proposals, and the household's
+ * chores or projects with its member, area, and tag names to the configured AI
+ * provider, and saves nothing: the person reviews each proposal and applies it
+ * through the usual endpoints.
  */
 @Injectable()
 export class AssistantService {
@@ -75,6 +135,7 @@ export class AssistantService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly chores: ChoresService,
+    private readonly projects: ProjectsService,
     private readonly config: AppConfig,
     private readonly clock: Clock,
     @Inject(AI_PROVIDER) private readonly provider: AiProvider | null,
@@ -95,6 +156,7 @@ export class AssistantService {
       throw validationFailed('This conversation is too long. Start a new one', 'messages');
     }
     this.takeTurn(auth.memberId);
+    if (request.scope === 'projects') return this.replyAboutProjects(auth, request, messages);
 
     const today = this.clock.today(auth.timezone);
     const [members, areas, tags, chores] = await Promise.all([
@@ -143,33 +205,11 @@ export class AssistantService {
       focusChoreId,
       pending: drafts.forModel,
     };
-    const conversation = messages
-      .map(({ role, text }) => {
-        const tag = role === 'user' ? 'person' : 'assistant';
-        return `<${tag}>\n${text}\n</${tag}>`;
-      })
-      .join('\n');
-    const input = `${JSON.stringify(household)}\n\n<conversation>\n${conversation}\n</conversation>`;
-
+    const input = `${JSON.stringify(household)}\n\n${conversationText(messages)}`;
     const started = Date.now();
-    let answer: unknown;
-    try {
-      answer = await this.provider.generateJson({
-        instructions: INSTRUCTIONS,
-        input,
-        schema: ANSWER_SCHEMA,
-      });
-    } catch (error) {
-      throw this.toAppError(error);
-    }
-
+    const answer = await this.ask(INSTRUCTIONS, ANSWER_SCHEMA, input);
     const checked = checkAnswer(answer, facts, drafts.pending);
-    // The words themselves are never logged.
-    this.logger.log(
-      `${this.provider.label}: ${checked.proposals.length} proposals, ` +
-        `${checked.notUnderstood.length} notes, ${checked.suggestions.length} suggestions, ` +
-        `${Date.now() - started} ms`,
-    );
+    this.logTurn('chores', checked, started);
 
     const proposals: AssistantProposalDto[] = await Promise.all(
       checked.proposals.map(async (proposal) =>
@@ -184,6 +224,126 @@ export class AssistantService {
       notUnderstood: checked.notUnderstood,
       suggestions: checked.suggestions,
     };
+  }
+
+  /**
+   * A turn about projects: planning one, keeping it up to date, writing it
+   * up, and logging time spent on it.
+   */
+  private async replyAboutProjects(
+    auth: AuthContext,
+    request: AssistantRequestBody,
+    messages: AssistantMessageInput[],
+  ): Promise<AssistantReplyDto> {
+    const now = this.clock.now();
+    const today = this.clock.today(auth.timezone);
+    const [members, areas, tags, projects, steps] = await Promise.all([
+      this.prisma.member.findMany({
+        where: { householdId: auth.householdId, isActive: true },
+        select: { id: true, displayName: true },
+        orderBy: { createdAt: 'asc' },
+      }),
+      this.prisma.area.findMany({
+        where: { householdId: auth.householdId },
+        select: { id: true, name: true },
+        orderBy: { sortOrder: 'asc' },
+      }),
+      this.prisma.tag.findMany({
+        where: { householdId: auth.householdId },
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      }),
+      this.projects.list(auth),
+      this.prisma.projectStep.findMany({
+        where: { project: { householdId: auth.householdId } },
+        select: { id: true, projectId: true, name: true },
+      }),
+    ]);
+    const speaker = members.find((m) => m.id === auth.memberId);
+    const open = projects.filter((p) => !p.archivedAt);
+    const facts: ProjectFacts = {
+      today,
+      now,
+      timezone: auth.timezone,
+      speakerId: auth.memberId,
+      memberIds: new Set(members.map((m) => m.id)),
+      areaIds: new Set(areas.map((a) => a.id)),
+      tagIds: new Set(tags.map((t) => t.id)),
+      areaByName: new Map(areas.map((a) => [a.name.toLowerCase(), a.id])),
+      tagByName: new Map(tags.map((t) => [t.name.toLowerCase(), t.id])),
+      projects: new Map(open.map((p) => [p.id, p])),
+      tree: projects.map((p) => ({ id: p.id, parentProjectId: p.parentProjectId })),
+      steps: new Map(steps.map((s) => [s.id, { projectId: s.projectId, name: s.name }])),
+    };
+    const drafts = readProjectDrafts(request.drafts ?? [], facts);
+    const focus =
+      request.focusProjectId && facts.projects.has(request.focusProjectId)
+        ? await this.projects.get(auth, request.focusProjectId)
+        : null;
+
+    const household = {
+      today,
+      weekday: WEEKDAYS[(new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7],
+      timeNow: clockIn(auth.timezone, now),
+      timezone: auth.timezone,
+      speaker: speaker ? { id: speaker.id, name: speaker.displayName } : null,
+      members: members.map((m) => ({ id: m.id, name: m.displayName })),
+      areas,
+      tags,
+      projects: open.map((p) => ({
+        id: p.id,
+        name: p.name,
+        status: p.status,
+        parentProjectId: p.parentProjectId,
+      })),
+      focusProject: focus ? projectForModel(focus) : null,
+      pending: drafts.forModel,
+    };
+    const input = `${JSON.stringify(household)}\n\n${conversationText(messages)}`;
+    const started = Date.now();
+    const answer = await this.ask(PROJECT_INSTRUCTIONS, PROJECT_ANSWER_SCHEMA, input);
+    const checked = checkProjectAnswer(answer, facts, drafts.pending);
+    this.logTurn('projects', checked, started);
+
+    const proposals: AssistantProposalDto[] = await Promise.all(
+      checked.proposals.map(async (proposal): Promise<AssistantProposalDto> =>
+        proposal.kind === 'update_project'
+          ? { ...proposal, current: await this.projects.get(auth, proposal.projectId) }
+          : proposal,
+      ),
+    );
+    return {
+      reply: checked.reply || fallbackReply(proposals.length, checked.notUnderstood.length),
+      proposals,
+      notUnderstood: checked.notUnderstood,
+      suggestions: checked.suggestions,
+    };
+  }
+
+  private async ask(
+    instructions: string,
+    schema: Record<string, unknown>,
+    input: string,
+  ): Promise<unknown> {
+    if (!this.provider) throw conflict('The assistant is not set up on this server.');
+    try {
+      return await this.provider.generateJson({ instructions, input, schema });
+    } catch (error) {
+      throw this.toAppError(error);
+    }
+  }
+
+  /** The words themselves are never logged. */
+  private logTurn(
+    scope: 'chores' | 'projects',
+    checked: { proposals: unknown[]; notUnderstood: string[]; suggestions: string[] },
+    started: number,
+  ): void {
+    this.logger.log(
+      `${this.provider?.label} (${scope}): ${checked.proposals.length} proposals, ` +
+        `${checked.notUnderstood.length} notes, ${checked.suggestions.length} suggestions, ` +
+        `${Date.now() - started} ms`,
+    );
   }
 
   /** Counts a request against the member's hourly allowance, or refuses it. */

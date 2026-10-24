@@ -1,0 +1,324 @@
+import { useState, type FormEvent } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { PROJECT_STATUSES, type ProjectDetailDto, type ProjectStatus } from '@chores/shared';
+import { ApiError } from '@/lib/apiClient';
+import { useHouseholdLists } from '@/lib/data';
+import { Button, ButtonLink } from '@/components/Button';
+import { Chip, Segmented } from '@/components/Choice';
+import { FieldGroup, SelectField, TextArea, TextField } from '@/components/Field';
+import { ErrorNote, Loaded, Page, PageHeader } from '@/components/Page';
+import { useToast } from '@/components/Toast';
+import { useCreateProject, useProject, useUpdateProject } from './api';
+import { STATUS_LABELS, projectTree, selfAndParts } from './tree';
+
+interface Values {
+  name: string;
+  notes: string;
+  status: ProjectStatus;
+  areaId: string;
+  tagIds: string[];
+  parentProjectId: string;
+  startedOn: string;
+  finishedOn: string;
+  targetOn: string;
+  /** New projects only: one step per line. */
+  steps: string;
+}
+
+const STATUS_OPTIONS = PROJECT_STATUSES.map((value) => ({ value, label: STATUS_LABELS[value] }));
+
+function fromProject(project: ProjectDetailDto): Values {
+  return {
+    name: project.name,
+    notes: project.notes ?? '',
+    status: project.status,
+    areaId: project.areaId ?? '',
+    tagIds: project.tagIds,
+    parentProjectId: project.parentProjectId ?? '',
+    startedOn: project.startedOn ?? '',
+    finishedOn: project.finishedOn ?? '',
+    targetOn: project.targetOn ?? '',
+    steps: '',
+  };
+}
+
+function ProjectForm({
+  initial,
+  projectId,
+  pending,
+  error,
+  cancelTo,
+  onSubmit,
+}: {
+  initial: Values;
+  /** Set when editing, so the project cannot be put inside itself. */
+  projectId: string | null;
+  pending: boolean;
+  error: unknown;
+  cancelTo: string;
+  onSubmit: (values: Values) => void;
+}) {
+  const lists = useHouseholdLists();
+  const [values, setValues] = useState(initial);
+  const [touched, setTouched] = useState(false);
+  const set = <K extends keyof Values>(key: K, value: Values[K]) =>
+    setValues((current) => ({ ...current, [key]: value }));
+  const apiError = error instanceof ApiError ? error : null;
+  const nameError =
+    (touched && !values.name.trim() ? 'Enter a name' : undefined) ?? apiError?.fieldMessage('name');
+
+  const excluded = projectId ? selfAndParts(lists.projects, projectId) : new Set<string>();
+  const parents = projectTree(
+    lists.projects.filter(
+      (p) => !excluded.has(p.id) && (!p.archivedAt || p.id === values.parentProjectId),
+    ),
+  );
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setTouched(true);
+    if (!values.name.trim()) return;
+    onSubmit(values);
+  };
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-6" noValidate>
+      <TextField
+        label="Name"
+        autoFocus={!projectId}
+        maxLength={120}
+        placeholder="Set up the homelab"
+        value={values.name}
+        onChange={(event) => set('name', event.target.value)}
+        error={nameError}
+      />
+      <FieldGroup legend="Where it stands">
+        <Segmented
+          label="Where it stands"
+          options={STATUS_OPTIONS}
+          value={values.status}
+          onChange={(status) => set('status', status)}
+          className="w-full sm:w-auto sm:min-w-80"
+        />
+      </FieldGroup>
+      <TextArea
+        label="Notes"
+        hint="What it is for, how it should end up, anything worth keeping. Dated notes go in the log."
+        rows={4}
+        maxLength={10_000}
+        value={values.notes}
+        onChange={(event) => set('notes', event.target.value)}
+      />
+      {projectId === null ? (
+        <TextArea
+          label="Steps"
+          hint="Optional. One step per line, in order. You can add times and details after."
+          rows={5}
+          placeholder={'Order the parts\nInstall Ubuntu\nSet up backups'}
+          value={values.steps}
+          onChange={(event) => set('steps', event.target.value)}
+        />
+      ) : null}
+      <SelectField
+        label="Part of"
+        hint="A project can sit inside a bigger one, and still be a project of its own. Its time adds up into the bigger one."
+        value={values.parentProjectId}
+        onChange={(event) => set('parentProjectId', event.target.value)}
+        error={apiError?.fieldMessage('parentProjectId')}
+      >
+        <option value="">Nothing: it stands on its own</option>
+        {parents.map(({ project, depth }) => (
+          <option key={project.id} value={project.id}>
+            {`${' '.repeat(depth)}${project.name}`}
+          </option>
+        ))}
+      </SelectField>
+      <SelectField
+        label="Area"
+        value={values.areaId}
+        onChange={(event) => set('areaId', event.target.value)}
+      >
+        <option value="">No area</option>
+        {lists.areas.map((area) => (
+          <option key={area.id} value={area.id}>
+            {area.name}
+          </option>
+        ))}
+      </SelectField>
+      {lists.tags.length > 0 ? (
+        <FieldGroup
+          legend="Tags"
+          hint="The same tags chores use, so reports can put them together."
+        >
+          <div className="flex flex-wrap gap-2">
+            {lists.tags.map((tag) => (
+              <Chip
+                key={tag.id}
+                selected={values.tagIds.includes(tag.id)}
+                onToggle={() =>
+                  set(
+                    'tagIds',
+                    values.tagIds.includes(tag.id)
+                      ? values.tagIds.filter((id) => id !== tag.id)
+                      : [...values.tagIds, tag.id],
+                  )
+                }
+              >
+                {tag.name}
+              </Chip>
+            ))}
+          </div>
+        </FieldGroup>
+      ) : null}
+      <FieldGroup
+        legend="Dates"
+        hint="Started and finished fill themselves in when the project moves along."
+      >
+        <div className="flex flex-wrap gap-3">
+          <TextField
+            label="Started"
+            type="date"
+            value={values.startedOn}
+            onChange={(event) => set('startedOn', event.target.value)}
+          />
+          <TextField
+            label="Finished"
+            type="date"
+            min={values.startedOn || undefined}
+            value={values.finishedOn}
+            onChange={(event) => set('finishedOn', event.target.value)}
+            error={apiError?.fieldMessage('finishedOn')}
+          />
+          <TextField
+            label="Hoping to finish by"
+            type="date"
+            value={values.targetOn}
+            onChange={(event) => set('targetOn', event.target.value)}
+          />
+        </div>
+      </FieldGroup>
+      {error && !nameError ? <ErrorNote error={error} /> : null}
+      <div className="flex justify-end gap-2">
+        <ButtonLink to={cancelTo}>Cancel</ButtonLink>
+        <Button type="submit" variant="primary" pending={pending}>
+          {projectId ? 'Save project' : 'Add project'}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** Dates the form changed, or the status's own when left as they were. */
+function datesBody(values: Values, initial: Values) {
+  const date = (key: 'startedOn' | 'finishedOn' | 'targetOn') =>
+    values[key] === initial[key] ? undefined : values[key] || null;
+  return {
+    startedOn: date('startedOn'),
+    finishedOn: date('finishedOn'),
+    targetOn: date('targetOn'),
+  };
+}
+
+const EMPTY: Values = {
+  name: '',
+  notes: '',
+  status: 'PLANNED',
+  areaId: '',
+  tagIds: [],
+  parentProjectId: '',
+  startedOn: '',
+  finishedOn: '',
+  targetOn: '',
+  steps: '',
+};
+
+export function NewProjectPage() {
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [params] = useSearchParams();
+  const create = useCreateProject();
+  // "New project inside this one" carries its parent along.
+  const initial = { ...EMPTY, parentProjectId: params.get('parent') ?? '' };
+  const cancelTo = initial.parentProjectId ? `/projects/${initial.parentProjectId}` : '/projects';
+
+  return (
+    <Page>
+      <PageHeader title="New project" back={{ to: cancelTo, label: 'Back' }} />
+      <ProjectForm
+        initial={initial}
+        projectId={null}
+        pending={create.isPending}
+        error={create.error}
+        cancelTo={cancelTo}
+        onSubmit={(values) =>
+          create.mutate(
+            {
+              name: values.name.trim(),
+              notes: values.notes.trim() || null,
+              status: values.status,
+              areaId: values.areaId || null,
+              tagIds: values.tagIds,
+              parentProjectId: values.parentProjectId || null,
+              ...datesBody(values, EMPTY),
+              steps: values.steps
+                .split('\n')
+                .map((line) => line.trim())
+                .filter(Boolean)
+                .map((name) => ({ name: name.slice(0, 120) })),
+            },
+            {
+              onSuccess: (project) => {
+                toast({ message: `Added: ${project.name}` });
+                void navigate(`/projects/${project.id}`, { replace: true });
+              },
+            },
+          )
+        }
+      />
+    </Page>
+  );
+}
+
+export function EditProjectPage() {
+  const { id = '' } = useParams();
+  const navigate = useNavigate();
+  const project = useProject(id);
+  const update = useUpdateProject();
+
+  return (
+    <Page>
+      <PageHeader title="Edit project" back={{ to: `/projects/${id}`, label: 'Back' }} />
+      <Loaded query={project}>
+        {(data) => {
+          const initial = fromProject(data);
+          return (
+            <ProjectForm
+              initial={initial}
+              projectId={data.id}
+              pending={update.isPending}
+              error={update.error}
+              cancelTo={`/projects/${id}`}
+              onSubmit={(values) =>
+                update.mutate(
+                  {
+                    id,
+                    body: {
+                      name: values.name.trim(),
+                      notes: values.notes.trim() || null,
+                      status: values.status,
+                      areaId: values.areaId || null,
+                      tagIds: values.tagIds,
+                      parentProjectId: values.parentProjectId || null,
+                      ...datesBody(values, initial),
+                    },
+                  },
+                  { onSuccess: () => void navigate(`/projects/${id}`, { replace: true }) },
+                )
+              }
+            />
+          );
+        }}
+      </Loaded>
+    </Page>
+  );
+}

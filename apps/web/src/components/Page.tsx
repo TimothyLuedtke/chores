@@ -1,11 +1,12 @@
 import { useEffect, useId, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { useApp } from '@/app/appHead';
 import { ChevronLeft, CircleAlert } from 'lucide-react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { ApiError, errorMessage } from '@/lib/apiClient';
 import { recordError, recordTitle, useReport } from '@/lib/trail';
 import { cn } from '@/lib/cn';
-import { BrandMark } from './Brand';
+import { BrandMark, ProjectsMark } from './Brand';
 import { Button } from './Button';
 
 /** The frame every signed-in screen sits in. `wide` suits tables and the calendar. */
@@ -47,10 +48,11 @@ export function PageHeader({
   /** On a phone, the app's mark stands in for the title, leaving room for the actions. */
   brandOnPhone?: boolean;
 }) {
+  const app = useApp();
   useEffect(() => {
-    document.title = `${title} – Chores`;
+    document.title = `${title} – ${app}`;
     recordTitle(title);
-  }, [title]);
+  }, [title, app]);
 
   return (
     <header className="mb-6">
@@ -73,7 +75,11 @@ export function PageHeader({
             {brandOnPhone ? (
               <>
                 <span className="sm:hidden">
-                  <BrandMark size={40} className="block" />
+                  {app === 'Projects' ? (
+                    <ProjectsMark size={40} className="block" />
+                  ) : (
+                    <BrandMark size={40} className="block" />
+                  )}
                   <span className="sr-only">{title}</span>
                 </span>
                 <span className="hidden sm:inline">{title}</span>

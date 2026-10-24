@@ -1,20 +1,28 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
-import { REPORT_GROUPS, type ReportGroup } from '@chores/shared';
+import type { ReportSource } from '@chores/shared';
+import { useApp } from '@/app/appHead';
 import { useHouseholdLists, useSession } from '@/lib/data';
 import { formatDate, localeWeekStart } from '@/lib/dates';
 import { Segmented } from '@/components/Choice';
 import { SelectField, TextField } from '@/components/Field';
 import { Page, PageHeader } from '@/components/Page';
-import { HistoryReport } from './HistoryReport';
+import { readFilters, writeFilters } from './filters';
+import { HistoryReport, isBreakdown, type Breakdown } from './HistoryReport';
 import { PERIODS, isPeriodKey, periodRange, type PeriodKey } from './periods';
+import { ReportFilterBar } from './ReportFilterBar';
 import { SplitReport } from './SplitReport';
 import { WorkloadReport } from './WorkloadReport';
 
 const TABS = [
-  { value: 'done', label: 'History' },
+  { value: 'done', label: 'Time' },
   { value: 'split', label: 'Fair share' },
   { value: 'ahead', label: 'Coming up' },
+] as const;
+
+const SHARE_OPTIONS = [
+  { value: 'chores', label: 'Chores' },
+  { value: 'all', label: 'Chores and projects' },
 ] as const;
 
 type Tab = (typeof TABS)[number]['value'];
@@ -24,24 +32,32 @@ const WINDOW_OPTIONS = [
   { value: '30', label: 'Next 30 days' },
 ] as const;
 
+/**
+ * Reports for both apps. In Chores it has three tabs and counts everything
+ * by default; in Projects it is the Time report, counting projects.
+ */
 export function ReportsPage() {
+  const app = useApp();
+  const defaultSource: ReportSource = app === 'Projects' ? 'projects' : 'all';
   const { today } = useSession();
   const { members } = useHouseholdLists();
   const [searchParams, setSearchParams] = useSearchParams();
   const weekStartsOn = useMemo(() => localeWeekStart(), []);
 
   const rawTab = searchParams.get('tab');
-  const tab: Tab = TABS.some((t) => t.value === rawTab) ? (rawTab as Tab) : 'done';
+  const tab: Tab =
+    app === 'Chores' && TABS.some((t) => t.value === rawTab) ? (rawTab as Tab) : 'done';
   const rawPeriod = searchParams.get('period');
   const period: PeriodKey = isPeriodKey(rawPeriod) ? rawPeriod : 'this-month';
   const { from, to } = periodRange(period, today, weekStartsOn, {
     from: searchParams.get('from'),
     to: searchParams.get('to'),
   });
-  const rawGroup = searchParams.get('by');
-  const groupBy: ReportGroup = (REPORT_GROUPS as readonly string[]).includes(rawGroup ?? '')
-    ? (rawGroup as ReportGroup)
-    : 'area';
+  const rawBreakdown = searchParams.get('by');
+  const defaultBreakdown: Breakdown = app === 'Projects' ? 'project' : 'area';
+  const breakdown: Breakdown = isBreakdown(rawBreakdown) ? rawBreakdown : defaultBreakdown;
+  const filters = readFilters(searchParams, defaultSource);
+  const shareSource: ReportSource = searchParams.get('share') === 'all' ? 'all' : 'chores';
   const days = searchParams.get('days') === '30' ? 30 : 7;
 
   const set = (changes: Record<string, string | null>) => {
@@ -56,13 +72,15 @@ export function ReportsPage() {
   return (
     <Page wide={tab === 'done'}>
       <PageHeader title="Reports" />
-      <Segmented
-        label="Report"
-        options={TABS}
-        value={tab}
-        onChange={(value) => set({ tab: value === 'done' ? null : value })}
-        className="w-full sm:w-auto"
-      />
+      {app === 'Chores' ? (
+        <Segmented
+          label="Report"
+          options={TABS}
+          value={tab}
+          onChange={(value) => set({ tab: value === 'done' ? null : value })}
+          className="w-full sm:w-auto sm:min-w-96"
+        />
+      ) : null}
 
       {tab === 'ahead' ? (
         <div className="mt-5 mb-7">
@@ -124,15 +142,40 @@ export function ReportsPage() {
       )}
 
       {tab === 'done' ? (
-        <HistoryReport
-          from={from}
-          to={to}
-          groupBy={groupBy}
-          onGroupBy={(value) => set({ by: value === 'area' ? null : value })}
-          members={members}
-        />
+        <>
+          <ReportFilterBar
+            filters={filters}
+            onChange={(next) =>
+              setSearchParams(writeFilters(searchParams, next, defaultSource), {
+                replace: true,
+                preventScrollReset: true,
+              })
+            }
+          />
+          <HistoryReport
+            from={from}
+            to={to}
+            breakdown={breakdown}
+            onBreakdown={(value) => set({ by: value === defaultBreakdown ? null : value })}
+            filters={filters}
+            members={members}
+            weekStartsOn={weekStartsOn}
+          />
+        </>
       ) : null}
-      {tab === 'split' ? <SplitReport from={from} to={to} members={members} /> : null}
+      {tab === 'split' ? (
+        <>
+          <Segmented
+            label="Count"
+            size="sm"
+            options={SHARE_OPTIONS}
+            value={shareSource}
+            onChange={(value) => set({ share: value === 'chores' ? null : value })}
+            className="mb-6 w-full sm:w-auto sm:min-w-80"
+          />
+          <SplitReport from={from} to={to} source={shareSource} members={members} />
+        </>
+      ) : null}
       {tab === 'ahead' ? <WorkloadReport days={days} members={members} /> : null}
     </Page>
   );

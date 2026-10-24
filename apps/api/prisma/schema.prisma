@@ -13,6 +13,8 @@ generator client {
   runtime             = "nodejs"
   moduleFormat        = "esm"
   importFileExtension = "js"
+  // For the index that allows one running timer per person.
+  previewFeatures     = ["partialIndexes"]
 }
 
 datasource db {
@@ -90,6 +92,18 @@ enum FeedbackStatus {
   WONT_DO
 }
 
+/// Before, during, and after.
+enum ProjectStatus {
+  PLANNED
+  IN_PROGRESS
+  DONE
+}
+
+enum TimeEntrySource {
+  TIMER
+  MANUAL
+}
+
 // ---------------------------------------------------------------------------
 // Accounts and households
 // ---------------------------------------------------------------------------
@@ -111,6 +125,7 @@ model Household {
   completions    Completion[]
   awayPeriods    AwayPeriod[]
   feedback       Feedback[]
+  timeEntries    TimeEntry[]
 }
 
 /// A login. A user belongs to at most one household, through `Member`.
@@ -161,6 +176,9 @@ model Member {
   calendarFilter    CalendarFilter?
   feedback          Feedback[]              @relation("FeedbackAuthor")
   feedbackReplies   Feedback[]              @relation("FeedbackReplier")
+  doneSteps         ProjectStep[]
+  projectNotes      ProjectNote[]
+  timeEntries       TimeEntry[]
 
   @@index([householdId])
 }
@@ -237,20 +255,24 @@ model Area {
   name        String
   sortOrder   Int    @default(0)
 
-  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  household Household     @relation(fields: [householdId], references: [id], onDelete: Cascade)
   chores    Chore[]
+  projects  Project[]
+  steps     ProjectStep[]
 
   @@unique([householdId, name])
 }
 
-/// What a chore involves, such as "vacuum".
+/// What a chore or project involves, such as "vacuum".
 model Tag {
   id          String @id @default(uuid(7))
   householdId String
   name        String
 
-  household Household  @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  household Household        @relation(fields: [householdId], references: [id], onDelete: Cascade)
   chores    ChoreTag[]
+  projects  ProjectTag[]
+  steps     ProjectStepTag[]
 
   @@unique([householdId, name])
 }
@@ -277,19 +299,6 @@ model CadencePreset {
   household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
 
   @@unique([householdId, name])
-}
-
-/// A label that groups one-time tasks.
-model Project {
-  id          String    @id @default(uuid(7))
-  householdId String
-  name        String
-  archivedAt  DateTime?
-
-  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
-  chores    Chore[]
-
-  @@index([householdId])
 }
 
 // ---------------------------------------------------------------------------
@@ -386,6 +395,190 @@ model Subtask {
   tickedBy Member? @relation(fields: [tickedByMemberId], references: [id], onDelete: SetNull)
 
   @@index([choreId])
+}
+
+// ---------------------------------------------------------------------------
+// Projects
+// ---------------------------------------------------------------------------
+
+/// A one-off piece of work, such as "Set up the homelab", with ordered steps,
+/// supplies, and a dated log. It can be part of a bigger project and is still
+/// a project of its own. Chores can belong to one too, such as "Order the
+/// drives". What is planned and how far along it is are added up from its
+/// steps, never stored.
+model Project {
+  id              String        @id @default(uuid(7))
+  householdId     String
+  name            String
+  notes           String?
+  status          ProjectStatus @default(PLANNED)
+  areaId          String?
+  /// The project this is part of. Time adds up along this link, and only this one.
+  parentProjectId String?
+  /// Filled in when it goes in progress, and can be changed.
+  startedOn       DateTime?     @db.Date
+  /// Filled in when it is done, and can be changed.
+  finishedOn      DateTime?     @db.Date
+  /// When it is hoped to be done by.
+  targetOn        DateTime?     @db.Date
+  /// Archived projects are hidden, not deleted, so their chores keep the link.
+  archivedAt      DateTime?
+  createdAt       DateTime      @default(now())
+
+  household   Household       @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  area        Area?           @relation(fields: [areaId], references: [id], onDelete: SetNull)
+  parent      Project?        @relation("ProjectParent", fields: [parentProjectId], references: [id], onDelete: SetNull)
+  children    Project[]       @relation("ProjectParent")
+  /// The step of the parent project that this project fills in, if any.
+  asStep      ProjectStep?    @relation("StepSubProject")
+  chores      Chore[]
+  tags        ProjectTag[]
+  steps       ProjectStep[]   @relation("ProjectSteps")
+  supplies    ProjectSupply[]
+  log         ProjectNote[]
+  linksA      ProjectLink[]   @relation("ProjectLinkA")
+  linksB      ProjectLink[]   @relation("ProjectLinkB")
+  timeEntries TimeEntry[]
+
+  @@index([householdId])
+  @@index([parentProjectId])
+}
+
+model ProjectTag {
+  projectId String
+  tagId     String
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tag     Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, tagId])
+  @@index([tagId])
+}
+
+/// One step of a project, in order. A step with no area or tags of its own
+/// counts under the project's. A step that needs steps of its own points at a
+/// child project instead: steps are never nested.
+model ProjectStep {
+  id               String    @id @default(uuid(7))
+  projectId        String
+  name             String
+  notes            String?
+  estimatedMinutes Int?
+  position         Int
+  areaId           String?
+  doneAt           DateTime?
+  doneByMemberId   String?
+  /// The child project this step is. Always a project whose parent is this step's project.
+  subProjectId     String?   @unique
+  createdAt        DateTime  @default(now())
+
+  project     Project          @relation("ProjectSteps", fields: [projectId], references: [id], onDelete: Cascade)
+  area        Area?            @relation(fields: [areaId], references: [id], onDelete: SetNull)
+  doneBy      Member?          @relation(fields: [doneByMemberId], references: [id], onDelete: SetNull)
+  subProject  Project?         @relation("StepSubProject", fields: [subProjectId], references: [id], onDelete: SetNull)
+  tags        ProjectStepTag[]
+  supplies    ProjectSupply[]
+  log         ProjectNote[]
+  timeEntries TimeEntry[]
+
+  @@index([projectId])
+}
+
+model ProjectStepTag {
+  stepId String
+  tagId  String
+
+  step ProjectStep @relation(fields: [stepId], references: [id], onDelete: Cascade)
+  tag  Tag         @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([stepId, tagId])
+  @@index([tagId])
+}
+
+/// Something a project needs, such as "4 x 8 TB drives". It can be tied to
+/// the step that needs it.
+model ProjectSupply {
+  id        String    @id @default(uuid(7))
+  projectId String
+  stepId    String?
+  name      String
+  /// Free text, such as "4" or "2 m".
+  quantity  String?
+  notes     String?
+  /// What it cost or will cost, in cents.
+  costCents Int?
+  position  Int
+  /// When someone ticked it as got.
+  haveAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  project Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  step    ProjectStep? @relation(fields: [stepId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+}
+
+/// One dated entry in a project's log, written before, during, or after it.
+model ProjectNote {
+  id             String    @id @default(uuid(7))
+  projectId      String
+  stepId         String?
+  authorMemberId String
+  text           String
+  createdAt      DateTime  @default(now())
+  editedAt       DateTime?
+
+  project Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  step    ProjectStep? @relation(fields: [stepId], references: [id], onDelete: SetNull)
+  author  Member       @relation(fields: [authorMemberId], references: [id], onDelete: NoAction)
+
+  @@index([projectId, createdAt])
+}
+
+/// Two related projects, as in "see also". Unlike a parent, a link never adds
+/// one project's time to the other's. Stored once, with the lower ID first
+/// (checked by the database).
+model ProjectLink {
+  projectAId String
+  projectBId String
+  createdAt  DateTime @default(now())
+
+  projectA Project @relation("ProjectLinkA", fields: [projectAId], references: [id], onDelete: Cascade)
+  projectB Project @relation("ProjectLinkB", fields: [projectBId], references: [id], onDelete: Cascade)
+
+  @@id([projectAId, projectBId])
+  @@index([projectBId])
+}
+
+/// Time one person spent on a project, and on one of its steps if known. A
+/// running timer is an entry with no end. Times are UTC instants; the start
+/// comes from the server's clock, so a timer reads the same on every device.
+model TimeEntry {
+  id          String          @id @default(uuid(7))
+  householdId String
+  projectId   String
+  stepId      String?
+  memberId    String
+  startedAt   DateTime
+  /// Null while the timer runs.
+  endedAt     DateTime?
+  source      TimeEntrySource
+  note        String?
+  /// Set when the server stopped a timer left running. Cleared by any edit.
+  needsReview Boolean         @default(false)
+  editedAt    DateTime?
+  createdAt   DateTime        @default(now())
+
+  household Household    @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  project   Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  step      ProjectStep? @relation(fields: [stepId], references: [id], onDelete: SetNull)
+  member    Member       @relation(fields: [memberId], references: [id], onDelete: NoAction)
+
+  /// One running timer per person, kept by the database even when two devices race.
+  @@unique([memberId], map: "TimeEntry_one_running_per_member", where: { endedAt: null })
+  @@index([householdId, startedAt])
+  @@index([projectId])
+  @@index([memberId, startedAt])
 }
 
 // ---------------------------------------------------------------------------

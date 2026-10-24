@@ -73,10 +73,10 @@ export interface PendingDraft {
 }
 
 /** More than anyone says at once, and few enough to review on a phone. */
-const MAX_PROPOSALS = 50;
-const MAX_NOTES = 20;
+export const MAX_PROPOSALS = 50;
+export const MAX_NOTES = 20;
 const MAX_NOTE_LENGTH = 300;
-const MAX_REPLY_LENGTH = 1000;
+export const MAX_REPLY_LENGTH = 1000;
 /** As many as fit on a phone above the text box, each short enough to read at a glance. */
 const MAX_SUGGESTIONS = 3;
 const MAX_SUGGESTION_LENGTH = 80;
@@ -98,23 +98,23 @@ const ASSIGNMENT_KEYS = ['assignmentKind', 'ownerMemberId', 'rotationRule'] as c
 // The answer is untrusted JSON. These read one field and return null for
 // anything that is not the expected type, and for the empty values ("", 0,
 // and []) the model uses to mean "not said".
-type Raw = Record<string, unknown>;
-const isRecord = (value: unknown): value is Raw =>
+export type Raw = Record<string, unknown>;
+export const isRecord = (value: unknown): value is Raw =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-const str = (value: unknown): string | null =>
+export const str = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
-const int = (value: unknown): number | null =>
+export const int = (value: unknown): number | null =>
   typeof value === 'number' && Number.isInteger(value) && value !== 0 ? value : null;
 const nonEmpty = <T>(values: T[]): T[] | null => (values.length > 0 ? values : null);
 const ints = (value: unknown): number[] | null =>
   Array.isArray(value)
     ? nonEmpty(value.filter((v): v is number => typeof v === 'number' && Number.isInteger(v)))
     : null;
-const strs = (value: unknown): string[] | null =>
+export const strs = (value: unknown): string[] | null =>
   Array.isArray(value) ? nonEmpty(value.map(str).filter((v): v is string => v !== null)) : null;
-const member = <T extends string>(value: unknown, allowed: readonly T[]): T | null =>
+export const member = <T extends string>(value: unknown, allowed: readonly T[]): T | null =>
   typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : null;
-const clip = (note: string, max = MAX_NOTE_LENGTH) =>
+export const clip = (note: string, max = MAX_NOTE_LENGTH) =>
   note.length > max ? `${note.slice(0, max - 1)}…` : note;
 
 /** The first problem class-validator finds, as one plain sentence. */
@@ -129,7 +129,7 @@ function firstProblem(errors: ValidationError[]): string | null {
 }
 
 /** Runs the same checks the chore endpoints run, so a proposal that passes here saves. */
-function check<T extends object>(dto: new () => T, body: object): string | null {
+export function check<T extends object>(dto: new () => T, body: object): string | null {
   const instance = plainToInstance(dto, body);
   return firstProblem(
     validateSync(instance, { whitelist: true, forbidNonWhitelisted: true, stopAtFirstError: true }),
@@ -367,7 +367,7 @@ const MAX_NEW_TAGS = 3;
  * The area and tags a proposal names that are not in the household yet. A
  * name that matches an existing one, whatever its case, is that one instead.
  */
-function listNames(raw: Raw, facts: HouseholdFacts) {
+export function listNames(raw: Raw, facts: Pick<HouseholdFacts, 'areaByName' | 'tagByName'>) {
   const clean = (value: string) => value.replace(/\s+/g, ' ').trim();
   const fit = (value: string | null) =>
     value && clean(value).length <= MAX_LIST_NAME ? clean(value) : null;
@@ -608,12 +608,7 @@ export function checkAnswer(
     proposals.push({ newAreaName: null, newTagNames: [], ...result, replaces });
   }
 
-  // Each is sent as the person's own words if tapped, so only short, distinct ones are kept.
-  const suggestions = [
-    ...new Set(
-      (strs(answer.suggestions) ?? []).filter((text) => text.length <= MAX_SUGGESTION_LENGTH),
-    ),
-  ].slice(0, MAX_SUGGESTIONS);
+  const suggestions = suggestionsOf(answer);
 
   return {
     reply: clip(str(answer.reply) ?? '', MAX_REPLY_LENGTH),
@@ -621,4 +616,13 @@ export function checkAnswer(
     notUnderstood: notUnderstood.slice(0, MAX_NOTES),
     suggestions,
   };
+}
+
+/** Each is sent as the person's own words if tapped, so only short, distinct ones are kept. */
+export function suggestionsOf(answer: Raw): string[] {
+  return [
+    ...new Set(
+      (strs(answer.suggestions) ?? []).filter((text) => text.length <= MAX_SUGGESTION_LENGTH),
+    ),
+  ].slice(0, MAX_SUGGESTIONS);
 }

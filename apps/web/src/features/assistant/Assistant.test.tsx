@@ -236,6 +236,7 @@ describe('the assistant', () => {
         },
       ],
       drafts: [],
+      scope: 'chores',
       focusChoreId: vacuum.id,
     });
     expect(saves()).toEqual([]);
@@ -361,6 +362,7 @@ describe('the assistant', () => {
         { role: 'user', text: 'make the gutters every 3 months' },
       ],
       drafts: [{ id: 'p1', kind: 'create', body: gutters, ...NO_NEW_NAMES }],
+      scope: 'chores',
       focusChoreId: null,
     });
     const [old, revised] = screen.getAllByRole('article', { name: 'New chore: Clean the gutters' });

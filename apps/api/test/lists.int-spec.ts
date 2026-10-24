@@ -116,32 +116,6 @@ describe('lists', () => {
       .expect(400);
   });
 
-  it('projects are archived, not deleted, and can be restored', async () => {
-    const home = await createHousehold(t);
-    const project = await home.admin.client
-      .post('/projects', { name: 'Garage clear-out' })
-      .expect(201);
-    expect(project.body.archivedAt).toBeNull();
-    const task = await createChore(home.admin, {
-      name: 'Sort the shelves',
-      repeatKind: 'ONE_TIME',
-      projectId: project.body.id,
-    });
-
-    await home.admin.client.delete(`/projects/${project.body.id}`).expect(204);
-    const list = await home.admin.client.get('/projects').expect(200);
-    expect(list.body[0].archivedAt).not.toBeNull();
-    // The task keeps its label.
-    expect((await home.admin.client.get(`/chores/${task.id}`).expect(200)).body.projectId).toBe(
-      project.body.id,
-    );
-
-    const restored = await home.admin.client
-      .patch(`/projects/${project.body.id}`, { archived: false, name: 'Garage' })
-      .expect(200);
-    expect(restored.body).toMatchObject({ name: 'Garage', archivedAt: null });
-  });
-
   describe('starter chores', () => {
     it('offers a ready-made list', async () => {
       const home = await createHousehold(t);

@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import type { ISODate, MemberDto, SplitReportDto } from '@chores/shared';
+import type { ISODate, MemberDto, ReportSource, SplitReportDto } from '@chores/shared';
 import { api } from '@/lib/apiClient';
 import { cn } from '@/lib/cn';
 import { useIsAdmin } from '@/lib/data';
@@ -21,16 +21,20 @@ export function splitVerdict(sharePct: number, targetPct: number): { text: strin
 export function SplitReport({
   from,
   to,
+  source,
   members,
 }: {
   from: ISODate;
   to: ISODate;
+  /** Chores alone, or with project time too. */
+  source: ReportSource;
   members: MemberDto[];
 }) {
   const isAdmin = useIsAdmin();
+  const query = { from, to, source };
   const report = useQuery({
-    queryKey: qk.reports.split(from, to),
-    queryFn: () => api.get<SplitReportDto>('/reports/split', { from, to }),
+    queryKey: qk.reports.split(query),
+    queryFn: () => api.get<SplitReportDto>('/reports/split', query),
     placeholderData: (previous) => previous,
   });
 
@@ -114,8 +118,9 @@ export function SplitReport({
             </ul>
             <p className="mt-3 max-w-prose text-sm text-ink-soft">
               {hasTargets ? 'The dark line on each bar marks that person’s target. ' : null}
-              Counts the minutes entered for each chore, and the estimate where none were. A chore
-              done together is split evenly.
+              Counts the minutes entered for each chore, and the estimate where none were
+              {source === 'all' ? ', plus time tracked on projects' : ''}. A chore done together is
+              split evenly.
               {!hasTargets ? (
                 <>
                   {' '}

@@ -25,6 +25,8 @@ import { HouseholdsModule } from './modules/households/households.module.js';
 import { ListsModule } from './modules/lists/lists.module.js';
 import { LiveModule } from './modules/live/live.module.js';
 import { MaintenanceModule } from './modules/maintenance/maintenance.module.js';
+import { ProjectsModule } from './modules/projects/projects.module.js';
+import { TimeModule } from './modules/time/time.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
 import { ViewsModule } from './modules/views/views.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -70,6 +72,8 @@ import { PrismaModule } from './prisma/prisma.module.js';
     AuthModule,
     HouseholdsModule,
     ListsModule,
+    ProjectsModule,
+    TimeModule,
     ChoresModule,
     ActivityModule,
     ViewsModule,

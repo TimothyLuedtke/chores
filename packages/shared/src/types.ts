@@ -1,5 +1,6 @@
 import type {
   AssignmentKind,
+  AssistantScope,
   CalendarEntryKind,
   CalendarTimeframe,
   ChoreSort,
@@ -13,11 +14,14 @@ import type {
   LiveAction,
   LiveEntity,
   MemberRole,
+  ProjectStatus,
   RecurrenceBasis,
   RepeatKind,
   ReportGroup,
+  ReportSource,
   RotationRule,
   SyncStatus,
+  TimeEntrySource,
 } from './enums.js';
 
 /** A calendar date with no time of day, formatted `YYYY-MM-DD`. */
@@ -174,12 +178,6 @@ export interface CadencePresetDto {
   intervalUnit: IntervalUnit;
 }
 
-export interface ProjectDto {
-  id: string;
-  name: string;
-  archivedAt: ISODateTime | null;
-}
-
 export interface NameBody {
   name: string;
 }
@@ -193,11 +191,6 @@ export interface CadencePresetBody {
   name: string;
   intervalCount: number;
   intervalUnit: IntervalUnit;
-}
-
-export interface UpdateProjectBody {
-  name?: string;
-  archived?: boolean;
 }
 
 /** A ready-made chore offered to a new household. */
@@ -404,6 +397,228 @@ export interface SubtaskOrderBody {
   subtaskIds: string[];
 }
 
+// ---------------------------------------------------------------------------
+// Projects
+// ---------------------------------------------------------------------------
+
+/** A project as the list shows it. Planned minutes and progress come from its steps. */
+export interface ProjectDto {
+  id: string;
+  name: string;
+  status: ProjectStatus;
+  areaId: string | null;
+  tagIds: string[];
+  /** The project this is part of. */
+  parentProjectId: string | null;
+  /** The step of the parent project that this project fills in, if any. */
+  parentStepId: string | null;
+  startedOn: ISODate | null;
+  finishedOn: ISODate | null;
+  targetOn: ISODate | null;
+  archivedAt: ISODateTime | null;
+  createdAt: ISODateTime;
+  stepCount: number;
+  stepsDone: number;
+  /** Its own steps' estimates added up. Null when no step has one. */
+  plannedMinutes: number | null;
+  /** Time tracked on this project itself, running timers counted up to now. */
+  trackedMinutes: number;
+  /** Time tracked on this project and every project inside it. */
+  totalTrackedMinutes: number;
+}
+
+export interface ProjectStepDto {
+  id: string;
+  projectId: string;
+  name: string;
+  notes: string | null;
+  estimatedMinutes: number | null;
+  position: number;
+  /** Its own area. Null means it counts under the project's. */
+  areaId: string | null;
+  /** Its own tags. Empty means it counts under the project's. */
+  tagIds: string[];
+  done: boolean;
+  doneAt: ISODateTime | null;
+  doneByMemberId: string | null;
+  /** The child project this step is, if it has become one. */
+  subProjectId: string | null;
+  /** Time tracked on this step. A child project's time is on the child. */
+  trackedMinutes: number;
+}
+
+export interface ProjectSupplyDto {
+  id: string;
+  projectId: string;
+  stepId: string | null;
+  name: string;
+  quantity: string | null;
+  notes: string | null;
+  costCents: number | null;
+  position: number;
+  have: boolean;
+  haveAt: ISODateTime | null;
+}
+
+/** One dated entry in a project's log. */
+export interface ProjectNoteDto {
+  id: string;
+  projectId: string;
+  stepId: string | null;
+  authorMemberId: string;
+  text: string;
+  createdAt: ISODateTime;
+  editedAt: ISODateTime | null;
+}
+
+export interface ProjectDetailDto extends ProjectDto {
+  notes: string | null;
+  steps: ProjectStepDto[];
+  supplies: ProjectSupplyDto[];
+  /** Newest first. */
+  log: ProjectNoteDto[];
+  /** "See also": related projects, which do not add up into each other. */
+  relatedProjectIds: string[];
+  /** Chores that belong to this project. */
+  chores: { id: string; name: string; archived: boolean }[];
+}
+
+export interface ProjectStepInput {
+  name: string;
+  notes?: string | null;
+  estimatedMinutes?: number | null;
+  areaId?: string | null;
+  tagIds?: string[];
+}
+
+export interface ProjectSupplyInput {
+  name: string;
+  quantity?: string | null;
+  notes?: string | null;
+  costCents?: number | null;
+}
+
+export interface CreateProjectBody {
+  name: string;
+  notes?: string | null;
+  status?: ProjectStatus;
+  areaId?: string | null;
+  tagIds?: string[];
+  parentProjectId?: string | null;
+  startedOn?: ISODate | null;
+  finishedOn?: ISODate | null;
+  targetOn?: ISODate | null;
+  steps?: ProjectStepInput[];
+  supplies?: ProjectSupplyInput[];
+}
+
+export type UpdateProjectBody = Partial<Omit<CreateProjectBody, 'steps' | 'supplies'>> & {
+  /** True archives the project, false restores it. */
+  archived?: boolean;
+};
+
+export type CreateProjectStepBody = ProjectStepInput;
+
+export type UpdateProjectStepBody = Partial<ProjectStepInput> & {
+  done?: boolean;
+  /** A child of this step's project, or one with no parent yet, which becomes one. */
+  subProjectId?: string | null;
+};
+
+export interface ProjectStepOrderBody {
+  stepIds: string[];
+}
+
+export type CreateProjectSupplyBody = ProjectSupplyInput & { stepId?: string | null };
+
+export type UpdateProjectSupplyBody = Partial<CreateProjectSupplyBody> & { have?: boolean };
+
+export interface CreateProjectNoteBody {
+  text: string;
+  stepId?: string | null;
+}
+
+export interface UpdateProjectNoteBody {
+  text: string;
+}
+
+export interface ProjectRelatedBody {
+  projectIds: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Time tracking
+// ---------------------------------------------------------------------------
+
+/** Time one person spent on a project. A running timer has no end yet. */
+export interface TimeEntryDto {
+  id: string;
+  projectId: string;
+  stepId: string | null;
+  stepName: string | null;
+  memberId: string;
+  startedAt: ISODateTime;
+  endedAt: ISODateTime | null;
+  running: boolean;
+  /** Up to now for a running timer. */
+  minutes: number;
+  source: TimeEntrySource;
+  note: string | null;
+  /** The server stopped it after it was left running; the time is probably wrong. */
+  needsReview: boolean;
+  editedAt: ISODateTime | null;
+  createdAt: ISODateTime;
+}
+
+/** The household's running timers, with the server's time to count up from. */
+export interface TimersDto {
+  now: ISODateTime;
+  running: TimeEntryDto[];
+}
+
+export interface StartTimerBody {
+  projectId: string;
+  stepId?: string | null;
+  note?: string | null;
+}
+
+/** What starting a timer did, including the timer it stopped, if any. */
+export interface StartTimerDto {
+  started: TimeEntryDto;
+  stopped: TimeEntryDto | null;
+}
+
+export interface StopTimerBody {
+  /** When work actually stopped, if not now. */
+  endedAt?: ISODateTime;
+}
+
+export interface CreateTimeEntryBody {
+  projectId: string;
+  stepId?: string | null;
+  /** Someone else in the household. Defaults to whoever is signed in. */
+  memberId?: string;
+  startedAt: ISODateTime;
+  endedAt: ISODateTime;
+  note?: string | null;
+}
+
+export interface UpdateTimeEntryBody {
+  projectId?: string;
+  stepId?: string | null;
+  startedAt?: ISODateTime;
+  /** Setting an end on a running timer stops it. */
+  endedAt?: ISODateTime;
+  note?: string | null;
+}
+
+export interface TimeEntryQuery {
+  from: ISODate;
+  to: ISODate;
+  projectId?: string;
+  memberId?: string;
+}
+
 export interface ChoreListQuery {
   /** A member ID, `me`, or `anyone`. */
   assignee?: string;
@@ -543,18 +758,53 @@ export interface CalendarFeedDto {
 export interface ReportTotals {
   /** Completions this member took part in. */
   choresDone: number;
-  /** Their share of the estimated minutes. */
+  /** Project time entries this member logged. */
+  timeEntries: number;
+  /** Their share of chores' estimated minutes. Project time has no estimate here. */
   estimatedMinutes: number;
-  /** Their share of the actual minutes, using the estimate where none was entered. */
+  /**
+   * Minutes spent: their share of chores' actual minutes, using the estimate
+   * where none was entered, plus their tracked project time.
+   */
   actualMinutes: number;
+  /** The part of `actualMinutes` from chores. */
+  choreMinutes: number;
+  /** The part of `actualMinutes` from projects. */
+  projectMinutes: number;
   /** True when at least one figure in `actualMinutes` is an estimate standing in. */
   usesEstimate: boolean;
 }
 
 export interface ReportGroupRow extends ReportTotals {
-  /** The area, tag, or chore ID. Null for "no area" or "no tag". */
+  /**
+   * The area, tag, chore, step, or project ID, or the first day of a day,
+   * week, or month. Null for "no area", "no tag", or "no project".
+   */
   key: string | null;
   label: string;
+}
+
+/** What a report was narrowed to. Empty lists mean everything. */
+export interface ReportFilters {
+  source: ReportSource;
+  memberIds: string[];
+  areaIds: string[];
+  tagIds: string[];
+  /** A project counts with everything inside it. */
+  projectIds: string[];
+}
+
+export interface ReportQuery {
+  from: ISODate;
+  to: ISODate;
+  groupBy?: ReportGroup;
+  source?: ReportSource;
+  members?: string[];
+  areas?: string[];
+  tags?: string[];
+  projects?: string[];
+  /** For "week": the day weeks start on, 1 Monday to 7 Sunday. */
+  weekStart?: number;
 }
 
 export interface HistoryReportMember extends ReportTotals {
@@ -566,7 +816,15 @@ export interface HistoryReportDto {
   from: ISODate;
   to: ISODate;
   groupBy: ReportGroup;
+  filters: ReportFilters;
   members: HistoryReportMember[];
+  /** Everyone together, each minute counted once. */
+  total: ReportTotals;
+  /**
+   * True when one piece of time can sit in several groups, as with a chore
+   * that has two tags, so the groups can add up to more than the total.
+   */
+  overlapping: boolean;
 }
 
 export interface WorkloadItem {
@@ -604,6 +862,8 @@ export interface SplitReportMember {
 export interface SplitReportDto {
   from: ISODate;
   to: ISODate;
+  /** Chores by default: a fair share of housework, not of every project. */
+  source: ReportSource;
   totalMinutes: number;
   members: SplitReportMember[];
 }
@@ -657,11 +917,43 @@ export interface AssistantCompletion {
   actualMinutes: number | null;
 }
 
+/** A change to one of a project's steps. Only the fields given change. */
+export interface ProjectStepChange {
+  stepId: string;
+  name?: string;
+  notes?: string | null;
+  estimatedMinutes?: number | null;
+  done?: boolean;
+}
+
+/** Everything one proposal would change about an existing project. */
+export interface ProjectUpdates {
+  /** The project's own fields that change. */
+  changes: Pick<
+    UpdateProjectBody,
+    'name' | 'notes' | 'status' | 'areaId' | 'tagIds' | 'parentProjectId' | 'targetOn'
+  >;
+  /** New steps, added after the existing ones, in order. */
+  addSteps: ProjectStepInput[];
+  stepChanges: ProjectStepChange[];
+  addSupplies: ProjectSupplyInput[];
+  /** An entry for the project's log. */
+  logNote: string | null;
+}
+
 /** A proposal still on screen and not yet saved, so the assistant can revise it. */
 export type AssistantDraftInput =
   | ({ id: string; kind: 'create'; body: CreateChoreBody } & NewListNames)
   | ({ id: string; kind: 'update'; choreId: string; changes: AssistantChanges } & NewListNames)
-  | { id: string; kind: 'complete'; choreId: string; body: AssistantCompletion };
+  | { id: string; kind: 'complete'; choreId: string; body: AssistantCompletion }
+  | ({ id: string; kind: 'create_project'; body: CreateProjectBody } & NewListNames)
+  | ({
+      id: string;
+      kind: 'update_project';
+      projectId: string;
+      updates: ProjectUpdates;
+    } & NewListNames)
+  | { id: string; kind: 'log_time'; projectId: string; body: CreateTimeEntryBody };
 
 /**
  * An area and tags a proposal would add to the household's lists, by name.
@@ -679,6 +971,10 @@ export interface AssistantRequestBody {
   drafts?: AssistantDraftInput[];
   /** The chore the person has open, which "this" and "it" refer to. */
   focusChoreId?: string | null;
+  /** Chores unless said: Projects screens talk about projects. */
+  scope?: AssistantScope;
+  /** In the projects scope, the project the person has open. */
+  focusProjectId?: string | null;
 }
 
 /**
@@ -713,6 +1009,33 @@ export type AssistantProposalDto = (
       body: AssistantCompletion;
       /** The chore as it is now: its turn, and the occurrence being checked off. */
       current: ChoreDetailDto;
+    }
+  | {
+      kind: 'create_project';
+      id: string;
+      heard: string;
+      body: CreateProjectBody;
+    }
+  | {
+      kind: 'update_project';
+      id: string;
+      heard: string;
+      projectId: string;
+      updates: ProjectUpdates;
+      /** The project as it is now, to show beside the changes. */
+      current: ProjectDetailDto;
+    }
+  | {
+      /** Time spent on a project, saved as a time entry. */
+      kind: 'log_time';
+      id: string;
+      heard: string;
+      projectId: string;
+      projectName: string;
+      stepName: string | null;
+      body: CreateTimeEntryBody;
+      /** True when no time of day was said, so the start and end are a guess to check. */
+      timeGuessed: boolean;
     }
 ) & {
   /** The unsaved proposal this one revises, which it takes the place of. */

@@ -1,0 +1,277 @@
+import { Injectable } from '@nestjs/common';
+import { LIMITS, type ProjectDetailDto, type ProjectDto, type ProjectStatus } from '@chores/shared';
+import type { AuthContext } from '../../common/auth-context.js';
+import { Clock } from '../../common/clock.js';
+import { dateToISOOrNull, isoToDate } from '../../common/dates.js';
+import { conflict, notFound, validationFailed } from '../../common/errors.js';
+import { DomainEvents } from '../../common/events/domain-events.js';
+import { PrismaService, type Db } from '../../prisma/prisma.service.js';
+import { TimeService } from '../time/time.service.js';
+import type { CreateProjectDto, UpdateProjectDto } from './dto/projects.dto.js';
+import {
+  PROJECT_DETAIL_INCLUDE,
+  PROJECT_INCLUDE,
+  toProjectDetailDto,
+  toProjectDto,
+} from './mappers.js';
+import { assertLists, assertParent, findProject, findStep } from './project-access.js';
+import { datesForStatus, linkPair, type ProjectDates } from './project-rules.js';
+
+/**
+ * Projects: one-off pieces of work with steps, supplies, and a log, which
+ * can sit inside one another. They grew out of the project label chores
+ * could carry, and chores can still belong to one. Steps, supplies, and the
+ * log are in `ProjectPartsService`.
+ */
+@Injectable()
+export class ProjectsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly clock: Clock,
+    private readonly events: DomainEvents,
+    private readonly time: TimeService,
+  ) {}
+
+  async list(auth: AuthContext): Promise<ProjectDto[]> {
+    const [rows, time] = await Promise.all([
+      this.prisma.project.findMany({
+        where: { householdId: auth.householdId },
+        include: PROJECT_INCLUDE,
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      }),
+      this.time.tracked(this.prisma, auth.householdId),
+    ]);
+    return rows.map((row) => toProjectDto(row, time));
+  }
+
+  async get(auth: AuthContext, id: string): Promise<ProjectDetailDto> {
+    return this.loadDetail(this.prisma, auth.householdId, id);
+  }
+
+  async create(auth: AuthContext, dto: CreateProjectDto): Promise<ProjectDetailDto> {
+    const householdId = auth.householdId;
+    const steps = dto.steps ?? [];
+    const status = dto.status ?? 'PLANNED';
+    const dates = this.checkedDates(
+      'PLANNED',
+      status,
+      { startedOn: null, finishedOn: null },
+      dto,
+      auth,
+    );
+
+    const project = await this.prisma.$transaction(async (tx) => {
+      if ((await tx.project.count({ where: { householdId } })) >= LIMITS.projects) {
+        throw conflict(`A household can have ${LIMITS.projects} projects.`);
+      }
+      await assertLists(tx, householdId, {
+        areaIds: [dto.areaId, ...steps.map((s) => s.areaId)],
+        tagIds: [...(dto.tagIds ?? []), ...steps.flatMap((s) => s.tagIds ?? [])],
+      });
+      if (dto.parentProjectId) await assertParent(tx, householdId, null, dto.parentProjectId);
+      return tx.project.create({
+        data: {
+          householdId,
+          name: dto.name,
+          notes: dto.notes ?? null,
+          status,
+          areaId: dto.areaId ?? null,
+          parentProjectId: dto.parentProjectId ?? null,
+          ...dateColumns(dates),
+          targetOn: dto.targetOn ? isoToDate(dto.targetOn) : null,
+          tags: { create: (dto.tagIds ?? []).map((tagId) => ({ tagId })) },
+          steps: {
+            create: steps.map((step, position) => ({
+              name: step.name,
+              notes: step.notes ?? null,
+              estimatedMinutes: step.estimatedMinutes ?? null,
+              areaId: step.areaId ?? null,
+              position,
+              tags: { create: (step.tagIds ?? []).map((tagId) => ({ tagId })) },
+            })),
+          },
+          supplies: {
+            create: (dto.supplies ?? []).map((supply, position) => ({
+              name: supply.name,
+              quantity: supply.quantity ?? null,
+              notes: supply.notes ?? null,
+              costCents: supply.costCents ?? null,
+              position,
+            })),
+          },
+        },
+      });
+    });
+    this.events.emit(householdId, 'project', project.id, 'created');
+    return this.get(auth, project.id);
+  }
+
+  async update(auth: AuthContext, id: string, dto: UpdateProjectDto): Promise<ProjectDetailDto> {
+    const householdId = auth.householdId;
+    await this.prisma.$transaction(async (tx) => {
+      const existing = await findProject(tx, householdId, id);
+      await assertLists(tx, householdId, { areaIds: [dto.areaId], tagIds: dto.tagIds ?? [] });
+
+      const parentChanges =
+        dto.parentProjectId !== undefined && dto.parentProjectId !== existing.parentProjectId;
+      if (parentChanges && dto.parentProjectId) {
+        await assertParent(tx, householdId, id, dto.parentProjectId);
+      }
+      // A project that fills in a step stops doing so when it moves out of
+      // that step's project.
+      if (parentChanges && existing.asStep && existing.asStep.projectId !== dto.parentProjectId) {
+        await tx.projectStep.update({
+          where: { id: existing.asStep.id },
+          data: { subProjectId: null },
+        });
+      }
+
+      const dates = this.checkedDates(
+        existing.status,
+        dto.status ?? existing.status,
+        {
+          startedOn: dateToISOOrNull(existing.startedOn),
+          finishedOn: dateToISOOrNull(existing.finishedOn),
+        },
+        dto,
+        auth,
+      );
+      if (dto.tagIds !== undefined) {
+        await tx.projectTag.deleteMany({ where: { projectId: id } });
+        await tx.projectTag.createMany({
+          data: dto.tagIds.map((tagId) => ({ projectId: id, tagId })),
+        });
+      }
+      await tx.project.update({
+        where: { id },
+        data: {
+          name: dto.name,
+          notes: dto.notes,
+          status: dto.status,
+          areaId: dto.areaId,
+          parentProjectId: dto.parentProjectId,
+          ...dateColumns(dates),
+          ...(dto.targetOn === undefined
+            ? {}
+            : { targetOn: dto.targetOn ? isoToDate(dto.targetOn) : null }),
+          ...(dto.archived === undefined
+            ? {}
+            : { archivedAt: dto.archived ? (existing.archivedAt ?? this.clock.now()) : null }),
+        },
+      });
+    });
+    this.events.emit(householdId, 'project', id, 'updated');
+    return this.get(auth, id);
+  }
+
+  /** Projects are archived, not deleted, so their chores and parts keep the link. */
+  async archive(auth: AuthContext, id: string): Promise<void> {
+    const existing = await findProject(this.prisma, auth.householdId, id);
+    if (!existing.archivedAt) {
+      await this.prisma.project.update({ where: { id }, data: { archivedAt: this.clock.now() } });
+    }
+    this.events.emit(auth.householdId, 'project', id, 'deleted');
+  }
+
+  /** Replaces the projects this one is related to. The link works both ways. */
+  async setRelated(auth: AuthContext, id: string, projectIds: string[]): Promise<ProjectDetailDto> {
+    const householdId = auth.householdId;
+    await this.prisma.$transaction(async (tx) => {
+      await findProject(tx, householdId, id);
+      if (projectIds.includes(id)) {
+        throw validationFailed('A project cannot be related to itself', 'projectIds');
+      }
+      const found = await tx.project.count({ where: { id: { in: projectIds }, householdId } });
+      if (found !== projectIds.length) throw notFound('Project');
+      await tx.projectLink.deleteMany({
+        where: { OR: [{ projectAId: id }, { projectBId: id }] },
+      });
+      await tx.projectLink.createMany({ data: projectIds.map((other) => linkPair(id, other)) });
+    });
+    this.events.emit(householdId, 'project', id, 'updated');
+    return this.get(auth, id);
+  }
+
+  /**
+   * Turns a step into a project of its own, inside the step's project, so it
+   * can have steps, supplies, and a log. It starts with the step's name,
+   * notes, area, and tags; the step keeps its estimate.
+   */
+  async makeSubProject(auth: AuthContext, stepId: string): Promise<ProjectDetailDto> {
+    const householdId = auth.householdId;
+    const project = await this.prisma.$transaction(async (tx) => {
+      const step = await findStep(tx, householdId, stepId);
+      if (step.subProjectId) throw conflict('This step is already a project.');
+      if ((await tx.project.count({ where: { householdId } })) >= LIMITS.projects) {
+        throw conflict(`A household can have ${LIMITS.projects} projects.`);
+      }
+      await assertParent(tx, householdId, null, step.projectId, 'stepId');
+      const parent = await findProject(tx, householdId, step.projectId);
+      const parentTags = await tx.projectTag.findMany({ where: { projectId: parent.id } });
+      const tagIds = step.tags.length
+        ? step.tags.map((t) => t.tagId)
+        : parentTags.map((t) => t.tagId);
+      const status: ProjectStatus = step.doneAt ? 'DONE' : 'PLANNED';
+      const dates = datesForStatus(
+        'PLANNED',
+        status,
+        { startedOn: null, finishedOn: null },
+        {},
+        this.clock.today(auth.timezone),
+      );
+      const created = await tx.project.create({
+        data: {
+          householdId,
+          name: step.name,
+          notes: step.notes,
+          status,
+          areaId: step.areaId ?? parent.areaId,
+          parentProjectId: parent.id,
+          ...dateColumns(dates),
+          tags: { create: tagIds.map((tagId) => ({ tagId })) },
+        },
+      });
+      await tx.projectStep.update({ where: { id: step.id }, data: { subProjectId: created.id } });
+      return created;
+    });
+    this.events.emit(householdId, 'project', project.id, 'created');
+    return this.get(auth, project.id);
+  }
+
+  private async loadDetail(db: Db, householdId: string, id: string): Promise<ProjectDetailDto> {
+    const row = await db.project.findFirst({
+      where: { id, householdId },
+      include: PROJECT_DETAIL_INCLUDE,
+    });
+    if (!row) throw notFound('Project');
+    return toProjectDetailDto(row, await this.time.tracked(db, householdId));
+  }
+
+  /** The dates after a change, checked to be in order. */
+  private checkedDates(
+    previous: ProjectStatus,
+    next: ProjectStatus,
+    stored: ProjectDates,
+    sent: Partial<ProjectDates>,
+    auth: AuthContext,
+  ): ProjectDates {
+    const dates = datesForStatus(
+      previous,
+      next,
+      stored,
+      { startedOn: sent.startedOn, finishedOn: sent.finishedOn },
+      this.clock.today(auth.timezone),
+    );
+    if (dates.startedOn && dates.finishedOn && dates.finishedOn < dates.startedOn) {
+      throw validationFailed('A project cannot finish before it starts', 'finishedOn');
+    }
+    return dates;
+  }
+}
+
+function dateColumns(dates: ProjectDates) {
+  return {
+    startedOn: dates.startedOn ? isoToDate(dates.startedOn) : null,
+    finishedOn: dates.finishedOn ? isoToDate(dates.finishedOn) : null,
+  };
+}

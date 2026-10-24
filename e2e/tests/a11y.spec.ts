@@ -37,6 +37,12 @@ test.describe('accessibility', () => {
       await household.addChore({ name: 'Water the plants' });
       const done = await household.addChore({ name: 'Take out the bins', intervalUnit: 'DAY' });
       await timberly.api.post(`/chores/${done.id}/completions`, {});
+      const project = (await household.admin.api.post('/projects', {
+        name: 'Set up the homelab',
+        steps: [{ name: 'Wire the rack', estimatedMinutes: 120 }],
+        supplies: [{ name: '8 TB drive', quantity: '4' }],
+      })) as { id: string };
+      await household.admin.api.post('/timers', { projectId: project.id });
 
       await page.goto('/login');
       await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
@@ -59,6 +65,11 @@ test.describe('accessibility', () => {
         ['/settings', 'Settings'],
         ['/household', 'Household'],
         ['/lists', 'Lists'],
+        ['/projects', 'Projects'],
+        [`/projects/${project.id}`, 'Set up the homelab'],
+        ['/projects/new', 'New project'],
+        ['/projects/time', 'Time'],
+        ['/projects/reports?by=time', 'Reports'],
       ] as const) {
         await page.goto(path);
         await expect(page.getByRole('heading', { name: heading }).first()).toBeVisible();

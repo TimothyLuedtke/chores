@@ -185,6 +185,195 @@ describe('reports', () => {
     });
   });
 
+  describe('chores and projects together', () => {
+    /**
+     * The week of chores above, plus project time:
+     *   Oct 6  Tim     Homelab: Rack   90 min   (step tagged "dust", area Bathroom)
+     *   Oct 7  Timberly  Homelab         30 min   (project area Whole home)
+     *   Oct 8  Tim     Chores app      60 min   (inside Homelab)
+     *   Oct 8  Timberly  Garden          15 min
+     * And one chore in the Chores app project, done by Tim on Oct 7: est 10.
+     */
+    async function withProjects() {
+      const week = await aWeek();
+      const tags = (await tim.client.get('/tags').expect(200)).body;
+      const dust = tags.find((x: { name: string }) => x.name === 'dust');
+      const homelab = (
+        await tim.client
+          .post('/projects', {
+            name: 'Homelab',
+            areaId: week.areas[5].id,
+            steps: [{ name: 'Rack', areaId: week.areas[1].id, tagIds: [dust.id] }],
+          })
+          .expect(201)
+      ).body;
+      const app = (
+        await tim.client
+          .post('/projects', { name: 'Chores app', parentProjectId: homelab.id })
+          .expect(201)
+      ).body;
+      const garden = (await tim.client.post('/projects', { name: 'Garden' }).expect(201)).body;
+      const log = (
+        member: TestMember,
+        projectId: string,
+        stepId: string | null,
+        startedAt: string,
+        minutes: number,
+      ) =>
+        member.client
+          .post('/time-entries', {
+            projectId,
+            stepId,
+            startedAt,
+            endedAt: new Date(Date.parse(startedAt) + minutes * 60_000).toISOString(),
+          })
+          .expect(201);
+      t.clock.set('2026-10-09');
+      await log(tim, homelab.id, homelab.steps[0].id, '2026-10-06T15:00:00Z', 90);
+      await log(timberly, homelab.id, null, '2026-10-07T15:00:00Z', 30);
+      await log(tim, app.id, null, '2026-10-08T15:00:00Z', 60);
+      await log(timberly, garden.id, null, '2026-10-08T15:00:00Z', 15);
+      const appChore = await createChore(
+        tim,
+        daily({ name: 'Write the README', estimatedMinutes: 10, projectId: app.id }),
+      );
+      t.clock.set('2026-10-07');
+      await done(tim, appChore.id);
+      return { ...week, homelab, app, garden, dust };
+    }
+
+    const history = async (query: string) =>
+      (await tim.client.get(`/reports/history?${week}&${query}`).expect(200)).body;
+
+    it('adds project time beside chore time, counting each minute once', async () => {
+      await withProjects();
+      const report = await history('groupBy=chore');
+      expect(report.filters).toEqual({
+        source: 'all',
+        memberIds: [],
+        areaIds: [],
+        tagIds: [],
+        projectIds: [],
+      });
+      const members = byMember<{ memberId: string; [k: string]: unknown }>(report.members);
+      // Chores: Tim 90 + 10, Timberly 50. Projects: Tim 150, Timberly 45.
+      expect(members[tim.id]).toMatchObject({
+        choresDone: 4,
+        timeEntries: 2,
+        choreMinutes: 100,
+        projectMinutes: 150,
+        actualMinutes: 250,
+      });
+      expect(members[timberly.id]).toMatchObject({
+        choresDone: 2,
+        timeEntries: 2,
+        choreMinutes: 50,
+        projectMinutes: 45,
+      });
+      // The bathroom done together counts once in the household's total.
+      expect(report.total).toMatchObject({
+        choresDone: 5,
+        timeEntries: 4,
+        actualMinutes: 345,
+        choreMinutes: 150,
+        projectMinutes: 195,
+      });
+      expect(report.overlapping).toBe(false);
+    });
+
+    it('shows chores or projects alone', async () => {
+      await withProjects();
+      expect((await history('source=chores')).total).toMatchObject({
+        actualMinutes: 150,
+        timeEntries: 0,
+      });
+      expect((await history('source=projects')).total).toMatchObject({
+        actualMinutes: 195,
+        choresDone: 0,
+      });
+    });
+
+    it('narrows to people, areas, tags, and projects with what is inside them', async () => {
+      const { areas, homelab, app, dust } = await withProjects();
+      const mine = await history(`members=${tim.id}`);
+      expect(mine.members.map((m: { memberId: string }) => m.memberId)).toEqual([tim.id]);
+      // Tim's half of the bathroom they did together, not Timberly's.
+      expect(mine.total.actualMinutes).toBe(250);
+
+      // The Rack step's own area is the bathroom, where the bathroom chores are too.
+      const bathroom = await history(`areas=${areas[1].id}`);
+      expect(bathroom.total).toMatchObject({ projectMinutes: 90, choreMinutes: 90 });
+      expect((await history(`tags=${dust.id}&source=projects`)).total.actualMinutes).toBe(90);
+
+      // Homelab counts the Chores app inside it, and the chore that belongs to it.
+      const lab = await history(`projects=${homelab.id}&groupBy=project`);
+      expect(lab.total).toMatchObject({ projectMinutes: 180, choreMinutes: 10 });
+      const groups = (memberId: string) =>
+        byMember<{ memberId: string; groups: { label: string; actualMinutes: number }[] }>(
+          lab.members,
+        )[memberId]?.groups.map((g) => [g.label, g.actualMinutes]);
+      // One project chosen: its own time, and each project inside it.
+      expect(groups(tim.id)).toEqual([
+        ['Homelab', 90],
+        ['Chores app', 70],
+      ]);
+      expect(groups(timberly.id)).toEqual([['Homelab', 30]]);
+      expect((await history(`projects=${app.id}`)).total.actualMinutes).toBe(70);
+    });
+
+    it('groups by project under the top of each tree, with chores outside any project apart', async () => {
+      await withProjects();
+      const report = await history('groupBy=project');
+      const tims = byMember<{
+        memberId: string;
+        groups: { label: string; key: string | null; actualMinutes: number }[];
+      }>(report.members)[tim.id];
+      expect(tims?.groups.map((g) => [g.label, g.actualMinutes])).toEqual([
+        ['Homelab', 160],
+        ['No project', 90],
+      ]);
+      expect(tims?.groups[1]?.key).toBeNull();
+    });
+
+    it('shows time over the period by day, week, or month', async () => {
+      await withProjects();
+      const byDay = await history('groupBy=day&source=projects');
+      const timberlys = byMember<{
+        memberId: string;
+        groups: { key: string; actualMinutes: number }[];
+      }>(byDay.members)[timberly.id];
+      expect(timberlys?.groups.map((g) => [g.key, g.actualMinutes])).toEqual([
+        ['2026-10-07', 30],
+        ['2026-10-08', 15],
+      ]);
+      // Weeks starting on Sunday put October 5 to 8 in the week of the 4th.
+      const byWeek = await history('groupBy=week&weekStart=7');
+      expect(
+        byMember<{ memberId: string; groups: { key: string }[] }>(byWeek.members)[
+          tim.id
+        ]?.groups.map((g) => g.key),
+      ).toEqual(['2026-10-04']);
+      await tim.client.get(`/reports/history?${week}&weekStart=0`).expect(400);
+      await tim.client.get(`/reports/history?${week}&source=everything`).expect(400);
+    });
+
+    it('a running timer counts up to now', async () => {
+      const project = (await tim.client.post('/projects', { name: 'Shed' }).expect(201)).body;
+      t.clock.set('2026-10-07T15:00:00Z');
+      await tim.client.post('/timers', { projectId: project.id }).expect(201);
+      t.clock.set('2026-10-07T15:40:00Z');
+      expect((await history('source=projects')).total.actualMinutes).toBeCloseTo(40, 0);
+    });
+
+    it('the fair share counts chores alone unless asked to count projects', async () => {
+      await withProjects();
+      const split = (await tim.client.get(`/reports/split?${week}`).expect(200)).body;
+      expect(split).toMatchObject({ source: 'chores', totalMinutes: 150 });
+      const all = (await tim.client.get(`/reports/split?${week}&source=all`).expect(200)).body;
+      expect(all.totalMinutes).toBe(345);
+    });
+  });
+
   describe('split', () => {
     it("shows each person's share of the minutes beside their target", async () => {
       await aWeek();

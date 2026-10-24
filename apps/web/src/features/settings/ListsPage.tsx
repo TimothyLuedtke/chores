@@ -1,20 +1,19 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArchiveRestore, ArrowDown, ArrowUp, Pencil, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Pencil, Trash2 } from 'lucide-react';
 import {
   INTERVAL_UNITS,
   type AreaDto,
   type CadencePresetBody,
   type CadencePresetDto,
   type IntervalUnit,
-  type ProjectDto,
   type TagDto,
 } from '@chores/shared';
 import { api, errorMessage } from '@/lib/apiClient';
-import { useAreas, usePresets, useProjects, useTags } from '@/lib/data';
+import { useAreas, usePresets, useTags } from '@/lib/data';
 import { describeInterval } from '@/lib/describe';
 import { qk } from '@/lib/queryKeys';
-import { Button, IconButton } from '@/components/Button';
+import { Button, ButtonLink, IconButton } from '@/components/Button';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { SelectField, TextField } from '@/components/Field';
 import { ErrorNote, Loaded, Page, PageHeader, Section } from '@/components/Page';
@@ -500,101 +499,17 @@ function PresetsSection() {
   );
 }
 
-function ProjectsSection() {
-  const projects = useProjects();
-  const [renaming, setRenaming] = useState<ProjectDto | null>(null);
-  const add = useListMutation(qk.projects, (name: string) =>
-    api.post<ProjectDto>('/projects', { name }),
-  );
-  const update = useListMutation(
-    qk.projects,
-    ({ id, body }: { id: string; body: { name?: string; archived?: boolean } }) =>
-      api.patch<ProjectDto>(`/projects/${id}`, body),
-  );
-  const archive = useListMutation(qk.projects, (id: string) => api.delete(`/projects/${id}`));
-
+/** Projects used to be a list here; they have their own app now. */
+function ProjectsMoved() {
   return (
     <Section title="Projects">
       <p className="mt-3 max-w-prose text-ink-soft">
-        A label for tasks that belong to one bigger job, such as “Spring clean” or “Guest room”.
-        Filter the chore list or the calendar by project to see them together.
+        Projects have their own app now, with steps, supplies, a log, and timers. Chores can still
+        belong to one.
       </p>
-      <Loaded query={projects} rows={1}>
-        {(data) =>
-          data.length === 0 ? (
-            <p className="mt-3 text-ink-soft">No projects yet.</p>
-          ) : (
-            <ul className="mt-2 border-t border-line">
-              {data.map((project) => (
-                <Row
-                  key={project.id}
-                  actions={
-                    project.archivedAt ? (
-                      <Button
-                        size="sm"
-                        variant="quiet"
-                        icon={<ArchiveRestore aria-hidden size={16} />}
-                        onClick={() => update.mutate({ id: project.id, body: { archived: false } })}
-                      >
-                        Restore
-                      </Button>
-                    ) : (
-                      <>
-                        <IconButton
-                          label={`Rename ${project.name}`}
-                          onClick={() => {
-                            update.reset();
-                            setRenaming(project);
-                          }}
-                        >
-                          <Pencil aria-hidden size={18} />
-                        </IconButton>
-                        <IconButton
-                          label={`Archive ${project.name}`}
-                          disabled={archive.isPending}
-                          onClick={() => archive.mutate(project.id)}
-                        >
-                          <Trash2 aria-hidden size={18} />
-                        </IconButton>
-                      </>
-                    )
-                  }
-                >
-                  <span className={project.archivedAt ? 'text-ink-soft' : 'font-medium'}>
-                    {project.name}
-                  </span>
-                  {project.archivedAt ? (
-                    <span className="ml-3 text-sm text-ink-faint">Archived</span>
-                  ) : null}
-                </Row>
-              ))}
-            </ul>
-          )
-        }
-      </Loaded>
-      <AddByName
-        label="New project"
-        placeholder="New project, such as Spring clean"
-        button="Add project"
-        pending={add.isPending}
-        onAdd={(name, done) => add.mutate(name, { onSuccess: done })}
-      />
-      {renaming ? (
-        <RenameSheet
-          key={renaming.id}
-          title={`Rename ${renaming.name}`}
-          initial={renaming.name}
-          pending={update.isPending}
-          error={update.error}
-          onClose={() => setRenaming(null)}
-          onSave={(name) =>
-            update.mutate(
-              { id: renaming.id, body: { name } },
-              { onSuccess: () => setRenaming(null) },
-            )
-          }
-        />
-      ) : null}
+      <ButtonLink to="/projects" size="sm" className="mt-3">
+        Open Projects
+      </ButtonLink>
     </Section>
   );
 }
@@ -605,13 +520,13 @@ export function ListsPage() {
     <Page>
       <PageHeader
         title="Lists"
-        lead="The areas, tags, presets, and projects that chores are sorted into. Everyone in the household can change them."
+        lead="The areas, tags, and presets that chores and projects are sorted into. Everyone in the household can change them."
         back={{ to: '/more', label: 'More', phoneOnly: true }}
       />
       <AreasSection />
       <TagsSection />
       <PresetsSection />
-      <ProjectsSection />
+      <ProjectsMoved />
     </Page>
   );
 }

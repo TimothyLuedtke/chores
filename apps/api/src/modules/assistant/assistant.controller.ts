@@ -12,8 +12,10 @@ import {
   ValidateNested,
 } from 'class-validator';
 import {
+  ASSISTANT_SCOPES,
   LIMITS,
   type AssistantDraftInput,
+  type AssistantScope,
   type AssistantMessageInput,
   type AssistantReplyDto,
   type AssistantRequestBody,
@@ -52,6 +54,15 @@ class AssistantRequestDto implements AssistantRequestBody {
   @IsString()
   @MaxLength(64)
   focusChoreId?: string | null;
+
+  @IsOptional()
+  @IsIn(ASSISTANT_SCOPES)
+  scope?: AssistantScope;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  focusProjectId?: string | null;
 }
 
 @Controller('assistant')

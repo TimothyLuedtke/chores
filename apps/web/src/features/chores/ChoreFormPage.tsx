@@ -20,8 +20,12 @@ export function NewChorePage() {
   const [searchParams] = useSearchParams();
   const create = useCreateChore();
 
-  // A link such as "Add a chore to Kitchen" can carry the area along.
-  const initial = { ...emptyChoreForm(today), areaId: searchParams.get('area') ?? '' };
+  // A link such as "Add a chore to Kitchen" can carry the area, or a project, along.
+  const initial = {
+    ...emptyChoreForm(today),
+    areaId: searchParams.get('area') ?? '',
+    projectId: searchParams.get('project') ?? '',
+  };
 
   return (
     <Page>

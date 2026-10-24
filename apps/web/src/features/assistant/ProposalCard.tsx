@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Check, CircleCheck, Pencil, Plus, Undo2, X } from 'lucide-react';
+import { ChartGantt, Check, CircleCheck, Clock, Pencil, Plus, Undo2, X } from 'lucide-react';
 import type { AssistantChanges, ChoreDetailDto, ChoreDto } from '@chores/shared';
 import { cn } from '@/lib/cn';
 import { useAreas, useMembers, useSession, useTags } from '@/lib/data';
@@ -9,7 +9,15 @@ import { useReport } from '@/lib/trail';
 import { describeAssignment, describeSchedule, formatMinutes, joinList } from '@/lib/describe';
 import { Button, IconButton } from '@/components/Button';
 import { scheduleOf } from '@/features/chores/choreFormValues';
-import { bodyToForm, hasSomethingToSave, newNamesOf, withChanges, type Card } from './conversation';
+import {
+  bodyToForm,
+  hasSomethingToSave,
+  isProjectCard,
+  newNamesOf,
+  withChanges,
+  type Card,
+} from './conversation';
+import { ProjectCardDetails, projectCardTitle } from './ProjectCardDetails';
 
 const SCHEDULE_KEYS = [
   'startDate',
@@ -243,7 +251,48 @@ const KINDS = {
     save: 'Mark done',
     saved: 'Marked done',
   },
+  create_project: {
+    label: 'New project',
+    Icon: ChartGantt,
+    tone: 'text-celadon',
+    edge: 'border-l-celadon',
+    save: 'Save',
+    saved: 'Saved',
+  },
+  update_project: {
+    label: 'Project changes',
+    Icon: Pencil,
+    tone: 'text-cobalt',
+    edge: 'border-l-cobalt',
+    save: 'Save',
+    saved: 'Saved',
+  },
+  log_time: {
+    label: 'Log time',
+    Icon: Clock,
+    tone: 'text-plum',
+    edge: 'border-l-plum',
+    save: 'Log it',
+    saved: 'Logged',
+  },
 } as const;
+
+/** Where a saved card's chore or project now is, and what the link says. */
+function savedLink(card: Card): { to: string; label: string } | null {
+  switch (card.kind) {
+    case 'create':
+      return { to: `/chores/${card.savedChoreId}`, label: 'Open chore' };
+    case 'update':
+    case 'complete':
+      return { to: `/chores/${card.choreId}`, label: 'Open chore' };
+    case 'create_project':
+      return card.savedProjectId
+        ? { to: `/projects/${card.savedProjectId}`, label: 'Open project' }
+        : null;
+    default:
+      return { to: `/projects/${card.projectId}`, label: 'Open project' };
+  }
+}
 
 const STATUS_LABEL: Partial<Record<Card['status'], string>> = {
   saving: 'Saving…',
@@ -252,9 +301,9 @@ const STATUS_LABEL: Partial<Record<Card['status'], string>> = {
 };
 
 /**
- * One proposed new chore, change, or check-off, set apart from the messages
- * around it. Pressing it opens a form to adjust it; nothing is saved until
- * its button is pressed.
+ * One proposed new chore, change, or check-off, or a project, a change to one,
+ * or time spent on one, set apart from the messages around it. Pressing it
+ * opens a form to adjust it; nothing is saved until its button is pressed.
  */
 export function ProposalCard({
   card,
@@ -272,8 +321,16 @@ export function ProposalCard({
   const names = useNames();
   const report = useReport();
   const kind = KINDS[card.kind];
-  const title = card.kind === 'create' ? card.body.name : card.current.name;
+  const title = isProjectCard(card)
+    ? projectCardTitle(card)
+    : card.kind === 'create'
+      ? card.body.name
+      : card.current.name;
+  // Changes to a project are adjusted by asking again; the rest open a form.
+  const editable = card.kind !== 'update_project';
   const open = card.status === 'pending';
+  const link = savedLink(card);
+  const undoable = card.kind === 'complete' || card.kind === 'log_time';
   const closed = card.status === 'dismissed' || card.status === 'replaced';
   const nothingToSave = !hasSomethingToSave(card);
   const status = card.status === 'saved' ? kind.saved : STATUS_LABEL[card.status];
@@ -295,7 +352,9 @@ export function ProposalCard({
       <p className={cn('mt-0.5 font-semibold', closed && 'line-through')}>{title}</p>
       {closed ? null : (
         <div className="mt-1.5">
-          {card.kind === 'create' ? (
+          {isProjectCard(card) ? (
+            <ProjectCardDetails card={card} />
+          ) : card.kind === 'create' ? (
             <NewChoreDetails card={card} names={names} />
           ) : card.kind === 'complete' ? (
             <DoneDetails card={card} names={names} />
@@ -321,7 +380,7 @@ export function ProposalCard({
         closed && 'opacity-60 shadow-none',
       )}
     >
-      {open ? (
+      {open && editable ? (
         <button
           type="button"
           onClick={onEdit}
@@ -361,14 +420,16 @@ export function ProposalCard({
             >
               {kind.save}
             </Button>
-            <Button
-              size="sm"
-              variant="quiet"
-              onClick={onEdit}
-              icon={<Pencil aria-hidden size={16} />}
-            >
-              Edit
-            </Button>
+            {editable ? (
+              <Button
+                size="sm"
+                variant="quiet"
+                onClick={onEdit}
+                icon={<Pencil aria-hidden size={16} />}
+              >
+                Edit
+              </Button>
+            ) : null}
             <IconButton label={`Dismiss ${title}`} onClick={onDismiss} className="ml-auto size-9">
               <X aria-hidden size={18} />
             </IconButton>
@@ -386,7 +447,7 @@ export function ProposalCard({
               ) : null}
               {status}
             </span>
-            {card.status === 'saved' && card.kind === 'complete' ? (
+            {card.status === 'saved' && undoable ? (
               <Button
                 size="sm"
                 variant="quiet"
@@ -397,15 +458,15 @@ export function ProposalCard({
                 Undo
               </Button>
             ) : null}
-            {card.status === 'saved' ? (
+            {card.status === 'saved' && link ? (
               <Link
-                to={`/chores/${card.kind === 'create' ? card.savedChoreId : card.choreId}`}
+                to={link.to}
                 className={cn(
                   'px-2 py-1.5 text-sm font-semibold text-cobalt hover:underline',
-                  card.kind !== 'complete' && 'ml-auto',
+                  !undoable && 'ml-auto',
                 )}
               >
-                Open chore
+                {link.label}
               </Link>
             ) : null}
           </>

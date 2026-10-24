@@ -28,6 +28,10 @@ type Target =
   | 'tag'
   | 'preset'
   | 'project'
+  | 'step'
+  | 'supply'
+  | 'note'
+  | 'timeEntry'
   | 'chore'
   | 'subtask'
   | 'completion'
@@ -45,8 +49,23 @@ const ID_ROUTES: [Method, string, Target, Record<string, unknown>?][] = [
   ['delete', '/tags/:id', 'tag'],
   ['patch', '/cadence-presets/:id', 'preset', { name: 'Renamed' }],
   ['delete', '/cadence-presets/:id', 'preset'],
+  ['get', '/projects/:id', 'project'],
   ['patch', '/projects/:id', 'project', { name: 'Renamed' }],
   ['delete', '/projects/:id', 'project'],
+  ['put', '/projects/:id/related', 'project', { projectIds: [] }],
+  ['post', '/projects/:id/steps', 'project', { name: 'Step' }],
+  ['put', '/projects/:id/steps/order', 'project', { stepIds: [] }],
+  ['patch', '/project-steps/:id', 'step', { name: 'Renamed', done: true }],
+  ['delete', '/project-steps/:id', 'step'],
+  ['post', '/project-steps/:id/sub-project', 'step'],
+  ['post', '/projects/:id/supplies', 'project', { name: 'Thing' }],
+  ['patch', '/project-supplies/:id', 'supply', { have: true }],
+  ['delete', '/project-supplies/:id', 'supply'],
+  ['post', '/projects/:id/notes', 'project', { text: 'Note' }],
+  ['patch', '/project-notes/:id', 'note', { text: 'Renamed' }],
+  ['delete', '/project-notes/:id', 'note'],
+  ['patch', '/time-entries/:id', 'timeEntry', { note: 'Renamed' }],
+  ['delete', '/time-entries/:id', 'timeEntry'],
   ['get', '/chores/:id', 'chore'],
   ['patch', '/chores/:id', 'chore', { name: 'Renamed' }],
   ['delete', '/chores/:id', 'chore'],
@@ -80,6 +99,8 @@ const LIST_ROUTES: string[] = [
   '/tags',
   '/cadence-presets',
   '/projects',
+  '/timers',
+  '/time-entries?from=2026-01-01&to=2026-12-31',
   '/chores',
   '/chores?archived=true',
   '/views/today',
@@ -91,6 +112,8 @@ const LIST_ROUTES: string[] = [
   '/reports/history?from=2026-01-01&to=2026-12-31&groupBy=chore',
   '/reports/history?from=2026-01-01&to=2026-12-31&groupBy=area',
   '/reports/history?from=2026-01-01&to=2026-12-31&groupBy=tag',
+  '/reports/history?from=2026-01-01&to=2026-12-31&groupBy=project&source=projects',
+  '/reports/history?from=2026-01-01&to=2026-12-31&groupBy=week',
   '/reports/workload?days=30',
   '/reports/split?from=2026-01-01&to=2026-12-31',
   '/google/connection',
@@ -124,6 +147,10 @@ const SELF_SCOPED_ROUTES: string[] = [
   'POST /tags',
   'POST /cadence-presets',
   'POST /projects',
+  // A timer is always the caller's own; what it names is checked below.
+  'POST /timers',
+  'POST /timers/stop',
+  'POST /time-entries',
   'GET /starter-chores',
   'POST /starter-chores/import',
   'POST /chores',
@@ -174,8 +201,44 @@ describe('household isolation', () => {
         })
         .expect(201)
     ).body;
-    const project = (await them.client.post('/projects', { name: `${MARKER} project` }).expect(201))
-      .body;
+    const project = (
+      await them.client
+        .post('/projects', {
+          name: `${MARKER} project`,
+          notes: `${MARKER} project notes`,
+          areaId: area.id,
+          tagIds: [tag.id],
+          steps: [{ name: `${MARKER} step`, tagIds: [tag.id] }],
+          supplies: [{ name: `${MARKER} supply` }],
+        })
+        .expect(201)
+    ).body;
+    const childProject = (
+      await them.client
+        .post('/projects', { name: `${MARKER} child`, parentProjectId: project.id })
+        .expect(201)
+    ).body;
+    await them.client
+      .put(`/projects/${childProject.id}/related`, { projectIds: [project.id] })
+      .expect(200);
+    // One timer left running, and one entry made by hand.
+    await them.client
+      .post('/timers', { projectId: project.id, note: `${MARKER} timer` })
+      .expect(201);
+    const timeEntry = (
+      await them.client
+        .post('/time-entries', {
+          projectId: project.id,
+          stepId: project.steps[0].id,
+          startedAt: '2026-10-05T14:00:00Z',
+          endedAt: '2026-10-05T15:00:00Z',
+          note: `${MARKER} time`,
+        })
+        .expect(201)
+    ).body;
+    const projectNote = (
+      await them.client.post(`/projects/${project.id}/notes`, { text: `${MARKER} log` }).expect(201)
+    ).body;
     const chore = await createChore(them, {
       name: `${MARKER} chore`,
       notes: `${MARKER} notes`,
@@ -218,13 +281,17 @@ describe('household isolation', () => {
       tag: tag.id,
       preset: preset.id,
       project: project.id,
+      step: project.steps[0].id,
+      supply: project.supplies[0].id,
+      note: projectNote.id,
+      timeEntry: timeEntry.id,
       chore: chore.id,
       subtask: chore.subtasks[0].id,
       completion: completion.id,
       away: away.id,
       feedback: feedback.id,
     };
-    theirIds = [theirs.id, them.id, archived.id, ...Object.values(ids)];
+    theirIds = [theirs.id, them.id, archived.id, childProject.id, ...Object.values(ids)];
   });
 
   afterAll(async () => {
@@ -270,6 +337,13 @@ describe('household isolation', () => {
         .patch(`/subtasks/${ids.subtask}`, { name: `${MARKER} subtask` })
         .expect(200);
       await them.client.patch(`/completions/${ids.completion}`, { actualMinutes: 12 }).expect(200);
+      await them.client.get(`/projects/${ids.project}`).expect(200);
+      await them.client.patch(`/project-steps/${ids.step}`, { name: `${MARKER} step` }).expect(200);
+      await them.client.patch(`/project-supplies/${ids.supply}`, { have: false }).expect(200);
+      await them.client.patch(`/project-notes/${ids.note}`, { text: `${MARKER} log` }).expect(200);
+      await them.client
+        .patch(`/time-entries/${ids.timeEntry}`, { note: `${MARKER} time` })
+        .expect(200);
     });
   });
 
@@ -286,7 +360,10 @@ describe('household isolation', () => {
         '/chores',
         '/areas',
         '/views/as-needed',
+        '/projects',
+        '/timers',
         '/reports/history?from=2026-01-01&to=2026-12-31&groupBy=chore',
+        '/reports/history?from=2026-01-01&to=2026-12-31&groupBy=project&source=projects',
       ]) {
         const res = await them.client.get(path).expect(200);
         expect(JSON.stringify(res.body)).toContain(MARKER);
@@ -299,6 +376,25 @@ describe('household isolation', () => {
       ['a chore in their area', 'post', '/chores', () => choreBody({ areaId: ids.area })],
       ['a chore with their tag', 'post', '/chores', () => choreBody({ tagIds: [ids.tag] })],
       ['a chore in their project', 'post', '/chores', () => choreBody({ projectId: ids.project })],
+      [
+        'a project inside their project',
+        'post',
+        '/projects',
+        () => ({ name: 'Mine', parentProjectId: ids.project }),
+      ],
+      ['a project in their area', 'post', '/projects', () => ({ name: 'Mine', areaId: ids.area })],
+      [
+        'a project with their tag',
+        'post',
+        '/projects',
+        () => ({ name: 'Mine', tagIds: [ids.tag] }),
+      ],
+      [
+        'a project step with their tag',
+        'post',
+        '/projects',
+        () => ({ name: 'Mine', steps: [{ name: 'Step', tagIds: [ids.tag] }] }),
+      ],
       [
         'a chore owned by their member',
         'post',
@@ -354,6 +450,66 @@ describe('household isolation', () => {
     });
   });
 
+  it("a project cannot be linked to, filled by, or tied to another household's records", async () => {
+    const mineProject = (
+      await me.client.post('/projects', { name: 'Mine', steps: [{ name: 'Step' }] }).expect(201)
+    ).body;
+    const stepId = mineProject.steps[0].id;
+    const before = await snapshot();
+    await me.client
+      .put(`/projects/${mineProject.id}/related`, { projectIds: [ids.project] })
+      .expect(404);
+    await me.client
+      .patch(`/projects/${mineProject.id}`, { parentProjectId: ids.project })
+      .expect(404);
+    await me.client.patch(`/projects/${mineProject.id}`, { areaId: ids.area }).expect(404);
+    await me.client.patch(`/projects/${mineProject.id}`, { tagIds: [ids.tag] }).expect(404);
+    await me.client.patch(`/project-steps/${stepId}`, { subProjectId: ids.project }).expect(404);
+    await me.client.patch(`/project-steps/${stepId}`, { tagIds: [ids.tag] }).expect(404);
+    await me.client
+      .post(`/projects/${mineProject.id}/steps`, { name: 'Step', areaId: ids.area })
+      .expect(404);
+    await me.client
+      .post(`/projects/${mineProject.id}/supplies`, { name: 'Thing', stepId: ids.step })
+      .expect(404);
+    await me.client
+      .post(`/projects/${mineProject.id}/notes`, { text: 'Note', stepId: ids.step })
+      .expect(404);
+    await me.client
+      .put(`/projects/${mineProject.id}/steps/order`, { stepIds: [ids.step] })
+      .expect(400);
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("time cannot be logged on, moved to, or credited to another household's records", async () => {
+    const mineProject = (await me.client.post('/projects', { name: 'Mine' }).expect(201)).body;
+    const entry = (
+      await me.client
+        .post('/time-entries', {
+          projectId: mineProject.id,
+          startedAt: '2026-10-04T10:00:00Z',
+          endedAt: '2026-10-04T11:00:00Z',
+        })
+        .expect(201)
+    ).body;
+    const span = { startedAt: '2026-10-03T10:00:00Z', endedAt: '2026-10-03T11:00:00Z' };
+    const before = await snapshot();
+    await me.client.post('/timers', { projectId: ids.project }).expect(404);
+    await me.client.post('/timers', { projectId: mineProject.id, stepId: ids.step }).expect(404);
+    await me.client.post('/time-entries', { projectId: ids.project, ...span }).expect(404);
+    await me.client
+      .post('/time-entries', { projectId: mineProject.id, stepId: ids.step, ...span })
+      .expect(404);
+    await me.client
+      .post('/time-entries', { projectId: mineProject.id, memberId: ids.member, ...span })
+      .expect(404);
+    await me.client.patch(`/time-entries/${entry.id}`, { projectId: ids.project }).expect(404);
+    await me.client.patch(`/time-entries/${entry.id}`, { stepId: ids.step }).expect(404);
+    // Stopping your own timer never touches theirs.
+    await me.client.post('/timers/stop', {}).expect(409);
+    expect(await snapshot()).toEqual(before);
+  });
+
   /** A fingerprint of every table, to prove a refused request changed nothing. */
   async function snapshot(): Promise<Record<string, unknown>> {
     const p = t.prisma;
@@ -363,6 +519,13 @@ describe('household isolation', () => {
       tags: await p.tag.findMany({ orderBy: { id: 'asc' } }),
       presets: await p.cadencePreset.findMany({ orderBy: { id: 'asc' } }),
       projects: await p.project.findMany({ orderBy: { id: 'asc' } }),
+      projectTags: await p.projectTag.count(),
+      projectSteps: await p.projectStep.findMany({ orderBy: { id: 'asc' } }),
+      projectStepTags: await p.projectStepTag.count(),
+      projectSupplies: await p.projectSupply.findMany({ orderBy: { id: 'asc' } }),
+      projectNotes: await p.projectNote.findMany({ orderBy: { id: 'asc' } }),
+      projectLinks: await p.projectLink.findMany({ orderBy: { projectAId: 'asc' } }),
+      timeEntries: await p.timeEntry.findMany({ orderBy: { id: 'asc' } }),
       chores: await p.chore.findMany({ orderBy: { id: 'asc' } }),
       choreTags: await p.choreTag.count(),
       rotation: await p.choreRotationMember.findMany({

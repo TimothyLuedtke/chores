@@ -4,7 +4,6 @@ import {
   defaultOnCalendar,
   type AreaDto,
   type CadencePresetDto as CadencePresetView,
-  type ProjectDto,
   type StarterChoreDto,
   type TagDto,
 } from '@chores/shared';
@@ -13,7 +12,7 @@ import { Clock } from '../../common/clock.js';
 import { isoToDate } from '../../common/dates.js';
 import { conflict, notFound, validationFailed } from '../../common/errors.js';
 import { DomainEvents } from '../../common/events/domain-events.js';
-import type { Area, CadencePreset, Project, Tag } from '../../generated/prisma/client.js';
+import type { Area, CadencePreset, Tag } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { assertRoomForChores } from '../chores/chores.service.js';
 import type {
@@ -21,7 +20,6 @@ import type {
   ImportStarterChoresDto,
   UpdateAreaDto,
   UpdateCadencePresetDto,
-  UpdateProjectDto,
 } from './dto/lists.dto.js';
 import { STARTER_CHORES } from './starter-chores.js';
 
@@ -33,14 +31,9 @@ const toPreset = (p: CadencePreset): CadencePresetView => ({
   intervalCount: p.intervalCount,
   intervalUnit: p.intervalUnit,
 });
-const toProject = (p: Project): ProjectDto => ({
-  id: p.id,
-  name: p.name,
-  archivedAt: p.archivedAt?.toISOString() ?? null,
-});
 
 /**
- * Areas, tags, interval presets, and projects: the choices offered in the
+ * Areas, tags, and interval presets: the choices offered in the
  * chore form. Every lookup by ID also filters on the household, so a record
  * in another household is simply not found.
  */
@@ -173,45 +166,6 @@ export class ListsService {
     this.events.emit(householdId, 'list', id, 'deleted');
   }
 
-  // -- Projects -------------------------------------------------------------
-
-  async listProjects(householdId: string): Promise<ProjectDto[]> {
-    const projects = await this.prisma.project.findMany({
-      where: { householdId },
-      orderBy: [{ name: 'asc' }, { id: 'asc' }],
-    });
-    return projects.map(toProject);
-  }
-
-  async createProject(householdId: string, name: string): Promise<ProjectDto> {
-    await this.assertRoom('projects', await this.prisma.project.count({ where: { householdId } }));
-    const project = await this.prisma.project.create({ data: { householdId, name } });
-    this.events.emit(householdId, 'list', project.id, 'created');
-    return toProject(project);
-  }
-
-  async updateProject(householdId: string, id: string, dto: UpdateProjectDto): Promise<ProjectDto> {
-    await this.findOrThrow('project', householdId, id);
-    const project = await this.prisma.project.update({
-      where: { id },
-      data: {
-        name: dto.name,
-        ...(dto.archived === undefined
-          ? {}
-          : { archivedAt: dto.archived ? this.clock.now() : null }),
-      },
-    });
-    this.events.emit(householdId, 'list', id, 'updated');
-    return toProject(project);
-  }
-
-  /** Projects are archived, not deleted, so their tasks keep their label. */
-  async archiveProject(householdId: string, id: string): Promise<void> {
-    await this.findOrThrow('project', householdId, id);
-    await this.prisma.project.update({ where: { id }, data: { archivedAt: this.clock.now() } });
-    this.events.emit(householdId, 'list', id, 'deleted');
-  }
-
   // -- Starter chores -------------------------------------------------------
 
   starterChores(): StarterChoreDto[] {
@@ -304,7 +258,7 @@ export class ListsService {
   // -------------------------------------------------------------------------
 
   private async findOrThrow(
-    model: 'area' | 'tag' | 'cadencePreset' | 'project',
+    model: 'area' | 'tag' | 'cadencePreset',
     householdId: string,
     id: string,
   ): Promise<void> {
@@ -314,9 +268,7 @@ export class ListsService {
         ? await this.prisma.area.findFirst({ where, select: { id: true } })
         : model === 'tag'
           ? await this.prisma.tag.findFirst({ where, select: { id: true } })
-          : model === 'cadencePreset'
-            ? await this.prisma.cadencePreset.findFirst({ where, select: { id: true } })
-            : await this.prisma.project.findFirst({ where, select: { id: true } });
+          : await this.prisma.cadencePreset.findFirst({ where, select: { id: true } });
     if (!found) throw notFound();
   }
 }

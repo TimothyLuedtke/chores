@@ -2,7 +2,6 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@ne
 import type {
   AreaDto,
   CadencePresetDto as CadencePresetView,
-  ProjectDto,
   StarterChoreDto,
   TagDto,
 } from '@chores/shared';
@@ -14,7 +13,6 @@ import {
   NameDto,
   UpdateAreaDto,
   UpdateCadencePresetDto,
-  UpdateProjectDto,
 } from './dto/lists.dto.js';
 import { ListsService } from './lists.service.js';
 
@@ -104,33 +102,6 @@ export class ListsController {
   @HttpCode(204)
   deletePreset(@CurrentMember() auth: AuthContext, @Param('id') id: string): Promise<void> {
     return this.lists.deletePreset(auth.householdId, id);
-  }
-
-  // -- Projects -------------------------------------------------------------
-
-  @Get('projects')
-  listProjects(@CurrentMember() auth: AuthContext): Promise<ProjectDto[]> {
-    return this.lists.listProjects(auth.householdId);
-  }
-
-  @Post('projects')
-  createProject(@CurrentMember() auth: AuthContext, @Body() dto: NameDto): Promise<ProjectDto> {
-    return this.lists.createProject(auth.householdId, dto.name);
-  }
-
-  @Patch('projects/:id')
-  updateProject(
-    @CurrentMember() auth: AuthContext,
-    @Param('id') id: string,
-    @Body() dto: UpdateProjectDto,
-  ): Promise<ProjectDto> {
-    return this.lists.updateProject(auth.householdId, id, dto);
-  }
-
-  @Delete('projects/:id')
-  @HttpCode(204)
-  archiveProject(@CurrentMember() auth: AuthContext, @Param('id') id: string): Promise<void> {
-    return this.lists.archiveProject(auth.householdId, id);
   }
 
   // -- Starter chores -------------------------------------------------------

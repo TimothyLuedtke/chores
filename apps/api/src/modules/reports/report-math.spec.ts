@@ -1,17 +1,57 @@
-import { buildHistory, buildSplit, shareOf, type CompletionFigures } from './report-math.js';
+import type { ReportFilters, ReportGroup } from '@chores/shared';
+import {
+  bucketOf,
+  buildHistory,
+  buildSplit,
+  filterFigures,
+  projectGroupOf,
+  shareOf,
+  type WorkFigures,
+} from './report-math.js';
 
-function completion(overrides: Partial<CompletionFigures>): CompletionFigures {
+function completion(
+  overrides: Partial<WorkFigures> & { choreId?: string; choreName?: string },
+): WorkFigures {
+  const { choreId = 'c1', choreName = 'Vacuum', ...rest } = overrides;
   return {
-    choreId: 'c1',
-    choreName: 'Vacuum',
+    source: 'chore',
+    date: '2026-10-05',
+    itemKey: choreId,
+    itemLabel: choreName,
     areaId: 'kitchen',
     tagIds: ['vacuum'],
+    projectId: null,
     estimatedMinutes: 20,
     actualMinutes: null,
+    participantIds: ['tim'],
+    ...rest,
+  };
+}
+
+/** Time tracked on a project, by one person. */
+function tracked(minutes: number, overrides: Partial<WorkFigures> = {}): WorkFigures {
+  return {
+    source: 'project',
+    date: '2026-10-05',
+    itemKey: 'step-rack',
+    itemLabel: 'Homelab: Wire the rack',
+    areaId: null,
+    tagIds: [],
+    projectId: 'homelab',
+    estimatedMinutes: null,
+    actualMinutes: minutes,
     participantIds: ['tim'],
     ...overrides,
   };
 }
+
+// homelab ─ chores ─ projects; garden on its own.
+const PROJECTS = new Map([
+  ['homelab', { name: 'Homelab', parentProjectId: null }],
+  ['chores', { name: 'Chores app', parentProjectId: 'homelab' }],
+  ['projects', { name: 'Projects', parentProjectId: 'chores' }],
+  ['garden', { name: 'Garden', parentProjectId: null }],
+]);
 
 const labels = {
   areas: new Map([
@@ -22,6 +62,22 @@ const labels = {
     ['vacuum', 'vacuum'],
     ['dust', 'dust'],
   ]),
+  projects: PROJECTS,
+};
+
+const by = (groupBy: ReportGroup, projectRoot: string | null = null) => ({
+  groupBy,
+  labels,
+  projectRoot,
+  weekStart: 1,
+});
+
+const ALL: ReportFilters = {
+  source: 'all',
+  memberIds: [],
+  areaIds: [],
+  tagIds: [],
+  projectIds: [],
 };
 
 describe('report maths', () => {
@@ -58,10 +114,9 @@ describe('report maths', () => {
         completion({ estimatedMinutes: 15, participantIds: ['tim', 'timberly'] }),
       ],
       ['tim', 'timberly', 'sam'],
-      'chore',
-      labels,
+      by('chore'),
     );
-    const byId = Object.fromEntries(history.map((m) => [m.memberId, m]));
+    const byId = Object.fromEntries(history.members.map((m) => [m.memberId, m]));
     expect(byId.tim).toMatchObject({
       choresDone: 3,
       estimatedMinutes: 47.5,
@@ -84,13 +139,12 @@ describe('report maths', () => {
         completion({ choreId: 'b', choreName: 'B' }),
       ],
       ['tim'],
-      'chore',
-      labels,
+      by('chore'),
     );
-    const groups = Object.fromEntries((history[0]?.groups ?? []).map((g) => [g.label, g]));
+    const groups = Object.fromEntries((history.members[0]?.groups ?? []).map((g) => [g.label, g]));
     expect(groups.A?.usesEstimate).toBe(false);
     expect(groups.B?.usesEstimate).toBe(true);
-    expect(history[0]?.usesEstimate).toBe(true);
+    expect(history.members[0]?.usesEstimate).toBe(true);
   });
 
   it('groups by area, with a "No area" group', () => {
@@ -102,10 +156,9 @@ describe('report maths', () => {
         completion({ areaId: 'gone' }),
       ],
       ['tim'],
-      'area',
-      labels,
+      by('area'),
     );
-    const groups = history[0]?.groups ?? [];
+    const groups = history.members[0]?.groups ?? [];
     expect(groups.map((g) => [g.label, g.choresDone])).toEqual([
       ['No area', 2],
       ['Bathroom', 1],
@@ -118,14 +171,118 @@ describe('report maths', () => {
     const history = buildHistory(
       [completion({ tagIds: ['vacuum', 'dust'] }), completion({ tagIds: [] })],
       ['tim'],
-      'tag',
-      labels,
+      by('tag'),
     );
-    const groups = history[0]?.groups ?? [];
+    const groups = history.members[0]?.groups ?? [];
     expect(groups.map((g) => g.label).sort()).toEqual(['No tag', 'dust', 'vacuum']);
-    // The member's own total counts the chore once.
-    expect(history[0]?.choresDone).toBe(2);
-    expect(history[0]?.estimatedMinutes).toBe(40);
+    // The member's own total counts the chore once, and the report says groups overlap.
+    expect(history.members[0]?.choresDone).toBe(2);
+    expect(history.members[0]?.estimatedMinutes).toBe(40);
+    expect(history.overlapping).toBe(true);
+    expect(buildHistory([completion({})], ['tim'], by('tag')).overlapping).toBe(false);
+  });
+
+  it('adds tracked project time beside chores, with no estimate standing in', () => {
+    const history = buildHistory(
+      [completion({ actualMinutes: 30 }), tracked(90), tracked(45, { participantIds: ['timberly'] })],
+      ['tim', 'timberly'],
+      by('chore'),
+    );
+    const byId = Object.fromEntries(history.members.map((m) => [m.memberId, m]));
+    expect(byId.tim).toMatchObject({
+      choresDone: 1,
+      timeEntries: 1,
+      estimatedMinutes: 20,
+      actualMinutes: 120,
+      choreMinutes: 30,
+      projectMinutes: 90,
+      usesEstimate: false,
+    });
+    expect(byId.tim?.groups.map((g) => g.label)).toEqual(['Homelab: Wire the rack', 'Vacuum']);
+    expect(history.total).toMatchObject({ actualMinutes: 165, projectMinutes: 135 });
+  });
+
+  it('counts each minute once in the household total, even when done together', () => {
+    const history = buildHistory(
+      [completion({ estimatedMinutes: 60, participantIds: ['tim', 'timberly'] })],
+      ['tim', 'timberly'],
+      by('tag'),
+    );
+    expect(history.total).toMatchObject({ choresDone: 1, actualMinutes: 60 });
+    // Narrowed to Tim, only his half counts.
+    const tims = buildHistory(
+      [completion({ estimatedMinutes: 60, participantIds: ['tim', 'timberly'] })],
+      ['tim', 'timberly'],
+      by('tag'),
+      new Set(['tim']),
+    );
+    expect(tims.members.map((m) => m.memberId)).toEqual(['tim']);
+    expect(tims.total).toMatchObject({ choresDone: 1, actualMinutes: 30 });
+  });
+
+  it('filters by source, person, area, tag, and project with the projects inside it', () => {
+    const figures = [
+      completion({ choreId: 'vacuum' }),
+      completion({ choreId: 'garage', projectId: 'chores', areaId: 'bath', tagIds: ['dust'] }),
+      tracked(60, { itemKey: 'deep', projectId: 'projects' }),
+      tracked(30, { itemKey: 'dig', projectId: 'garden', participantIds: ['timberly'] }),
+    ];
+    const keys = (filters: Partial<ReportFilters>) =>
+      filterFigures(figures, { ...ALL, ...filters }, PROJECTS).map((f) => f.itemKey);
+    expect(keys({})).toEqual(['vacuum', 'garage', 'deep', 'dig']);
+    expect(keys({ source: 'chores' })).toEqual(['vacuum', 'garage']);
+    expect(keys({ source: 'projects' })).toEqual(['deep', 'dig']);
+    expect(keys({ memberIds: ['timberly'] })).toEqual(['dig']);
+    expect(keys({ areaIds: ['bath'] })).toEqual(['garage']);
+    expect(keys({ tagIds: ['dust', 'nope'] })).toEqual(['garage']);
+    // A project counts with everything inside it, chores in it included.
+    expect(keys({ projectIds: ['homelab'] })).toEqual(['garage', 'deep']);
+    expect(keys({ projectIds: ['projects'] })).toEqual(['deep']);
+    expect(keys({ projectIds: ['homelab'], source: 'projects' })).toEqual(['deep']);
+  });
+
+  it('puts project time under one project only: the top, or the part of the chosen one', () => {
+    expect(projectGroupOf(null, PROJECTS, null)).toEqual({ key: null, label: 'No project' });
+    expect(projectGroupOf('projects', PROJECTS, null)).toEqual({
+      key: 'homelab',
+      label: 'Homelab',
+    });
+    expect(projectGroupOf('projects', PROJECTS, 'homelab')).toEqual({
+      key: 'chores',
+      label: 'Chores app',
+    });
+    // The chosen project's own time is its own group.
+    expect(projectGroupOf('homelab', PROJECTS, 'homelab')).toEqual({
+      key: 'homelab',
+      label: 'Homelab',
+    });
+    const history = buildHistory(
+      [tracked(60, { projectId: 'projects' }), tracked(30, { projectId: 'homelab' })],
+      ['tim'],
+      by('project'),
+    );
+    expect(history.members[0]?.groups.map((g) => [g.label, g.actualMinutes])).toEqual([
+      ['Homelab', 90],
+    ]);
+    expect(history.overlapping).toBe(false);
+  });
+
+  it('groups by day, week, or month, in date order', () => {
+    // Thursday October 8, 2026.
+    expect(bucketOf('2026-10-08', 'day', 1)).toBe('2026-10-08');
+    expect(bucketOf('2026-10-08', 'week', 1)).toBe('2026-10-05');
+    expect(bucketOf('2026-10-08', 'week', 7)).toBe('2026-10-04');
+    expect(bucketOf('2026-10-04', 'week', 1)).toBe('2026-09-28');
+    expect(bucketOf('2026-10-08', 'month', 1)).toBe('2026-10-01');
+    const history = buildHistory(
+      [tracked(10, { date: '2026-10-20' }), completion({ date: '2026-10-02' })],
+      ['tim'],
+      by('week'),
+    );
+    expect(history.members[0]?.groups.map((g) => [g.key, g.actualMinutes])).toEqual([
+      ['2026-09-28', 20],
+      ['2026-10-19', 10],
+    ]);
   });
 
   it('works out each share of the total beside its target', () => {

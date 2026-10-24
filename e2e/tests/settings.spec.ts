@@ -232,11 +232,6 @@ test.describe('lists', () => {
       .click();
     await expect(areas.getByText('Back garden', { exact: true })).toHaveCount(0);
 
-    const projects = page.getByRole('region', { name: 'Projects' });
-    await projects.getByLabel('New project').fill('Spring clean');
-    await projects.getByRole('button', { name: 'Add project' }).click();
-    await expect(projects.getByText('Spring clean', { exact: true })).toBeVisible();
-
     const presets = page.getByRole('region', { name: 'Repeat presets' });
     await presets.getByRole('button', { name: 'Add a preset' }).click();
     const sheet = page.getByRole('dialog', { name: 'Add a preset' });
@@ -244,6 +239,16 @@ test.describe('lists', () => {
     await sheet.getByLabel('Unit').selectOption({ label: 'days' });
     await sheet.getByRole('button', { name: 'Add preset' }).click();
     await expect(presets.getByText('Every 10 days')).toBeVisible();
+
+    // Projects are made in Projects now; the Lists page points there.
+    await page
+      .getByRole('region', { name: 'Projects' })
+      .getByRole('link', { name: 'Open Projects' })
+      .click();
+    await page.getByRole('link', { name: 'New project' }).first().click();
+    await page.getByLabel('Name').fill('Spring clean');
+    await page.getByRole('button', { name: 'Add project' }).click();
+    await expect(page.getByRole('heading', { name: 'Spring clean' })).toBeVisible();
 
     // The new preset and project are offered when adding a chore.
     await page.goto('/chores/new');

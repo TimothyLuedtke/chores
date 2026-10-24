@@ -21,10 +21,11 @@ It replaces a Google Sheet and an AppSheet front end, and it is also a working e
 - **Search** that forgives typos ("vaccum", "laundy"), finds a chore by its name, area, tags, or notes, and suggests as you type: chores to open, areas, tags, and people to filter by, recent searches, and the closest name when nothing matches. Press `/` to search on a computer.
 - **Tidy up.** The broom on the Chores page counts the chores missing an area, tags, or a time, and opens all of them in one sheet to fill in and save together, with a new tag added on the spot. Where the assistant is set up, **Ask the assistant** hands the whole job to it: areas and tags, and its guess at each missing time, as cards to check.
 - **A calendar** with month, week, and list layouts, and filters that are saved for each person.
-- **Reports.** What each person did and how long it took, the split against a target, and what is coming up.
+- **Projects**, a sister app for one-off work such as setting up a homelab: steps with estimates, supplies, a dated log, projects inside projects, and timers. It installs to a phone as an app of its own. See [Projects](#projects).
+- **Reports.** Time spent on chores, projects, or both, by person, area, tag, project, or over time, narrowed to certain people, areas, tags, or projects; the split against a target; and what is coming up.
 - **Google Calendar**, optional and per person. Chores are copied one way into a calendar of their own.
 - **Feedback.** A place for the household's suggestions, notes, and problem reports, with a status and a reply on each. Every error the app shows has a **Report this** link that brings what led up to it along.
-- **An assistant**, optional. A short conversation, typed or spoken, in which an AI model proposes new chores, changes to existing ones, and check-offs ("I did the dishes, Timberly took out the trash") as cards you can adjust and confirm.
+- **An assistant**, optional. A short conversation, typed or spoken, in which an AI model proposes new chores, changes to existing ones, and check-offs ("I did the dishes, Timberly took out the trash") as cards you can adjust and confirm. In Projects it plans projects, keeps them up to date, and logs time.
 - **Live updates** between everyone in the household.
 - **Installable** on a phone's home screen, with light and dark modes.
 
@@ -155,6 +156,22 @@ To switch it on you need a Google Cloud project of your own:
 - **Added by the server:** the running version (`APP_VERSION`) and the browser, from the request itself.
 - **Who sees what.** Members see their own household's feedback, and only that; another household's is not found.
 
+## Projects
+
+Projects is a second app inside this one, for one-off work: "Set up the homelab", "Paint the hall". It lives under `/projects/` at the same address, with the same sign-in, and has its own tab bar (Projects, Time, Reports, More), its own green mark, and its own web manifest, so adding a Projects screen to a phone's home screen installs Projects as an app of its own. Chores links to it from More and the side rail, and Projects links back.
+
+- **A project** has a status (Planned, In progress, Done, which fill in its start and finish dates), notes, an area and tags from the same lists chores use, a date it is hoped to be done by, and ordered **steps**, each with an estimate, notes, its own area and tags if they differ, and a tick. Steps are one level deep: a step that needs steps of its own becomes a project inside this one (**Make it a project**), and stays linked to its step.
+- **Projects inside projects.** A project can be part of a bigger one ("Build the Chores app" inside "Set up the homelab") and still be a project of its own. Its time adds up into the bigger one. Up to six levels, never in a loop. **Related** projects are a "see also" whose time stays apart.
+- **Supplies** (what, how many, cost, which step), ticked as they are got, with a running total; a **log** of dated entries written before, during, and after, each editable by its writer or an admin; and the **chores** that belong to the project, which still show on Today like any chore.
+- **Timers.** ▶ on a project or a step starts the signed-in person's timer. Its start is the server's clock, so it survives a reload and reads the same on every device, and a bar on every screen of both apps shows it running, with pause and stop. Each person has one running timer, which the database enforces even when two devices race: starting another stops the first at the same moment. A project still being planned goes in progress when it is first timed. Past eight hours the bar asks whether work is still going and offers **Stop at…**; past twelve the server stops it at the twelve-hour mark and marks the entry for the person to correct.
+- **Time** can also be added by hand, for yourself or someone else, and any entry corrected or removed by anyone in the household, as with check-offs. One person's entries never overlap, so every minute counts once. The **Time** tab is a timesheet by period and person.
+- **What it adds up.** Each project shows the time tracked on it and, with the projects inside it, in all; each step shows its own. Reports count project time beside chores (see below).
+- **Old project labels.** Projects grew out of the label chores could carry. Each existing label became a project with no steps (done if it was archived, otherwise in progress), and its chores kept it.
+
+### Reports and project time
+
+The **Time** report counts check-offs, tracked project time, or both, over a period, and can be narrowed to certain people (only their share of anything done together), areas, tags, or projects (with the projects inside them, and their chores). It breaks time down by area, tag, what was done (a chore or a step), project, or over time by day, week, or month. Check-offs and time entries are different records, so adding them up never counts the same minutes twice. Grouping by project puts each minute under one project only: the top of its tree, or, with one project chosen, the part of it the minute was spent on. A chore with two tags still counts under each tag, and the report says so. **Fair share** counts chores only, unless asked to count projects too: building an app is not housework. In the Projects app, Reports is the Time report counting projects.
+
 ## The assistant
 
 When an AI provider is set up, a sparkles button appears on Today, the Chores list, New chore, and each chore's edit screen. It opens a conversation. Someone types, or presses the microphone and talks, and the assistant answers in a sentence or two with a card for each chore it would add or change. A change shows the chore before and after.
@@ -170,6 +187,7 @@ When an AI provider is set up, a sparkles button appears on Today, the Chores li
 - **The talk link, `/talk`,** opens Today with the assistant already listening, in voice mode: a pause of about a second and a half in speech sends what was said, and a large microphone button offers the next turn. Typed words still wait for Send. Where the browser will only listen after a tap (Safari, or a blocked microphone), the button is there instead. Settings has a **Talk to the assistant** section with the link and how to launch it: an iPhone Shortcut (home screen, Action Button, Back Tap, or Siri), the installed app's **Talk** shortcut on Android (touch and hold its icon; only when installed from Chrome, since other browsers add a plain shortcut), or a bookmark.
 - **What leaves the server:** the conversation, the unsaved cards, today's date and time zone, and the household's member names and the names, schedules, and turn order of its chores, areas, and tags, with whose turn each chore is now and the last day it was done. Nothing about accounts is sent, and no history beyond that last day. The words are not logged.
 - **What comes back is checked** like any other request: a proposal that names a chore, person, area, or tag outside the household, or would not save, becomes a "Not done" note instead.
+- **About projects.** Opened from Projects, the assistant has a conversation of its own, with its own instructions. It plans a project (its steps in order, with estimates when asked, and supplies), changes one (its fields, new steps, renamed, re-estimated, or ticked steps, new supplies, and a log entry, all on one card per project), and logs time ("two hours on the rack last night"). Without a time of day, today's time is placed to end now and an earlier day's to start at noon, and the card says it is a guess. A new-project card opens a form to adjust it, steps one per line; a time card opens who, day, from, and to; a change card is adjusted by asking again. Logged time can be undone from its card. It sends the household's member, area, tag, and project names, and for the project open, its notes, steps, supplies, and latest log entries; never chores.
 - **Providers.** The AI sits behind one small interface (`apps/api/src/modules/assistant/ai-provider.ts`): instructions and a JSON Schema in, JSON out. Anthropic is the only provider so far, using structured outputs so the answer always has the right shape. Another provider is one class and one case in `assistant.module.ts`.
 
 To switch it on, set `AI_PROVIDER=anthropic` and `AI_API_KEY` to a key from the [Anthropic Console](https://console.anthropic.com/), and restart. A key in a workspace with a monthly spend limit keeps the cost predictable; each request costs a fraction of a cent with the default model.
@@ -178,15 +196,15 @@ To switch it on, set `AI_PROVIDER=anthropic` and `AI_API_KEY` to a key from the 
 
 ```bash
 docker compose up -d
-pnpm test          # 417 API tests and 116 web tests
+pnpm test          # 554 API tests and 193 web tests
 pnpm build
-pnpm test:e2e      # 50 journeys in a real browser
+pnpm test:e2e      # 52 journeys in a real browser
 ```
 
 - **The scheduling engine** (`apps/api/src/engine`) is pure functions with no database, and has the densest tests: every repeat pattern, month limits, skips, snoozes, away dates, and both rotation rules.
 - **API integration tests** (`apps/api/test`) start the whole app against a real PostgreSQL database and a clock they control. `isolation.int-spec.ts` goes through every route to check that one household cannot reach another's data. If you add a route and leave it out of that table, the test fails.
-- **Web tests** cover the form rules, the check-off sheet, the chore list, and the calendar and report logic.
-- **End-to-end tests** (`e2e/tests`) start the built app and drive it in Chromium: signing in, invitations, chores, checking off, two people at once, the calendar, settings, and automated accessibility checks in light and dark mode.
+- **Web tests** cover the form rules, the check-off sheet, the chore list, the calendar and report logic, the timer bar, and the assistant's cards.
+- **End-to-end tests** (`e2e/tests`) start the built app and drive it in Chromium: signing in, invitations, chores, checking off, two people at once, the calendar, settings, a project timed from plan to report, and automated accessibility checks in light and dark mode.
 
 Both test suites rebuild the test database on every run. They refuse to touch a database whose name does not contain `test`.
 
@@ -220,7 +238,8 @@ To try the production image on your own machine: `docker compose --profile app u
 apps/api/src
   engine/      The scheduling rules, as pure functions. Start here to understand the app.
   modules/     One folder per feature: auth, households, chores, activity (check-off,
-               skip, snooze), views, reports, live, google-calendar, assistant, and a few more.
+               skip, snooze), views, reports, live, google-calendar, assistant, projects,
+               time (timers and time entries), and a few more.
   common/      Guards, the error format, date helpers, encryption.
   cli/         The two command-line scripts.
 apps/web/src
@@ -245,7 +264,7 @@ The original feature specification and build notes are kept outside this reposit
 ## Limits and known gaps
 
 - **Email addresses are not verified.** The app sends no email, so it cannot check that an address belongs to the person signing up. Invitations are what keep strangers out.
-- **Limits per household:** 50 members, 500 chores that are not archived, 50 parts per chore, and 200 each of areas, tags, presets, and projects. They are in `packages/shared/src/limits.ts`.
+- **Limits per household:** 50 members, 500 chores that are not archived, 50 parts per chore, 200 each of areas, tags, and presets, and 1,000 projects with 200 steps and 200 supplies each. One time entry is 24 hours at most. They are in `packages/shared/src/limits.ts`.
 - **No reminders.** There are no push notifications or emails. Google Calendar's own notifications can stand in.
 - **Removing a member cannot be fully undone.** Bringing them back restores the person, not the chores and rotations they were taken off.
 - **Offline is read-only at best.** The app opens without a connection and says so, but it cannot check anything off until it is back online.
@@ -257,5 +276,7 @@ This was built and tested in a sandbox that could not do everything. These parts
 - **The Docker image has not been built.** The same steps were run by hand outside Docker, and the result was started in production mode and checked. The image itself, and the CI workflow in `.github/workflows/ci.yml`, have not run.
 - **`prisma migrate` has not been run through the Prisma command line.** The sandbox could not download Prisma's migration engine. The first migration was generated by that same engine, loaded another way, and both test suites create their database from it on every run. Expect `pnpm db:migrate` to apply it cleanly, and treat any complaint from it as a real finding.
 - **Google's servers have never been called.** The Google Calendar feature is tested against a stand-in that behaves as Google's documentation says. Connecting a real account is the first true test of it.
-- **The assistant has had little real use.** Its checks and the conversation are tested against a stand-in provider, and the key was checked against Anthropic. Real conversations are the test of the instructions, especially revising earlier cards.
+- **Projects has not been installed on a phone.** The second manifest and the switch of icons by address are tested in the browser, not on an iPhone's or Android's home screen.
+- **The one-timer-per-person index uses a Prisma preview feature** (`partialIndexes`). The migration it generated is checked, and Prisma sees no drift, but a preview can change between Prisma releases: check it when upgrading.
+- **The assistant has had little real use.** Its checks and the conversation are tested against a stand-in provider, and the key was checked against Anthropic. Real conversations are the test of the instructions, especially revising earlier cards. The projects instructions have not met the real model at all yet.
 - **Installing to a phone's home screen** has been checked only as far as the browser's own rules: the manifest, the icons, and the service worker are in place.

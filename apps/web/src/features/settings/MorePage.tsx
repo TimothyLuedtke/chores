@@ -3,20 +3,27 @@ import { ChevronRight, LogOut } from 'lucide-react';
 import { useHouseholdLists, useSession } from '@/lib/data';
 import { Avatar } from '@/components/Avatar';
 import { Page, PageHeader } from '@/components/Page';
-import { FeedbackBadge, SETUP_NAV, VIEW_NAV, useSignOut } from '@/app/AppShell';
+import { FeedbackBadge, OTHER_APP, SETUP_NAV, VIEW_NAV, useSignOut } from '@/app/AppShell';
+import { useApp } from '@/app/appHead';
 
 const DESCRIPTIONS: Record<string, string> = {
+  '/projects': 'One-off projects, their steps, and the time they take',
+  '/': 'The household’s chores',
   '/areas': 'How each part of the home is doing',
   '/tags': 'Chores to do in one go',
   '/as-needed': 'Chores with no schedule',
-  '/lists': 'Areas, tags, presets, and projects',
+  '/lists': 'Areas, tags, and presets',
   '/household': 'Members, invites, and the fair split',
   '/feedback': 'Suggestions, notes, and problems to report',
   '/settings': 'Your name, password, away dates, and Google Calendar',
 };
 
-/** The rest of the app, for a phone: everything that does not fit in the tab bar. */
+/**
+ * The rest of the app, for a phone: everything that does not fit in the tab
+ * bar, and the way to the other app. Chores and Projects each have one.
+ */
 export function MorePage() {
+  const app = useApp();
   const { member, household, user } = useSession();
   const { members } = useHouseholdLists();
   const signOut = useSignOut();
@@ -31,7 +38,13 @@ export function MorePage() {
               to={item.to}
               className="flex min-h-16 items-center gap-3.5 border-b border-line py-2 hover:bg-sunken"
             >
-              <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-cobalt-wash text-cobalt">
+              <span
+                className={
+                  app === 'Projects'
+                    ? 'inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-celadon-wash text-celadon'
+                    : 'inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-cobalt-wash text-cobalt'
+                }
+              >
                 <Icon aria-hidden size={18} />
               </span>
               <span className="min-w-0 flex-1">
@@ -61,7 +74,8 @@ export function MorePage() {
         </div>
       </div>
       <nav aria-label="More" className="flex flex-col gap-7">
-        {group(VIEW_NAV)}
+        {group([OTHER_APP[app]])}
+        {app === 'Chores' ? group(VIEW_NAV) : null}
         {group(SETUP_NAV)}
       </nav>
       <button

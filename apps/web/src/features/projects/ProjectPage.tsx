@@ -1,0 +1,425 @@
+import { useState, type ReactNode } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { Archive, ArchiveRestore, Clock, Pencil, Plus } from 'lucide-react';
+import {
+  PROJECT_STATUSES,
+  type ProjectDetailDto,
+  type ProjectDto,
+  type ProjectStatus,
+} from '@chores/shared';
+import { errorMessage } from '@/lib/apiClient';
+import { useHouseholdLists, useSession } from '@/lib/data';
+import { addDays, formatDay } from '@/lib/dates';
+import { formatMinutes } from '@/lib/describe';
+import { useOnline } from '@/lib/useOnline';
+import { Avatar } from '@/components/Avatar';
+import { Button, ButtonLink } from '@/components/Button';
+import { Chip, Segmented } from '@/components/Choice';
+import { Menu } from '@/components/Menu';
+import { ErrorNote, Loaded, Page, PageHeader, Section } from '@/components/Page';
+import { Sheet } from '@/components/Sheet';
+import { AssistantButton } from '@/features/assistant/AssistantButton';
+import { useToast } from '@/components/Toast';
+import { useProject, useSetRelated, useTimeEntries, useUpdateProject } from './api';
+import { LogSection } from './LogSection';
+import { StepsSection } from './StepsSection';
+import { SuppliesSection } from './SuppliesSection';
+import { TimeButton } from './TimeButton';
+import { TimeEntryList } from './TimeEntryList';
+import { TimeEntrySheet } from './TimeEntrySheet';
+import { useTimer } from './TimerProvider';
+import { STATUS_LABELS, ancestorsOf, timeSummary } from './tree';
+
+const STATUS_OPTIONS = PROJECT_STATUSES.map((value) => ({ value, label: STATUS_LABELS[value] }));
+/** The project page shows this many entries before "Show all". */
+const RECENT_ENTRIES = 10;
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[8rem_1fr] gap-3 border-b border-line py-2.5">
+      <dt className="text-sm text-ink-soft">{label}</dt>
+      <dd className="min-w-0">{children}</dd>
+    </div>
+  );
+}
+
+function ProjectLink({ project }: { project: ProjectDto }) {
+  return (
+    <Link to={`/projects/${project.id}`} className="font-medium text-celadon hover:underline">
+      {project.name}
+    </Link>
+  );
+}
+
+/** Time on this project: who spent how long, and every entry, to correct or add to. */
+function TimeSection({ project }: { project: ProjectDetailDto }) {
+  const { today } = useSession();
+  const lists = useHouseholdLists();
+  const online = useOnline();
+  const [adding, setAdding] = useState(false);
+  const [all, setAll] = useState(false);
+  // A year back is as far as one request goes; older time still counts in the totals.
+  const entries = useTimeEntries({ from: addDays(today, -365), to: today, projectId: project.id });
+
+  return (
+    <Section
+      title="Time"
+      aside={
+        timeSummary(project.trackedMinutes, project.plannedMinutes) ? (
+          <span className="tabular">
+            {timeSummary(project.trackedMinutes, project.plannedMinutes)}
+          </span>
+        ) : null
+      }
+    >
+      {project.totalTrackedMinutes > project.trackedMinutes ? (
+        <p className="mt-2 text-sm text-ink-soft">
+          {formatMinutes(project.totalTrackedMinutes)} with the projects inside it.
+        </p>
+      ) : null}
+      <Loaded query={entries} rows={2}>
+        {(data) => {
+          const perMember = lists.members
+            .map((m) => ({
+              member: m,
+              minutes: data.filter((e) => e.memberId === m.id).reduce((s, e) => s + e.minutes, 0),
+            }))
+            .filter((row) => row.minutes > 0);
+          return data.length === 0 ? (
+            <p className="py-4 text-ink-soft">
+              No time yet. Press ▶ on the project or a step to start a timer, or add time you
+              already spent.
+            </p>
+          ) : (
+            <>
+              {perMember.length > 1 ? (
+                <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                  {perMember.map(({ member, minutes }) => (
+                    <span key={member.id} className="inline-flex items-center gap-1.5">
+                      <Avatar member={member} members={lists.members} size="sm" />
+                      <span className="tabular">{formatMinutes(minutes)}</span>
+                    </span>
+                  ))}
+                </p>
+              ) : null}
+              <TimeEntryList
+                entries={all ? data : data.slice(0, RECENT_ENTRIES)}
+                showProject={false}
+              />
+              {data.length > RECENT_ENTRIES && !all ? (
+                <Button variant="quiet" size="sm" className="mt-2" onClick={() => setAll(true)}>
+                  Show all {data.length}
+                </Button>
+              ) : null}
+            </>
+          );
+        }}
+      </Loaded>
+      {online && !project.archivedAt ? (
+        <Button
+          size="sm"
+          className="mt-3"
+          icon={<Clock aria-hidden size={16} />}
+          onClick={() => setAdding(true)}
+        >
+          Add time
+        </Button>
+      ) : null}
+      {adding ? <TimeEntrySheet projectId={project.id} onClose={() => setAdding(false)} /> : null}
+    </Section>
+  );
+}
+
+function RelatedSheet({ project, onClose }: { project: ProjectDetailDto; onClose: () => void }) {
+  const lists = useHouseholdLists();
+  const setRelated = useSetRelated();
+  const [chosen, setChosen] = useState(project.relatedProjectIds);
+  const others = lists.projects.filter(
+    (p) => p.id !== project.id && (!p.archivedAt || chosen.includes(p.id)),
+  );
+  return (
+    <Sheet
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title="Related projects"
+      description="Projects to see alongside this one. Unlike a project inside it, their time stays their own."
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button
+            variant="primary"
+            pending={setRelated.isPending}
+            onClick={() =>
+              setRelated.mutate({ id: project.id, projectIds: chosen }, { onSuccess: onClose })
+            }
+          >
+            Save
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-wrap gap-2">
+        {others.map((p) => (
+          <Chip
+            key={p.id}
+            selected={chosen.includes(p.id)}
+            onToggle={() =>
+              setChosen(
+                chosen.includes(p.id) ? chosen.filter((id) => id !== p.id) : [...chosen, p.id],
+              )
+            }
+          >
+            {p.name}
+          </Chip>
+        ))}
+      </div>
+      {others.length === 0 ? (
+        <p className="text-ink-soft">There are no other projects yet.</p>
+      ) : null}
+      {setRelated.error ? <ErrorNote error={setRelated.error} /> : null}
+    </Sheet>
+  );
+}
+
+/** Where a project sits: what it is part of, what is inside it, what it relates to, and its chores. */
+function LinksSection({ project }: { project: ProjectDetailDto }) {
+  const lists = useHouseholdLists();
+  const online = useOnline();
+  const [editingRelated, setEditingRelated] = useState(false);
+  const parts = lists.projects.filter((p) => p.parentProjectId === project.id && !p.archivedAt);
+  const related = lists.projects.filter((p) => project.relatedProjectIds.includes(p.id));
+
+  return (
+    <Section title="Connected">
+      <dl className="mt-1">
+        <Fact label="Projects inside">
+          {parts.length === 0 ? (
+            <span className="block text-ink-soft">None</span>
+          ) : (
+            <ul className="flex flex-col gap-1">
+              {parts.map((p) => (
+                <li key={p.id}>
+                  <ProjectLink project={p} />
+                  <span className="text-sm text-ink-soft">
+                    {' '}
+                    · {STATUS_LABELS[p.status]}
+                    {p.totalTrackedMinutes > 0 ? ` · ${formatMinutes(p.totalTrackedMinutes)}` : ''}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {online && !project.archivedAt ? (
+            <ButtonLink
+              to={`/projects/new?parent=${project.id}`}
+              size="sm"
+              variant="quiet"
+              className="mt-1 -ml-3"
+              icon={<Plus aria-hidden size={16} />}
+            >
+              New project inside this one
+            </ButtonLink>
+          ) : null}
+        </Fact>
+        <Fact label="Related">
+          {related.length === 0 ? (
+            <span className="block text-ink-soft">None</span>
+          ) : (
+            <ul className="flex flex-wrap gap-x-3 gap-y-1">
+              {related.map((p) => (
+                <li key={p.id}>
+                  <ProjectLink project={p} />
+                </li>
+              ))}
+            </ul>
+          )}
+          {online ? (
+            <Button
+              size="sm"
+              variant="quiet"
+              className="mt-1 -ml-3"
+              onClick={() => setEditingRelated(true)}
+            >
+              Change related projects
+            </Button>
+          ) : null}
+        </Fact>
+        <Fact label="Chores">
+          {project.chores.length === 0 ? (
+            <span className="block text-ink-soft">None</span>
+          ) : (
+            <ul className="flex flex-col gap-1">
+              {project.chores.map((chore) => (
+                <li key={chore.id}>
+                  <Link to={`/chores/${chore.id}`} className="font-medium hover:underline">
+                    {chore.name}
+                  </Link>
+                  {chore.archived ? (
+                    <span className="text-sm text-ink-soft"> · archived</span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+          {online && !project.archivedAt ? (
+            <ButtonLink
+              to={`/chores/new?project=${project.id}`}
+              size="sm"
+              variant="quiet"
+              className="mt-1 -ml-3"
+              icon={<Plus aria-hidden size={16} />}
+            >
+              Add a chore for it
+            </ButtonLink>
+          ) : null}
+        </Fact>
+      </dl>
+      {editingRelated ? (
+        <RelatedSheet project={project} onClose={() => setEditingRelated(false)} />
+      ) : null}
+    </Section>
+  );
+}
+
+function ProjectDetail({ project }: { project: ProjectDetailDto }) {
+  const { today } = useSession();
+  const navigate = useNavigate();
+  const lists = useHouseholdLists();
+  const online = useOnline();
+  const toast = useToast();
+  const timer = useTimer();
+  const update = useUpdateProject();
+  const fail = (error: unknown) => toast({ message: errorMessage(error), tone: 'error' });
+  const ancestors = ancestorsOf(lists.projects, project.id);
+  const parent = ancestors.at(-1);
+  const archived = Boolean(project.archivedAt);
+  const othersTiming = timer.running.filter(
+    (entry) => entry.projectId === project.id && entry.memberId !== timer.mine?.memberId,
+  );
+  const tags = project.tagIds.map((id) => lists.tagName(id)).filter(Boolean);
+
+  const setStatus = (status: ProjectStatus) =>
+    update.mutate({ id: project.id, body: { status } }, { onError: fail });
+  const setArchived = (value: boolean) =>
+    update.mutate(
+      { id: project.id, body: { archived: value } },
+      {
+        onSuccess: () => toast({ message: value ? 'Archived.' : 'Restored.' }),
+        onError: fail,
+      },
+    );
+
+  return (
+    <>
+      <PageHeader
+        title={project.name}
+        back={
+          parent
+            ? { to: `/projects/${parent.id}`, label: parent.name }
+            : { to: '/projects', label: 'Projects' }
+        }
+        lead={
+          ancestors.length > 1 ? (
+            <span className="text-sm">Part of {ancestors.map((a) => a.name).join(' › ')}</span>
+          ) : undefined
+        }
+        actions={
+          <>
+            {archived ? null : <TimeButton projectId={project.id} name={project.name} />}
+            <AssistantButton scope="projects" focusProjectId={project.id} />
+            <Menu
+              label="Project actions"
+              items={[
+                {
+                  label: 'Edit project',
+                  icon: <Pencil aria-hidden size={16} />,
+                  onSelect: () => void navigate(`/projects/${project.id}/edit`),
+                  disabled: !online,
+                },
+                archived
+                  ? {
+                      label: 'Restore',
+                      icon: <ArchiveRestore aria-hidden size={16} />,
+                      onSelect: () => setArchived(false),
+                      disabled: !online,
+                    }
+                  : {
+                      label: 'Archive',
+                      icon: <Archive aria-hidden size={16} />,
+                      onSelect: () => setArchived(true),
+                      disabled: !online,
+                    },
+              ]}
+            />
+          </>
+        }
+      />
+      {archived ? (
+        <p className="mb-5 rounded-md bg-sunken px-3 py-2 text-sm text-ink-soft">
+          Archived: hidden from the list. Its time still counts.
+        </p>
+      ) : null}
+      {othersTiming.length > 0 ? (
+        <p className="mb-5 flex items-center gap-2 text-sm text-ink-soft">
+          {othersTiming.map((entry) => {
+            const member = lists.members.find((m) => m.id === entry.memberId);
+            return member ? (
+              <span key={entry.id} className="inline-flex items-center gap-1.5">
+                <Avatar member={member} members={lists.members} size="sm" />
+                {member.displayName} is timing {entry.stepName ?? 'it'} now.
+              </span>
+            ) : null;
+          })}
+        </p>
+      ) : null}
+      <Segmented
+        label="Where it stands"
+        options={STATUS_OPTIONS}
+        value={project.status}
+        onChange={setStatus}
+        className="w-full sm:w-auto sm:min-w-80"
+      />
+      <dl className="mt-5">
+        {project.startedOn || project.finishedOn || project.targetOn ? (
+          <Fact label="Dates">
+            {[
+              project.startedOn ? `Started ${formatDay(project.startedOn, today)}` : null,
+              project.finishedOn ? `finished ${formatDay(project.finishedOn, today)}` : null,
+              project.targetOn && !project.finishedOn
+                ? `hoping for ${formatDay(project.targetOn, today)}`
+                : null,
+            ]
+              .filter(Boolean)
+              .join(', ')
+              .replace(/^./, (c) => c.toUpperCase())}
+          </Fact>
+        ) : null}
+        {lists.areaName(project.areaId) || tags.length > 0 ? (
+          <Fact label="Area and tags">
+            {[lists.areaName(project.areaId), tags.join(', ')].filter(Boolean).join(' · ')}
+          </Fact>
+        ) : null}
+        {project.notes ? (
+          <Fact label="Notes">
+            <span className="whitespace-pre-line">{project.notes}</span>
+          </Fact>
+        ) : null}
+      </dl>
+      <StepsSection project={project} />
+      <SuppliesSection project={project} />
+      <TimeSection project={project} />
+      <LogSection project={project} />
+      <LinksSection project={project} />
+    </>
+  );
+}
+
+export function ProjectPage() {
+  const { id = '' } = useParams();
+  const project = useProject(id);
+  return (
+    <Page>
+      <Loaded query={project}>{(data) => <ProjectDetail project={data} />}</Loaded>
+    </Page>
+  );
+}

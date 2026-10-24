@@ -1,0 +1,79 @@
+import { LIMITS } from '@chores/shared';
+import { notFound, validationFailed } from '../../common/errors.js';
+import type { Db } from '../../prisma/prisma.service.js';
+import { parentProblem } from './project-rules.js';
+
+// Every lookup filters on the household, directly or through the project, so
+// a record in another household is simply not found.
+
+export async function findProject(db: Db, householdId: string, id: string) {
+  const project = await db.project.findFirst({
+    where: { id, householdId },
+    include: { asStep: { select: { id: true, projectId: true } } },
+  });
+  if (!project) throw notFound('Project');
+  return project;
+}
+
+export async function findStep(db: Db, householdId: string, id: string) {
+  const step = await db.projectStep.findFirst({
+    where: { id, project: { householdId } },
+    include: { tags: { select: { tagId: true } } },
+  });
+  if (!step) throw notFound('Step');
+  return step;
+}
+
+/** Time, supplies, and log entries can be tied to a step of their own project only. */
+export async function assertStepOf(db: Db, projectId: string, stepId: string): Promise<void> {
+  const step = await db.projectStep.findFirst({ where: { id: stepId, projectId } });
+  if (!step) throw notFound('Step');
+}
+
+/** The area and tags a project or step names must be the household's own. */
+export async function assertLists(
+  db: Db,
+  householdId: string,
+  refs: { areaIds: (string | null | undefined)[]; tagIds: string[] },
+): Promise<void> {
+  const areaIds = [...new Set(refs.areaIds.filter((id): id is string => !!id))];
+  if (areaIds.length) {
+    const count = await db.area.count({ where: { id: { in: areaIds }, householdId } });
+    if (count !== areaIds.length) throw notFound('Area');
+  }
+  const tagIds = [...new Set(refs.tagIds)];
+  if (tagIds.length) {
+    const count = await db.tag.count({ where: { id: { in: tagIds }, householdId } });
+    if (count !== tagIds.length) throw notFound('Tag');
+  }
+}
+
+/**
+ * Checks that `id` (null for a new project) can go inside `parentId`: the
+ * parent is the household's, and the move makes no loop and no tree deeper
+ * than the limit.
+ */
+export async function assertParent(
+  db: Db,
+  householdId: string,
+  id: string | null,
+  parentId: string,
+  field = 'parentProjectId',
+): Promise<void> {
+  if (parentId === id) throw validationFailed('A project cannot be part of itself', field);
+  await findProject(db, householdId, parentId);
+  const nodes = await db.project.findMany({
+    where: { householdId },
+    select: { id: true, parentProjectId: true },
+  });
+  const problem = parentProblem(nodes, id, parentId, LIMITS.projectDepth);
+  if (problem === 'loop') {
+    throw validationFailed('A project cannot be part of one of its own parts', field);
+  }
+  if (problem === 'too-deep') {
+    throw validationFailed(
+      `Projects can go ${LIMITS.projectDepth} levels deep. Put this one higher up`,
+      field,
+    );
+  }
+}
