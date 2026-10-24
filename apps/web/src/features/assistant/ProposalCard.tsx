@@ -286,11 +286,9 @@ function savedLink(card: Card): { to: string; label: string } | null {
     case 'complete':
       return { to: `/chores/${card.choreId}`, label: 'Open chore' };
     case 'create_project':
-      return card.savedProjectId
-        ? { to: `/projects/${card.savedProjectId}`, label: 'Open project' }
-        : null;
+      return card.savedProjectId ? { to: `/${card.savedProjectId}`, label: 'Open project' } : null;
     default:
-      return { to: `/projects/${card.projectId}`, label: 'Open project' };
+      return { to: `/${card.projectId}`, label: 'Open project' };
   }
 }
 

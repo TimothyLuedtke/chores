@@ -1,6 +1,8 @@
 /** The settings the end-to-end run shares between the server it starts and the tests. */
 export const PORT = Number(process.env.E2E_PORT ?? 3100);
 export const BASE_URL = `http://localhost:${PORT}`;
+/** Projects' own address. Browsers send every *.localhost name to this machine. */
+export const PROJECTS_URL = `http://projects.localhost:${PORT}`;
 
 /** The same database the API's integration tests use. Its name must contain "test". */
 export const DATABASE_URL =

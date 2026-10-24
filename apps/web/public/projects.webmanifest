@@ -1,11 +1,11 @@
 {
-  "id": "/projects/",
+  "id": "/",
   "name": "Projects",
   "short_name": "Projects",
   "description": "One-off projects: their steps, supplies, notes, and the time they take.",
   "display": "standalone",
-  "start_url": "/projects/",
-  "scope": "/projects/",
+  "start_url": "/",
+  "scope": "/",
   "background_color": "#f3f5f2",
   "theme_color": "#2a6a5d",
   "icons": [

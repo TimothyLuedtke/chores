@@ -239,7 +239,7 @@ export function NewProjectPage() {
   const create = useCreateProject();
   // "New project inside this one" carries its parent along.
   const initial = { ...EMPTY, parentProjectId: params.get('parent') ?? '' };
-  const cancelTo = initial.parentProjectId ? `/projects/${initial.parentProjectId}` : '/projects';
+  const cancelTo = initial.parentProjectId ? `/${initial.parentProjectId}` : '/';
 
   return (
     <Page>
@@ -269,7 +269,7 @@ export function NewProjectPage() {
             {
               onSuccess: (project) => {
                 toast({ message: `Added: ${project.name}` });
-                void navigate(`/projects/${project.id}`, { replace: true });
+                void navigate(`/${project.id}`, { replace: true });
               },
             },
           )
@@ -287,7 +287,7 @@ export function EditProjectPage() {
 
   return (
     <Page>
-      <PageHeader title="Edit project" back={{ to: `/projects/${id}`, label: 'Back' }} />
+      <PageHeader title="Edit project" back={{ to: `/${id}`, label: 'Back' }} />
       <Loaded query={project}>
         {(data) => {
           const initial = fromProject(data);
@@ -297,7 +297,7 @@ export function EditProjectPage() {
               projectId={data.id}
               pending={update.isPending}
               error={update.error}
-              cancelTo={`/projects/${id}`}
+              cancelTo={`/${id}`}
               onSubmit={(values) =>
                 update.mutate(
                   {
@@ -312,7 +312,7 @@ export function EditProjectPage() {
                       ...datesBody(values, initial),
                     },
                   },
-                  { onSuccess: () => void navigate(`/projects/${id}`, { replace: true }) },
+                  { onSuccess: () => void navigate(`/${id}`, { replace: true }) },
                 )
               }
             />

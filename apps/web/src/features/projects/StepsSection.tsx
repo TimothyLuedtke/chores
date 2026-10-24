@@ -152,7 +152,7 @@ function StepSheet({
               <p>
                 This step is a project of its own:{' '}
                 <Link
-                  to={`/projects/${subProject.id}`}
+                  to={`/${subProject.id}`}
                   className="font-semibold text-celadon underline underline-offset-4"
                   onClick={onClose}
                 >

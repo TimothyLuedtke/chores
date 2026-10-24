@@ -1,3 +1,4 @@
+import { PROJECTS_URL } from '../support/env.ts';
 import { expect, expectSignedInAs, test } from '../support/fixtures.ts';
 
 test.describe('household settings', () => {
@@ -240,15 +241,11 @@ test.describe('lists', () => {
     await sheet.getByRole('button', { name: 'Add preset' }).click();
     await expect(presets.getByText('Every 10 days')).toBeVisible();
 
-    // Projects are made in Projects now; the Lists page points there.
-    await page
-      .getByRole('region', { name: 'Projects' })
-      .getByRole('link', { name: 'Open Projects' })
-      .click();
-    await page.getByRole('link', { name: 'New project' }).first().click();
-    await page.getByLabel('Name').fill('Spring clean');
-    await page.getByRole('button', { name: 'Add project' }).click();
-    await expect(page.getByRole('heading', { name: 'Spring clean' })).toBeVisible();
+    // Projects are made in Projects, at its own address; the Lists page points there.
+    await expect(
+      page.getByRole('region', { name: 'Projects' }).getByRole('link', { name: 'Open Projects' }),
+    ).toHaveAttribute('href', PROJECTS_URL);
+    await household.admin.api.post('/projects', { name: 'Spring clean' });
 
     // The new preset and project are offered when adding a chore.
     await page.goto('/chores/new');

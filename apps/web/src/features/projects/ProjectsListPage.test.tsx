@@ -58,7 +58,7 @@ function renderList() {
     <TimerProvider>
       <ProjectsListPage />
     </TimerProvider>,
-    { route: '/projects' },
+    { route: '/' },
   );
   result.queryClient.setQueryData(qk.projects, PROJECTS);
   const timers: Timers = { now: new Date().toISOString(), running: [], skewMs: 0 };

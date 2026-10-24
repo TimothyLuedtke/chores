@@ -6,6 +6,7 @@ import { hashToken } from '../../common/crypto.js';
 import { isValidTimezone } from '../../common/dates.js';
 import { conflict, notFound, notSignedIn, validationFailed } from '../../common/errors.js';
 import { DomainEvents } from '../../common/events/domain-events.js';
+import { AppConfig } from '../../config/app-config.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { createHouseholdWithDefaults } from '../households/household-defaults.js';
 import { assertRoomForMember, lockHousehold } from '../households/household-rules.js';
@@ -23,6 +24,7 @@ export class AuthService {
     private readonly sessions: SessionService,
     private readonly clock: Clock,
     private readonly events: DomainEvents,
+    private readonly config: AppConfig,
   ) {}
 
   /** What an invite or reset link is for, shown before the form. */
@@ -152,6 +154,7 @@ export class AuthService {
       member: toMemberDto(user.member),
       household: toHouseholdDto(user.member.household),
       today: this.clock.today(user.member.household.timezone),
+      apps: { chores: this.config.appUrl, projects: this.config.projectsUrl },
     };
   }
 

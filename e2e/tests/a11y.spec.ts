@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
+import { PASSWORD, PROJECTS_URL } from '../support/env.ts';
 import { expect, test } from '../support/fixtures.ts';
 
 /** Runs the axe accessibility checks against the page as it stands. */
@@ -37,12 +38,6 @@ test.describe('accessibility', () => {
       await household.addChore({ name: 'Water the plants' });
       const done = await household.addChore({ name: 'Take out the bins', intervalUnit: 'DAY' });
       await timberly.api.post(`/chores/${done.id}/completions`, {});
-      const project = (await household.admin.api.post('/projects', {
-        name: 'Set up the homelab',
-        steps: [{ name: 'Wire the rack', estimatedMinutes: 120 }],
-        supplies: [{ name: '8 TB drive', quantity: '4' }],
-      })) as { id: string };
-      await household.admin.api.post('/timers', { projectId: project.id });
 
       await page.goto('/login');
       await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
@@ -65,11 +60,6 @@ test.describe('accessibility', () => {
         ['/settings', 'Settings'],
         ['/household', 'Household'],
         ['/lists', 'Lists'],
-        ['/projects', 'Projects'],
-        [`/projects/${project.id}`, 'Set up the homelab'],
-        ['/projects/new', 'New project'],
-        ['/projects/time', 'Time'],
-        ['/projects/reports?by=time', 'Reports'],
       ] as const) {
         await page.goto(path);
         await expect(page.getByRole('heading', { name: heading }).first()).toBeVisible();
@@ -88,4 +78,36 @@ test.describe('accessibility', () => {
       await expectNoViolations(page);
     });
   }
+
+  test('the Projects screens pass automated checks', async ({ page, household }) => {
+    const project = (await household.admin.api.post('/projects', {
+      name: 'Set up the homelab',
+      notes: 'A mini PC under the desk.',
+      steps: [
+        { name: 'Wire the rack', estimatedMinutes: 120, notes: 'Behind the building router.' },
+        { name: 'Set up backups' },
+      ],
+      supplies: [{ name: '8 TB drive', quantity: '4' }],
+    })) as { id: string };
+    await household.admin.api.post('/timers', { projectId: project.id });
+
+    await page.goto(`${PROJECTS_URL}/login`);
+    await expectNoViolations(page);
+    await page.getByLabel('Email').fill(household.admin.email);
+    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+    for (const [path, heading] of [
+      ['/', 'Projects'],
+      [`/${project.id}`, 'Set up the homelab'],
+      ['/new', 'New project'],
+      ['/time', 'Time'],
+      ['/reports?by=time', 'Reports'],
+    ] as const) {
+      await page.goto(`${PROJECTS_URL}${path}`);
+      await expect(page.getByRole('heading', { name: heading }).first()).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      await expectNoViolations(page);
+    }
+  });
 });

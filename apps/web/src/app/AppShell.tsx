@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { Link, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -33,7 +33,7 @@ import { useFeedbackUnseen } from '@/features/feedback/FeedbackPage';
 import { ChoreActionsProvider } from '@/features/chores/ChoreActions';
 import { TimerBar } from '@/features/projects/TimerBar';
 import { TimerProvider } from '@/features/projects/TimerProvider';
-import { useAppHead, type AppName } from './appHead';
+import { useApp, type AppName } from './appHead';
 import { useAppUpdate } from './pwa';
 
 interface NavItem {
@@ -65,28 +65,62 @@ export const VIEW_NAV: NavItem[] = [
   { to: '/as-needed', label: 'As needed', icon: Sparkles },
 ];
 
-const PROJECTS_OWN_PAGES = ['/projects/time', '/projects/reports', '/projects/more'];
+/** Pages of the Projects app that are not a project's. */
+const PROJECTS_OTHER_PAGES = [
+  '/time',
+  '/reports',
+  '/more',
+  '/lists',
+  '/household',
+  '/feedback',
+  '/settings',
+];
 
-/** Projects' own tabs. Every Projects screen stays under /projects/, its installed scope. */
+/** Projects' own tabs, at the root of its own address. */
 export const PROJECTS_NAV: NavItem[] = [
   {
-    to: '/projects',
+    to: '/',
     label: 'Projects',
     icon: ChartGantt,
     // A project's own page is part of this tab.
-    current: (pathname) =>
-      (pathname === '/projects' || pathname.startsWith('/projects/')) &&
-      !PROJECTS_OWN_PAGES.some((page) => pathname.startsWith(page)),
+    current: (pathname) => !PROJECTS_OTHER_PAGES.some((page) => pathname.startsWith(page)),
   },
-  { to: '/projects/time', label: 'Time', icon: Timer },
-  { to: '/projects/reports', label: 'Reports', icon: ChartColumn },
+  { to: '/time', label: 'Time', icon: Timer },
+  { to: '/reports', label: 'Reports', icon: ChartColumn },
 ];
 
-/** Each app's way to the other. */
-export const OTHER_APP: Record<AppName, NavItem> = {
-  Chores: { to: '/projects', label: 'Projects', icon: ChartGantt },
-  Projects: { to: '/', label: 'Chores', icon: ListChecks },
-};
+/**
+ * The way to the other app, at its own address, when the server knows it.
+ * A plain link: the other app is another site, with its own sign-in.
+ */
+export function useOtherApp(
+  app: AppName,
+): { href: string; label: string; icon: NavItem['icon'] } | null {
+  const { apps } = useSession();
+  const href = app === 'Chores' ? apps.projects : apps.chores;
+  if (!href) return null;
+  return app === 'Chores'
+    ? { href, label: 'Projects', icon: ChartGantt }
+    : { href, label: 'Chores', icon: ListChecks };
+}
+
+function OtherAppRailLink({ app }: { app: AppName }) {
+  const other = useOtherApp(app);
+  if (!other) return null;
+  const Icon = other.icon;
+  return (
+    <>
+      <hr className="mx-3 my-2.5 border-line" />
+      <a
+        href={other.href}
+        className="flex h-10 items-center gap-3 rounded-md px-3 text-[0.9375rem] font-medium text-ink-soft hover:bg-sunken hover:text-ink"
+      >
+        <Icon aria-hidden size={18} />
+        {other.label}
+      </a>
+    </>
+  );
+}
 
 export const SETUP_NAV: NavItem[] = [
   { to: '/lists', label: 'Lists', icon: Layers },
@@ -177,8 +211,7 @@ function SideRail({ app }: { app: AppName }) {
         {(app === 'Projects' ? PROJECTS_NAV : MAIN_NAV).map((item) => (
           <RailLink key={item.to} item={item} app={app} />
         ))}
-        <hr className="mx-3 my-2.5 border-line" />
-        <RailLink item={OTHER_APP[app]} app={app} />
+        <OtherAppRailLink app={app} />
         {app === 'Chores' ? (
           <>
             <hr className="mx-3 my-2.5 border-line" />
@@ -211,12 +244,9 @@ function SideRail({ app }: { app: AppName }) {
 
 function TabBar({ app }: { app: AppName }) {
   const location = useLocation();
-  const moreActive =
-    app === 'Projects'
-      ? location.pathname === '/projects/more'
-      : MORE_PATHS.some(
-          (path) => location.pathname === path || location.pathname.startsWith(`${path}/`),
-        );
+  const moreActive = MORE_PATHS.some(
+    (path) => location.pathname === path || location.pathname.startsWith(`${path}/`),
+  );
   const tab = (active: boolean) =>
     cn(
       'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-semibold',
@@ -244,11 +274,7 @@ function TabBar({ app }: { app: AppName }) {
           );
         })}
         {/* "More" also stands for the screens reached through it. */}
-        <Link
-          to={app === 'Projects' ? '/projects/more' : '/more'}
-          className={tab(moreActive)}
-          aria-current={moreActive ? 'page' : undefined}
-        >
+        <Link to="/more" className={tab(moreActive)} aria-current={moreActive ? 'page' : undefined}>
           <span className="relative">
             <Ellipsis aria-hidden size={22} strokeWidth={moreActive ? 2.4 : 1.9} />
             <FeedbackBadge className="absolute -top-1.5 -right-3 min-w-4 px-1 text-[0.625rem]" />
@@ -290,14 +316,19 @@ function Banners() {
   );
 }
 
+/** Timers belong to Projects; Chores has none. */
+function Timers({ app, children }: { app: AppName; children: ReactNode }) {
+  return app === 'Projects' ? <TimerProvider>{children}</TimerProvider> : <>{children}</>;
+}
+
 /** The frame around every signed-in screen: navigation, banners, and the page itself. */
 export function AppShell() {
-  const app = useAppHead();
+  const app = useApp();
   return (
     <ChoreActionsProvider>
       <FeedbackProvider>
         <AssistantProvider>
-          <TimerProvider>
+          <Timers app={app}>
             <div className="min-h-dvh lg:pl-60">
               <a
                 href="#main"
@@ -309,12 +340,12 @@ export function AppShell() {
               <Banners />
               <main id="main" className="pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
                 <Outlet />
-                <TimerBar />
+                {app === 'Projects' ? <TimerBar /> : null}
               </main>
               <TabBar app={app} />
               <ScrollRestoration />
             </div>
-          </TimerProvider>
+          </Timers>
         </AssistantProvider>
       </FeedbackProvider>
     </ChoreActionsProvider>

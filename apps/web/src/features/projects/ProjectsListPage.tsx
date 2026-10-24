@@ -39,7 +39,7 @@ function ProjectRow({ branch, sectionStatus }: { branch: Branch; sectionStatus: 
         ) : null}
         <div className="min-w-0 flex-1">
           <Link
-            to={`/projects/${project.id}`}
+            to={`/${project.id}`}
             className={cn(
               'font-medium hover:underline',
               project.archivedAt && 'text-ink-soft',
@@ -104,7 +104,7 @@ function ProjectList({ projects }: { projects: ProjectDto[] }) {
       <EmptyState
         title="No projects yet"
         action={
-          <ButtonLink to="/projects/new" variant="primary" icon={<Plus aria-hidden size={18} />}>
+          <ButtonLink to="/new" variant="primary" icon={<Plus aria-hidden size={18} />}>
             New project
           </ButtonLink>
         }
@@ -213,7 +213,7 @@ export function ProjectsListPage() {
         actions={
           <>
             <AssistantButton scope="projects" />
-            <ButtonLink to="/projects/new" variant="primary" icon={<Plus aria-hidden size={18} />}>
+            <ButtonLink to="/new" variant="primary" icon={<Plus aria-hidden size={18} />}>
               New project
             </ButtonLink>
           </>

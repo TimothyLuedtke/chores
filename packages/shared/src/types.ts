@@ -74,6 +74,8 @@ export interface MeDto {
   household: HouseholdDto;
   /** Today's date in the household's time zone. */
   today: ISODate;
+  /** Where each app is served, so each can link to the other. Null when Projects has no address. */
+  apps: { chores: string; projects: string | null };
 }
 
 export interface InviteInfoDto {

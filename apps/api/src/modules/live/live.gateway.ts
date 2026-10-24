@@ -52,9 +52,12 @@ export class LiveGateway implements OnGatewayInit {
   ) {}
 
   afterInit(server: Namespace): void {
-    const allowedOrigin = new URL(this.config.appUrl).origin;
+    // Chores and Projects are the same app at two addresses.
+    const allowedOrigins = [this.config.appUrl, this.config.projectsUrl]
+      .filter((url): url is string => url !== null)
+      .map((url) => new URL(url).origin);
     server.use((socket: Socket, next: (error?: Error) => void) => {
-      void this.authenticate(socket, allowedOrigin).then(
+      void this.authenticate(socket, allowedOrigins).then(
         (auth) => {
           if (!auth) {
             next(new Error('NOT_SIGNED_IN'));
@@ -72,12 +75,15 @@ export class LiveGateway implements OnGatewayInit {
     });
   }
 
-  private async authenticate(socket: Socket, allowedOrigin: string): Promise<AuthContext | null> {
+  private async authenticate(
+    socket: Socket,
+    allowedOrigins: string[],
+  ): Promise<AuthContext | null> {
     // A browser always sends Origin on a WebSocket handshake. In production it
-    // must be this app, which stops another site opening a socket with the
-    // visitor's cookie.
+    // must be this app, at either of its addresses, which stops another site
+    // opening a socket with the visitor's cookie.
     const origin = socket.handshake.headers.origin;
-    if (this.config.isProduction && origin !== allowedOrigin) return null;
+    if (this.config.isProduction && !allowedOrigins.includes(origin ?? '')) return null;
     const token = readCookie(socket.handshake.headers.cookie, this.config.sessionCookieName);
     return this.sessions.resolve(token);
   }

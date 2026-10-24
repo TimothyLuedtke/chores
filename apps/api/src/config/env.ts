@@ -8,6 +8,11 @@ export interface Env {
   databaseUrl: string;
   /** The public base URL, used in the Google redirect and in links. No trailing slash. */
   appUrl: string;
+  /**
+   * Where the Projects app is served, when it has an address of its own. The
+   * same app answers there; this lets its live connection in. No trailing slash.
+   */
+  projectsUrl: string | null;
   /** 32 bytes. Encrypts Google refresh tokens and household invite tokens. */
   tokenEncryptionKey: Buffer;
   googleClientId: string | null;
@@ -94,6 +99,20 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     appUrl = parsed.origin;
   }
 
+  let projectsUrl = get('PROJECTS_URL') ?? null;
+  if (projectsUrl !== null) {
+    if (!URL.canParse(projectsUrl)) {
+      problems.push('PROJECTS_URL must be a URL');
+    } else {
+      const parsed = new URL(projectsUrl);
+      const local = parsed.hostname === 'localhost' || parsed.hostname.endsWith('.localhost');
+      if (isProduction && parsed.protocol !== 'https:' && !local) {
+        problems.push('PROJECTS_URL must start with https:// in production');
+      }
+      projectsUrl = parsed.origin;
+    }
+  }
+
   const keyRaw = get('TOKEN_ENCRYPTION_KEY');
   const devKey = parseKey(DEV_ENCRYPTION_KEY) as Buffer;
   let tokenEncryptionKey: Buffer | null = null;
@@ -159,6 +178,7 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     port,
     databaseUrl: databaseUrl as string,
     appUrl,
+    projectsUrl,
     tokenEncryptionKey: tokenEncryptionKey as Buffer,
     googleClientId,
     googleClientSecret,

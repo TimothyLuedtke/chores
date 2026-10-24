@@ -16,8 +16,10 @@ export function setupApp(app: INestApplication): void {
   // development, and a first try of the production image, run over plain HTTP.
   const config = app.get(AppConfig);
   const https = config.isHttps;
-  // The live connection is a WebSocket to this same site.
-  const socketOrigin = config.appUrl.replace(/^http/, 'ws');
+  // The live connection is a WebSocket to this same site, which may be either address.
+  const socketOrigins = [config.appUrl, config.projectsUrl]
+    .filter((url): url is string => url !== null)
+    .map((url) => url.replace(/^http/, 'ws'));
   app.setGlobalPrefix(API_PREFIX);
   app.use(
     helmet({
@@ -26,7 +28,7 @@ export function setupApp(app: INestApplication): void {
         directives: {
           upgradeInsecureRequests: https ? [] : null,
           defaultSrc: ["'self'"],
-          connectSrc: ["'self'", socketOrigin],
+          connectSrc: ["'self'", ...socketOrigins],
           imgSrc: ["'self'", 'data:'],
           styleSrc: ["'self'", "'unsafe-inline'"],
           scriptSrc: ["'self'"],

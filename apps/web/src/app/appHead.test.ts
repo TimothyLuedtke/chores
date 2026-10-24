@@ -1,12 +1,12 @@
-import { appFor, applyAppHead } from './appHead';
+import { appForHost, applyAppHead } from './appHead';
 
 describe('app head', () => {
-  it('everything under /projects/ is Projects', () => {
-    expect(appFor('/projects')).toBe('Projects');
-    expect(appFor('/projects/abc/edit')).toBe('Projects');
-    expect(appFor('/projectsx')).toBe('Chores');
-    expect(appFor('/')).toBe('Chores');
-    expect(appFor('/chores/abc')).toBe('Chores');
+  it('an address starting with projects. is Projects', () => {
+    expect(appForHost('projects.lab.technica.systems')).toBe('Projects');
+    expect(appForHost('projects.localhost')).toBe('Projects');
+    expect(appForHost('chores.lab.technica.systems')).toBe('Chores');
+    expect(appForHost('localhost')).toBe('Chores');
+    expect(appForHost('myprojects.example.com')).toBe('Chores');
   });
 
   it('points the manifest, icons, and app title at the app shown', () => {

@@ -87,6 +87,22 @@ describe('validateEnv', () => {
     );
   });
 
+  it('takes an address of its own for Projects, if given, held to the same rules', () => {
+    expect(validateEnv(production({})).projectsUrl).toBeNull();
+    expect(
+      validateEnv(production({ PROJECTS_URL: 'HTTPS://Projects.Example.com/' })).projectsUrl,
+    ).toBe('https://projects.example.com');
+    expect(
+      validateEnv(production({ PROJECTS_URL: 'http://projects.localhost:3100' })).projectsUrl,
+    ).toBe('http://projects.localhost:3100');
+    expect(() => validateEnv(production({ PROJECTS_URL: 'http://projects.example.com' }))).toThrow(
+      /PROJECTS_URL must start with https/,
+    );
+    expect(() => validateEnv(production({ PROJECTS_URL: 'nope' }))).toThrow(
+      /PROJECTS_URL must be a URL/,
+    );
+  });
+
   it('needs both Google settings or neither', () => {
     expect(() => validateEnv(production({ GOOGLE_CLIENT_ID: 'id' }))).toThrow(
       /must be set together/,

@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { BASE_URL, DATABASE_URL, OWNER, PORT } from './env.ts';
+import { BASE_URL, DATABASE_URL, OWNER, PORT, PROJECTS_URL } from './env.ts';
 
 /*
  * Starts the app for an end-to-end run: an empty database rebuilt from the
@@ -53,6 +53,7 @@ const env = {
   PORT: String(PORT),
   DATABASE_URL,
   APP_URL: BASE_URL,
+  PROJECTS_URL,
   WEB_DIST_PATH: webDist,
   // The tests sign in far more often than a person would.
   AUTH_RATE_LIMIT: '100000',

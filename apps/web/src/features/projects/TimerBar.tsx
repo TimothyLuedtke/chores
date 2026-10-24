@@ -58,7 +58,7 @@ export function TimerBar() {
               running ? 'animate-pulse bg-current' : 'bg-ink-faint',
             )}
           />
-          <Link to={`/projects/${entry.projectId}`} className="min-w-0 flex-1 py-1">
+          <Link to={`/${entry.projectId}`} className="min-w-0 flex-1 py-1">
             <span className="block truncate font-semibold">
               {warn ? 'Still going? ' : running ? '' : stopped ? 'Stopped: ' : 'Paused: '}
               {label.title}

@@ -1,20 +1,21 @@
-import { useEffect } from 'react';
-import { useLocation } from 'react-router';
-
 /**
- * Chores and Projects are one web app at one address, installable as two:
- * everything under /projects/ is Projects. The page's manifest, icons, and
- * title follow the address, so adding a Projects screen to a home screen
- * installs Projects, with its own icon, opening at /projects/.
+ * Chores and Projects are two apps at two addresses, served by one server
+ * from one database: a host name starting with "projects." is Projects
+ * (projects.localhost in development). Each has its own screens, manifest,
+ * and icons, so each installs to a home screen as an app of its own.
  */
 export type AppName = 'Chores' | 'Projects';
 
-export function appFor(pathname: string): AppName {
-  return pathname === '/projects' || pathname.startsWith('/projects/') ? 'Projects' : 'Chores';
+export function appForHost(hostname: string): AppName {
+  return hostname.startsWith('projects.') ? 'Projects' : 'Chores';
 }
 
+/** The app this page is, which never changes while it is open. */
+export const APP: AppName =
+  typeof window === 'undefined' ? 'Chores' : appForHost(window.location.hostname);
+
 export function useApp(): AppName {
-  return appFor(useLocation().pathname);
+  return APP;
 }
 
 const HEADS: Record<
@@ -66,11 +67,4 @@ export function applyAppHead(app: AppName): void {
   setLink('apple-touch-icon', head.appleIcon);
   setMeta('apple-mobile-web-app-title', app);
   setMeta('description', head.description);
-}
-
-/** Keeps the page's head in step with the app the address belongs to. */
-export function useAppHead(): AppName {
-  const app = useApp();
-  useEffect(() => applyAppHead(app), [app]);
-  return app;
 }

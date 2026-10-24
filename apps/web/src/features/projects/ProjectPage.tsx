@@ -46,7 +46,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 
 function ProjectLink({ project }: { project: ProjectDto }) {
   return (
-    <Link to={`/projects/${project.id}`} className="font-medium text-celadon hover:underline">
+    <Link to={`/${project.id}`} className="font-medium text-celadon hover:underline">
       {project.name}
     </Link>
   );
@@ -212,7 +212,7 @@ function LinksSection({ project }: { project: ProjectDetailDto }) {
           )}
           {online && !project.archivedAt ? (
             <ButtonLink
-              to={`/projects/new?parent=${project.id}`}
+              to={`/new?parent=${project.id}`}
               size="sm"
               variant="quiet"
               className="mt-1 -ml-3"
@@ -314,11 +314,7 @@ function ProjectDetail({ project }: { project: ProjectDetailDto }) {
     <>
       <PageHeader
         title={project.name}
-        back={
-          parent
-            ? { to: `/projects/${parent.id}`, label: parent.name }
-            : { to: '/projects', label: 'Projects' }
-        }
+        back={parent ? { to: `/${parent.id}`, label: parent.name } : { to: '/', label: 'Projects' }}
         lead={
           ancestors.length > 1 ? (
             <span className="text-sm">Part of {ancestors.map((a) => a.name).join(' › ')}</span>
@@ -334,7 +330,7 @@ function ProjectDetail({ project }: { project: ProjectDetailDto }) {
                 {
                   label: 'Edit project',
                   icon: <Pencil aria-hidden size={16} />,
-                  onSelect: () => void navigate(`/projects/${project.id}/edit`),
+                  onSelect: () => void navigate(`/${project.id}/edit`),
                   disabled: !online,
                 },
                 archived

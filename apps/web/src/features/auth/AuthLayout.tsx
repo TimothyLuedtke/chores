@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { APP } from '@/app/appHead';
 import { Brand } from '@/components/Brand';
 import { Dish } from '@/components/Dish';
 
@@ -13,12 +14,12 @@ export function AuthLayout({
   children: ReactNode;
 }) {
   useEffect(() => {
-    document.title = `${title} – Chores`;
+    document.title = `${title} – ${APP}`;
   }, [title]);
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-10 pb-12 sm:pt-20">
-      <Brand />
+      <Brand app={APP} />
       {/* The app's one idea, shown before a word is read: a dish fills as a chore comes due. */}
       <div aria-hidden className="mt-10 flex items-center gap-2.5">
         <Dish status="UPCOMING" urgency={0.08} size={30} />

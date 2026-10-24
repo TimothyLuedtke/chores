@@ -23,6 +23,10 @@ export class AppConfig {
   get appUrl(): string {
     return this.config.get('appUrl', { infer: true });
   }
+
+  get projectsUrl(): string | null {
+    return this.config.get('projectsUrl', { infer: true });
+  }
   /** True when the site is served over HTTPS, which is what makes Secure cookies possible. */
   get isHttps(): boolean {
     return this.appUrl.startsWith('https://');

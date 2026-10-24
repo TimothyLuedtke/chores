@@ -10,10 +10,10 @@ import {
   type TagDto,
 } from '@chores/shared';
 import { api, errorMessage } from '@/lib/apiClient';
-import { useAreas, usePresets, useTags } from '@/lib/data';
+import { useAreas, usePresets, useSession, useTags } from '@/lib/data';
 import { describeInterval } from '@/lib/describe';
 import { qk } from '@/lib/queryKeys';
-import { Button, ButtonLink, IconButton } from '@/components/Button';
+import { Button, IconButton, buttonClass } from '@/components/Button';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { SelectField, TextField } from '@/components/Field';
 import { ErrorNote, Loaded, Page, PageHeader, Section } from '@/components/Page';
@@ -499,17 +499,20 @@ function PresetsSection() {
   );
 }
 
-/** Projects used to be a list here; they have their own app now. */
+/** Projects used to be a list here; they have their own app now, at its own address. */
 function ProjectsMoved() {
+  const { apps } = useSession();
   return (
     <Section title="Projects">
       <p className="mt-3 max-w-prose text-ink-soft">
         Projects have their own app now, with steps, supplies, a log, and timers. Chores can still
         belong to one.
       </p>
-      <ButtonLink to="/projects" size="sm" className="mt-3">
-        Open Projects
-      </ButtonLink>
+      {apps.projects ? (
+        <a href={apps.projects} className={buttonClass('secondary', 'sm', 'mt-3')}>
+          Open Projects
+        </a>
+      ) : null}
     </Section>
   );
 }

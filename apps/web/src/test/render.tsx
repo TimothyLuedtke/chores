@@ -53,6 +53,7 @@ export const ME: MeDto = {
   member: TIM,
   household: { id: 'h-1', name: 'Maple Street', timezone: 'America/Chicago' },
   today: TODAY,
+  apps: { chores: 'https://chores.example.com', projects: 'https://projects.example.com' },
 };
 
 interface Options {

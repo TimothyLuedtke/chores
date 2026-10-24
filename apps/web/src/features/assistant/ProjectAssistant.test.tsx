@@ -188,7 +188,7 @@ describe('the assistant, about projects', () => {
     await user.click(within(plan).getByRole('button', { name: 'Save' }));
     expect(await within(plan).findByRole('link', { name: 'Open project' })).toHaveAttribute(
       'href',
-      '/projects/p-hall',
+      '/p-hall',
     );
   });
 
