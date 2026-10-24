@@ -50,6 +50,48 @@ test.describe('projects, at its own address', () => {
     await expect(page.getByRole('region', { name: 'By person' })).toContainText('On projects');
   });
 
+  test('people are named on a project and its steps', async ({ page, household }) => {
+    const sam = await household.addMember('Sam');
+    await page.goto(`${PROJECTS_URL}/`);
+    await page.getByLabel('Email').fill(household.admin.email);
+    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+
+    // Whoever makes a project starts out on it.
+    await page.getByRole('link', { name: 'New project' }).first().click();
+    await page.getByLabel('Name').fill('Paint the hall');
+    await page.getByLabel('Steps').fill('Tape the edges\nFirst coat');
+    await expect(page.getByRole('button', { name: /\(you\)/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await page.getByRole('button', { name: 'Add project' }).click();
+    await expect(page.getByRole('heading', { name: 'Paint the hall' })).toBeVisible();
+
+    // Naming Sam on a step puts Sam on the project too.
+    await page.getByRole('button', { name: 'Tape the edges', exact: true }).click();
+    const step = page.getByRole('dialog', { name: 'Step' });
+    await step.getByRole('button', { name: sam.name, exact: true }).click();
+    await step.getByRole('button', { name: 'Save step' }).click();
+    await expect(step).toBeHidden();
+    await expect(page.getByRole('listitem').filter({ hasText: 'Tape the edges' })).toContainText(
+      `Involved: ${sam.name}`,
+    );
+    await expect(page.getByRole('definition').filter({ hasText: sam.name })).toBeVisible();
+
+    // Sam stays on the project while on a step.
+    await page.getByRole('button', { name: 'Change who’s involved' }).click();
+    const people = page.getByRole('dialog', { name: 'Who’s involved' });
+    await expect(people.getByRole('button', { name: sam.name, exact: true })).toBeDisabled();
+    await people.getByRole('button', { name: 'Cancel' }).click();
+
+    await page.goto(`${PROJECTS_URL}/`);
+    await expect(page.getByRole('listitem').filter({ hasText: 'Paint the hall' })).toContainText(
+      sam.name,
+    );
+  });
+
   test('Chores no longer holds Projects, and old Projects links go to its address', async ({
     page,
     household,

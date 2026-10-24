@@ -10,6 +10,7 @@ import { Button, ButtonLink } from '@/components/Button';
 import { TextField } from '@/components/Field';
 import { AssistantButton } from '@/features/assistant/AssistantButton';
 import { EmptyState, Loaded, Page, PageHeader, Section } from '@/components/Page';
+import { PeopleStack } from './People';
 import { TimeButton } from './TimeButton';
 import { useTimer } from './TimerProvider';
 import { STATUS_LABELS, projectTree, timeSummary, type Branch } from './tree';
@@ -48,19 +49,22 @@ function ProjectRow({ branch, sectionStatus }: { branch: Branch; sectionStatus: 
           >
             {project.name}
           </Link>
-          {facts.length > 0 || project.tagIds.length > 0 ? (
-            <p className="text-sm text-ink-soft">
-              {facts.join(' · ')}
-              {project.tagIds.length > 0 ? (
-                <span className="text-ink-faint">
-                  {facts.length > 0 ? ' · ' : ''}
-                  {project.tagIds
-                    .map((id) => lists.tagName(id))
-                    .filter(Boolean)
-                    .join(', ')}
-                </span>
-              ) : null}
-            </p>
+          {facts.length > 0 || project.tagIds.length > 0 || project.memberIds.length > 0 ? (
+            <div className="flex items-center gap-2 text-sm text-ink-soft">
+              <PeopleStack memberIds={project.memberIds} />
+              <p className="min-w-0">
+                {facts.join(' · ')}
+                {project.tagIds.length > 0 ? (
+                  <span className="text-ink-faint">
+                    {facts.length > 0 ? ' · ' : ''}
+                    {project.tagIds
+                      .map((id) => lists.tagName(id))
+                      .filter(Boolean)
+                      .join(', ')}
+                  </span>
+                ) : null}
+              </p>
+            </div>
           ) : null}
         </div>
       </div>

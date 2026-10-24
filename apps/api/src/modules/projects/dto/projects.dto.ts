@@ -75,6 +75,14 @@ export class ProjectStepInputDto implements ProjectStepInput {
   @IsString({ each: true })
   @MaxLength(64, { each: true })
   tagIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  @MaxLength(64, { each: true })
+  memberIds?: string[];
 }
 
 export class ProjectSupplyInputDto implements ProjectSupplyInput {
@@ -127,6 +135,14 @@ class ProjectFieldsDto {
   @IsString({ each: true })
   @MaxLength(64, { each: true })
   tagIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  @MaxLength(64, { each: true })
+  memberIds?: string[];
 
   @IsOptional()
   @IsString()
@@ -222,6 +238,14 @@ export class UpdateProjectStepDto implements UpdateProjectStepBody {
   @IsString({ each: true })
   @MaxLength(64, { each: true })
   tagIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  @MaxLength(64, { each: true })
+  memberIds?: string[];
 
   @IsOptional()
   @IsBoolean()

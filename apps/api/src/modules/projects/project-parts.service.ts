@@ -19,16 +19,16 @@ import type {
   UpdateProjectStepDto,
   UpdateProjectSupplyDto,
 } from './dto/projects.dto.js';
-import { toNoteDto, toStepDto, toSupplyDto } from './mappers.js';
+import { STEP_INCLUDE, toNoteDto, toStepDto, toSupplyDto } from './mappers.js';
 import {
+  addProjectPeople,
   assertLists,
   assertParent,
+  assertPeople,
   assertStepOf,
   findProject,
   findStep,
 } from './project-access.js';
-
-const STEP_INCLUDE = { tags: { select: { tagId: true } } } as const;
 
 /**
  * A project's steps, supplies, and log. Each change is announced as a change
@@ -58,6 +58,9 @@ export class ProjectPartsService {
         throw conflict(`A project can have ${LIMITS.stepsPerProject} steps.`);
       }
       await assertLists(tx, auth.householdId, { areaIds: [dto.areaId], tagIds: dto.tagIds ?? [] });
+      const people = [...new Set(dto.memberIds ?? [])];
+      await assertPeople(tx, auth.householdId, people);
+      await addProjectPeople(tx, projectId, people);
       const last = await tx.projectStep.findFirst({
         where: { projectId },
         orderBy: { position: 'desc' },
@@ -71,6 +74,7 @@ export class ProjectPartsService {
           areaId: dto.areaId ?? null,
           position: (last?.position ?? -1) + 1,
           tags: { create: (dto.tagIds ?? []).map((tagId) => ({ tagId })) },
+          members: { create: people.map((memberId) => ({ memberId })) },
         },
         include: STEP_INCLUDE,
       });
@@ -93,6 +97,20 @@ export class ProjectPartsService {
         await tx.projectStepTag.createMany({
           data: dto.tagIds.map((tagId) => ({ stepId: id, tagId })),
         });
+      }
+      if (dto.memberIds !== undefined) {
+        const people = [...new Set(dto.memberIds)];
+        await assertPeople(
+          tx,
+          auth.householdId,
+          people,
+          existing.members.map((m) => m.memberId),
+        );
+        await tx.projectStepMember.deleteMany({ where: { stepId: id } });
+        await tx.projectStepMember.createMany({
+          data: people.map((memberId) => ({ stepId: id, memberId })),
+        });
+        await addProjectPeople(tx, existing.projectId, people);
       }
       const doneChanges = dto.done !== undefined && dto.done !== (existing.doneAt !== null);
       return tx.projectStep.update({

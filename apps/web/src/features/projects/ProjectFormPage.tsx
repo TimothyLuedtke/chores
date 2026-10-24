@@ -2,13 +2,14 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { PROJECT_STATUSES, type ProjectDetailDto, type ProjectStatus } from '@chores/shared';
 import { ApiError } from '@/lib/apiClient';
-import { useHouseholdLists } from '@/lib/data';
+import { useHouseholdLists, useSession } from '@/lib/data';
 import { Button, ButtonLink } from '@/components/Button';
 import { Chip, Segmented } from '@/components/Choice';
 import { FieldGroup, SelectField, TextArea, TextField } from '@/components/Field';
 import { ErrorNote, Loaded, Page, PageHeader } from '@/components/Page';
 import { useToast } from '@/components/Toast';
 import { useCreateProject, useProject, useUpdateProject } from './api';
+import { PeoplePicker } from './People';
 import { STATUS_LABELS, projectTree, selfAndParts } from './tree';
 
 interface Values {
@@ -17,6 +18,7 @@ interface Values {
   status: ProjectStatus;
   areaId: string;
   tagIds: string[];
+  memberIds: string[];
   parentProjectId: string;
   startedOn: string;
   finishedOn: string;
@@ -34,6 +36,7 @@ function fromProject(project: ProjectDetailDto): Values {
     status: project.status,
     areaId: project.areaId ?? '',
     tagIds: project.tagIds,
+    memberIds: project.memberIds,
     parentProjectId: project.parentProjectId ?? '',
     startedOn: project.startedOn ?? '',
     finishedOn: project.finishedOn ?? '',
@@ -45,6 +48,7 @@ function fromProject(project: ProjectDetailDto): Values {
 function ProjectForm({
   initial,
   projectId,
+  onSteps = [],
   pending,
   error,
   cancelTo,
@@ -53,6 +57,8 @@ function ProjectForm({
   initial: Values;
   /** Set when editing, so the project cannot be put inside itself. */
   projectId: string | null;
+  /** People on one of the project's steps, who stay on the project. */
+  onSteps?: string[];
   pending: boolean;
   error: unknown;
   cancelTo: string;
@@ -119,6 +125,16 @@ function ProjectForm({
           onChange={(event) => set('steps', event.target.value)}
         />
       ) : null}
+      <PeoplePicker
+        hint={
+          onSteps.length > 0
+            ? 'Anyone on a step is on the project too. Take them off the step to take them off here.'
+            : 'Anyone taking part. Each step can name its own people as well.'
+        }
+        value={values.memberIds}
+        locked={onSteps}
+        onChange={(memberIds) => set('memberIds', memberIds)}
+      />
       <SelectField
         label="Part of"
         hint="A project can sit inside a bigger one, and still be a project of its own. Its time adds up into the bigger one."
@@ -225,6 +241,7 @@ const EMPTY: Values = {
   status: 'PLANNED',
   areaId: '',
   tagIds: [],
+  memberIds: [],
   parentProjectId: '',
   startedOn: '',
   finishedOn: '',
@@ -237,8 +254,10 @@ export function NewProjectPage() {
   const toast = useToast();
   const [params] = useSearchParams();
   const create = useCreateProject();
-  // "New project inside this one" carries its parent along.
-  const initial = { ...EMPTY, parentProjectId: params.get('parent') ?? '' };
+  const { member: me } = useSession();
+  // "New project inside this one" carries its parent along. Whoever makes it
+  // starts out involved.
+  const initial = { ...EMPTY, memberIds: [me.id], parentProjectId: params.get('parent') ?? '' };
   const cancelTo = initial.parentProjectId ? `/${initial.parentProjectId}` : '/';
 
   return (
@@ -258,6 +277,7 @@ export function NewProjectPage() {
               status: values.status,
               areaId: values.areaId || null,
               tagIds: values.tagIds,
+              memberIds: values.memberIds,
               parentProjectId: values.parentProjectId || null,
               ...datesBody(values, EMPTY),
               steps: values.steps
@@ -295,6 +315,7 @@ export function EditProjectPage() {
             <ProjectForm
               initial={initial}
               projectId={data.id}
+              onSteps={[...new Set(data.steps.flatMap((step) => step.memberIds))]}
               pending={update.isPending}
               error={update.error}
               cancelTo={`/${id}`}
@@ -308,6 +329,7 @@ export function EditProjectPage() {
                       status: values.status,
                       areaId: values.areaId || null,
                       tagIds: values.tagIds,
+                      memberIds: values.memberIds,
                       parentProjectId: values.parentProjectId || null,
                       ...datesBody(values, initial),
                     },

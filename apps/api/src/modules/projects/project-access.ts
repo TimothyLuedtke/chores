@@ -1,4 +1,5 @@
 import { LIMITS } from '@chores/shared';
+import { STEP_INCLUDE } from './mappers.js';
 import { notFound, validationFailed } from '../../common/errors.js';
 import type { Db } from '../../prisma/prisma.service.js';
 import { parentProblem } from './project-rules.js';
@@ -18,7 +19,7 @@ export async function findProject(db: Db, householdId: string, id: string) {
 export async function findStep(db: Db, householdId: string, id: string) {
   const step = await db.projectStep.findFirst({
     where: { id, project: { householdId } },
-    include: { tags: { select: { tagId: true } } },
+    include: STEP_INCLUDE,
   });
   if (!step) throw notFound('Step');
   return step;
@@ -46,6 +47,34 @@ export async function assertLists(
     const count = await db.tag.count({ where: { id: { in: tagIds }, householdId } });
     if (count !== tagIds.length) throw notFound('Tag');
   }
+}
+
+/**
+ * The people named on a project or step must be the household's own. Someone
+ * already on it stays after they are made inactive; only active members can
+ * be added.
+ */
+export async function assertPeople(
+  db: Db,
+  householdId: string,
+  memberIds: string[],
+  already: string[] = [],
+): Promise<void> {
+  const added = [...new Set(memberIds)].filter((id) => !already.includes(id));
+  if (!added.length) return;
+  const count = await db.member.count({
+    where: { id: { in: added }, householdId, isActive: true },
+  });
+  if (count !== added.length) throw notFound('Member');
+}
+
+/** Adds people to a project, keeping whoever is on it already. */
+export async function addProjectPeople(db: Db, projectId: string, memberIds: string[]) {
+  if (!memberIds.length) return;
+  await db.projectMember.createMany({
+    data: [...new Set(memberIds)].map((memberId) => ({ projectId, memberId })),
+    skipDuplicates: true,
+  });
 }
 
 /**

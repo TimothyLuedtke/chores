@@ -8,6 +8,7 @@ function project(id: string, name: string, parentProjectId: string | null = null
     status: 'IN_PROGRESS',
     areaId: null,
     tagIds: [],
+    memberIds: [],
     parentProjectId,
     parentStepId: null,
     startedOn: null,

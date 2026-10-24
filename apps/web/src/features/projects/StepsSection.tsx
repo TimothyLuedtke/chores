@@ -22,6 +22,7 @@ import {
   useUpdateStep,
 } from './api';
 import { InlineNotes } from './InlineNotes';
+import { PeoplePicker, PeopleStack } from './People';
 import { TimeButton } from './TimeButton';
 
 function parseMinutes(text: string): number | null | 'invalid' {
@@ -30,7 +31,7 @@ function parseMinutes(text: string): number | null | 'invalid' {
   return Number.isInteger(value) && value >= 0 && value <= 100_000 ? value : 'invalid';
 }
 
-/** A step's details: its notes, estimate, area and tags, and turning it into a project. */
+/** A step's details: its notes, estimate, people, area and tags, and turning it into a project. */
 function StepSheet({
   step,
   project,
@@ -51,6 +52,7 @@ function StepSheet({
     minutes: step.estimatedMinutes === null ? '' : String(step.estimatedMinutes),
     areaId: step.areaId ?? '',
     tagIds: step.tagIds,
+    memberIds: step.memberIds,
   });
   const minutes = parseMinutes(draft.minutes);
   const subProject = step.subProjectId
@@ -69,6 +71,7 @@ function StepSheet({
           estimatedMinutes: minutes,
           areaId: draft.areaId || null,
           tagIds: draft.tagIds,
+          memberIds: draft.memberIds,
         },
       },
       { onSuccess: onClose },
@@ -111,6 +114,11 @@ function StepSheet({
             maxLength={10_000}
             value={draft.notes}
             onChange={(event) => setDraft({ ...draft, notes: event.target.value })}
+          />
+          <PeoplePicker
+            hint="Anyone named here is on the project too."
+            value={draft.memberIds}
+            onChange={(memberIds) => setDraft({ ...draft, memberIds })}
           />
           <SelectField
             label="Area"
@@ -305,6 +313,7 @@ export function StepsSection({ project }: { project: ProjectDetailDto }) {
                       <span className="text-sm text-celadon">A project of its own</span>
                     ) : null}
                   </button>
+                  <PeopleStack memberIds={step.memberIds} />
                   {time ? (
                     <span className="tabular shrink-0 text-sm text-ink-faint">{time}</span>
                   ) : null}

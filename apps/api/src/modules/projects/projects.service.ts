@@ -14,7 +14,14 @@ import {
   toProjectDetailDto,
   toProjectDto,
 } from './mappers.js';
-import { assertLists, assertParent, findProject, findStep } from './project-access.js';
+import {
+  addProjectPeople,
+  assertLists,
+  assertParent,
+  assertPeople,
+  findProject,
+  findStep,
+} from './project-access.js';
 import { datesForStatus, linkPair, type ProjectDates } from './project-rules.js';
 
 /**
@@ -68,6 +75,11 @@ export class ProjectsService {
         areaIds: [dto.areaId, ...steps.map((s) => s.areaId)],
         tagIds: [...(dto.tagIds ?? []), ...steps.flatMap((s) => s.tagIds ?? [])],
       });
+      // Everyone on a step is on the project too.
+      const people = [
+        ...new Set([...(dto.memberIds ?? []), ...steps.flatMap((s) => s.memberIds ?? [])]),
+      ];
+      await assertPeople(tx, householdId, people);
       if (dto.parentProjectId) await assertParent(tx, householdId, null, dto.parentProjectId);
       return tx.project.create({
         data: {
@@ -80,6 +92,7 @@ export class ProjectsService {
           ...dateColumns(dates),
           targetOn: dto.targetOn ? isoToDate(dto.targetOn) : null,
           tags: { create: (dto.tagIds ?? []).map((tagId) => ({ tagId })) },
+          members: { create: people.map((memberId) => ({ memberId })) },
           steps: {
             create: steps.map((step, position) => ({
               name: step.name,
@@ -88,6 +101,9 @@ export class ProjectsService {
               areaId: step.areaId ?? null,
               position,
               tags: { create: (step.tagIds ?? []).map((tagId) => ({ tagId })) },
+              members: {
+                create: [...new Set(step.memberIds ?? [])].map((memberId) => ({ memberId })),
+              },
             })),
           },
           supplies: {
@@ -142,6 +158,22 @@ export class ProjectsService {
           data: dto.tagIds.map((tagId) => ({ projectId: id, tagId })),
         });
       }
+      if (dto.memberIds !== undefined) {
+        const current = await tx.projectMember.findMany({ where: { projectId: id } });
+        await assertPeople(
+          tx,
+          householdId,
+          dto.memberIds,
+          current.map((m) => m.memberId),
+        );
+        // Someone on a step stays on the project: take them off the step first.
+        const onSteps = await tx.projectStepMember.findMany({
+          where: { step: { projectId: id } },
+          select: { memberId: true },
+        });
+        await tx.projectMember.deleteMany({ where: { projectId: id } });
+        await addProjectPeople(tx, id, [...dto.memberIds, ...onSteps.map((m) => m.memberId)]);
+      }
       await tx.project.update({
         where: { id },
         data: {
@@ -195,7 +227,7 @@ export class ProjectsService {
   /**
    * Turns a step into a project of its own, inside the step's project, so it
    * can have steps, supplies, and a log. It starts with the step's name,
-   * notes, area, and tags; the step keeps its estimate.
+   * notes, area, tags, and people; the step keeps its estimate.
    */
   async makeSubProject(auth: AuthContext, stepId: string): Promise<ProjectDetailDto> {
     const householdId = auth.householdId;
@@ -229,6 +261,7 @@ export class ProjectsService {
           parentProjectId: parent.id,
           ...dateColumns(dates),
           tags: { create: tagIds.map((tagId) => ({ tagId })) },
+          members: { create: step.members.map((m) => ({ memberId: m.memberId })) },
         },
       });
       await tx.projectStep.update({ where: { id: step.id }, data: { subProjectId: created.id } });

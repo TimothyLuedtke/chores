@@ -12,7 +12,7 @@ import { useHouseholdLists, useSession } from '@/lib/data';
 import { addDays, formatDay } from '@/lib/dates';
 import { formatMinutes } from '@/lib/describe';
 import { useOnline } from '@/lib/useOnline';
-import { Avatar } from '@/components/Avatar';
+import { Avatar, MemberName } from '@/components/Avatar';
 import { Button, ButtonLink } from '@/components/Button';
 import { Chip, Segmented } from '@/components/Choice';
 import { Menu } from '@/components/Menu';
@@ -23,6 +23,7 @@ import { useToast } from '@/components/Toast';
 import { useProject, useSetRelated, useTimeEntries, useUpdateProject } from './api';
 import { InlineNotes } from './InlineNotes';
 import { LogSection } from './LogSection';
+import { PeoplePicker } from './People';
 import { StepsSection } from './StepsSection';
 import { SuppliesSection } from './SuppliesSection';
 import { TimeButton } from './TimeButton';
@@ -41,6 +42,73 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
       <dt className="text-sm text-ink-soft">{label}</dt>
       <dd className="min-w-0">{children}</dd>
     </div>
+  );
+}
+
+/** Who is involved, changed in place. People on a step stay on the project. */
+function PeopleFact({ project, locked }: { project: ProjectDetailDto; locked: boolean }) {
+  const lists = useHouseholdLists();
+  const update = useUpdateProject();
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const onSteps = [...new Set(project.steps.flatMap((step) => step.memberIds))];
+  const people = project.memberIds
+    .map((id) => lists.members.find((m) => m.id === id))
+    .filter((m) => m !== undefined);
+
+  return (
+    <Fact label="Who’s involved">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {people.length > 0 ? (
+          people.map((member) => (
+            <MemberName key={member.id} member={member} members={lists.members} />
+          ))
+        ) : (
+          <span className="text-ink-soft">Nobody named yet</span>
+        )}
+        {locked ? null : (
+          <Button
+            size="sm"
+            variant="quiet"
+            aria-label={people.length > 0 ? 'Change who’s involved' : 'Add people'}
+            onClick={() => setDraft(project.memberIds)}
+          >
+            {people.length > 0 ? 'Change' : 'Add people'}
+          </Button>
+        )}
+      </div>
+      {draft ? (
+        <Sheet
+          open
+          onOpenChange={(open) => !open && setDraft(null)}
+          title="Who’s involved"
+          description={
+            onSteps.length > 0
+              ? 'Anyone on a step is on the project too. Take them off the step to take them off here.'
+              : 'Each step can name its own people as well.'
+          }
+        >
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              update.mutate(
+                { id: project.id, body: { memberIds: draft } },
+                { onSuccess: () => setDraft(null) },
+              );
+            }}
+          >
+            <PeoplePicker legend="People" value={draft} locked={onSteps} onChange={setDraft} />
+            {update.error ? <ErrorNote error={update.error} /> : null}
+            <div className="flex justify-end gap-2">
+              <Button onClick={() => setDraft(null)}>Cancel</Button>
+              <Button type="submit" variant="primary" pending={update.isPending}>
+                Save
+              </Button>
+            </div>
+          </form>
+        </Sheet>
+      ) : null}
+    </Fact>
   );
 }
 
@@ -377,6 +445,7 @@ function ProjectDetail({ project }: { project: ProjectDetailDto }) {
         className="w-full sm:w-auto sm:min-w-80"
       />
       <dl className="mt-5">
+        <PeopleFact project={project} locked={!online || archived} />
         {project.startedOn || project.finishedOn || project.targetOn ? (
           <Fact label="Dates">
             {[

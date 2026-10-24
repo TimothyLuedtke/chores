@@ -178,6 +178,8 @@ model Member {
   feedbackReplies   Feedback[]              @relation("FeedbackReplier")
   doneSteps         ProjectStep[]
   projectNotes      ProjectNote[]
+  projects          ProjectMember[]
+  projectSteps      ProjectStepMember[]
   timeEntries       TimeEntry[]
 
   @@index([householdId])
@@ -439,6 +441,7 @@ model Project {
   linksA      ProjectLink[]   @relation("ProjectLinkA")
   linksB      ProjectLink[]   @relation("ProjectLinkB")
   timeEntries TimeEntry[]
+  members     ProjectMember[]
 
   @@index([householdId])
   @@index([parentProjectId])
@@ -480,6 +483,7 @@ model ProjectStep {
   supplies    ProjectSupply[]
   log         ProjectNote[]
   timeEntries TimeEntry[]
+  members     ProjectStepMember[]
 
   @@index([projectId])
 }
@@ -493,6 +497,31 @@ model ProjectStepTag {
 
   @@id([stepId, tagId])
   @@index([tagId])
+}
+
+/// Someone involved in a project. Anyone involved in one of its steps is
+/// involved in the project too.
+model ProjectMember {
+  projectId String
+  memberId  String
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  member  Member  @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, memberId])
+  @@index([memberId])
+}
+
+/// Someone involved in one step of a project.
+model ProjectStepMember {
+  stepId   String
+  memberId String
+
+  step   ProjectStep @relation(fields: [stepId], references: [id], onDelete: Cascade)
+  member Member      @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([stepId, memberId])
+  @@index([memberId])
 }
 
 /// Something a project needs, such as "4 x 8 TB drives". It can be tied to

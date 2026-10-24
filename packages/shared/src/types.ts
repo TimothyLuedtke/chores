@@ -410,6 +410,8 @@ export interface ProjectDto {
   status: ProjectStatus;
   areaId: string | null;
   tagIds: string[];
+  /** Who is involved in it, including everyone involved in one of its steps. */
+  memberIds: string[];
   /** The project this is part of. */
   parentProjectId: string | null;
   /** The step of the parent project that this project fills in, if any. */
@@ -440,6 +442,8 @@ export interface ProjectStepDto {
   areaId: string | null;
   /** Its own tags. Empty means it counts under the project's. */
   tagIds: string[];
+  /** Who is involved in this step. Empty means nobody has been named. */
+  memberIds: string[];
   done: boolean;
   doneAt: ISODateTime | null;
   doneByMemberId: string | null;
@@ -491,6 +495,8 @@ export interface ProjectStepInput {
   estimatedMinutes?: number | null;
   areaId?: string | null;
   tagIds?: string[];
+  /** Who is involved. They are added to the project's people too. */
+  memberIds?: string[];
 }
 
 export interface ProjectSupplyInput {
@@ -506,6 +512,8 @@ export interface CreateProjectBody {
   status?: ProjectStatus;
   areaId?: string | null;
   tagIds?: string[];
+  /** Who is involved. Anyone on a step stays on the project. */
+  memberIds?: string[];
   parentProjectId?: string | null;
   startedOn?: ISODate | null;
   finishedOn?: ISODate | null;

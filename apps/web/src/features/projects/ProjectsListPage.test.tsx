@@ -12,6 +12,7 @@ function project(overrides: Partial<ProjectDto> & { id: string; name: string }):
     status: 'IN_PROGRESS',
     areaId: null,
     tagIds: [],
+    memberIds: [],
     parentProjectId: null,
     parentStepId: null,
     startedOn: null,

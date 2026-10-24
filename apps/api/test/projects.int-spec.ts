@@ -352,6 +352,84 @@ describe('projects', () => {
     expect(restored.body).toMatchObject({ name: 'Garage', archivedAt: null });
   });
 
+  it('people are named on the project and its steps, and anyone on a step is on the project', async () => {
+    const sam = await home.addNameOnly('Sam');
+    const ana = await home.addNameOnly('Ana');
+    const me = home.admin.id;
+    const sorted = (ids: string[]) => [...ids].sort();
+
+    const project = await createProject({
+      name: 'Paint the hall',
+      memberIds: [me],
+      steps: [{ name: 'Tape the edges', memberIds: [sam.id] }, { name: 'Paint' }],
+    });
+    expect(project.memberIds).toEqual(sorted([me, sam.id]));
+    expect(project.steps[0].memberIds).toEqual([sam.id]);
+    expect(project.steps[1].memberIds).toEqual([]);
+
+    // Naming someone on a step adds them to the project.
+    const paint = await home.admin.client
+      .patch(`/project-steps/${project.steps[1].id}`, { memberIds: [ana.id, me] })
+      .expect(200);
+    expect(paint.body.memberIds).toEqual(sorted([ana.id, me]));
+    const added = await home.admin.client
+      .post(`/projects/${project.id}/steps`, { name: 'Clean up', memberIds: [me] })
+      .expect(201);
+    expect(added.body.memberIds).toEqual([me]);
+    let after = (await home.admin.client.get(`/projects/${project.id}`).expect(200)).body;
+    expect(after.memberIds).toEqual(sorted([me, sam.id, ana.id]));
+
+    // Taking people off the project keeps the ones still on a step.
+    await home.admin.client
+      .patch(`/project-steps/${project.steps[1].id}`, { memberIds: [me] })
+      .expect(200);
+    const cut = await home.admin.client
+      .patch(`/projects/${project.id}`, { memberIds: [] })
+      .expect(200);
+    expect(cut.body.memberIds).toEqual(sorted([me, sam.id]));
+    const list = (await home.admin.client.get('/projects').expect(200)).body;
+    expect(list[0].memberIds).toEqual(sorted([me, sam.id]));
+
+    // A step made into a project brings its people.
+    const child = await home.admin.client
+      .post(`/project-steps/${project.steps[0].id}/sub-project`)
+      .expect(201);
+    expect(child.body.memberIds).toEqual([sam.id]);
+
+    // Someone made inactive stays where they are, but cannot be added anew.
+    await t.prisma.member.update({ where: { id: sam.id }, data: { isActive: false } });
+    await home.admin.client
+      .patch(`/project-steps/${project.steps[0].id}`, { memberIds: [sam.id, me] })
+      .expect(200);
+    await home.admin.client
+      .patch(`/project-steps/${project.steps[1].id}`, { memberIds: [sam.id] })
+      .expect(404);
+    await home.admin.client.post('/projects', { name: 'X', memberIds: [sam.id] }).expect(404);
+    after = (await home.admin.client.get(`/projects/${project.id}`).expect(200)).body;
+    expect(after.steps[1].memberIds).toEqual([me]);
+  });
+
+  it('people from another household cannot be named', async () => {
+    const other = await createHousehold(t);
+    const stranger = other.admin.id;
+    await home.admin.client.post('/projects', { name: 'X', memberIds: [stranger] }).expect(404);
+    await home.admin.client
+      .post('/projects', { name: 'X', steps: [{ name: 'Y', memberIds: [stranger] }] })
+      .expect(404);
+    const project = await createProject({ name: 'Paint the hall', steps: [{ name: 'Tape' }] });
+    await home.admin.client.patch(`/projects/${project.id}`, { memberIds: [stranger] }).expect(404);
+    await home.admin.client
+      .patch(`/project-steps/${project.steps[0].id}`, { memberIds: [stranger] })
+      .expect(404);
+    await home.admin.client
+      .post(`/projects/${project.id}/steps`, { name: 'Z', memberIds: [stranger] })
+      .expect(404);
+    await home.admin.client.post('/projects', { name: 'X', memberIds: ['a', 'a'] }).expect(400);
+    const after = (await home.admin.client.get(`/projects/${project.id}`).expect(200)).body;
+    expect(after.memberIds).toEqual([]);
+    expect(after.steps).toHaveLength(1);
+  });
+
   it('checks names, areas, tags, and parents', async () => {
     await home.admin.client.post('/projects', { name: '' }).expect(400);
     await home.admin.client.post('/projects', { name: 'X', status: 'SOMEDAY' }).expect(400);

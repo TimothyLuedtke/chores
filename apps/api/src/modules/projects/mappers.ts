@@ -15,9 +15,16 @@ import type {
 import type { TrackedTime } from '../time/time.service.js';
 import { plannedMinutes } from './project-rules.js';
 
+/** The relations to load for a step. */
+export const STEP_INCLUDE = {
+  tags: { select: { tagId: true } },
+  members: { select: { memberId: true } },
+} as const satisfies Prisma.ProjectStepInclude;
+
 /** The relations to load for a project as the list shows it. */
 export const PROJECT_INCLUDE = {
   tags: { select: { tagId: true } },
+  members: { select: { memberId: true } },
   steps: { select: { doneAt: true, estimatedMinutes: true } },
   asStep: { select: { id: true } },
 } as const satisfies Prisma.ProjectInclude;
@@ -25,8 +32,9 @@ export const PROJECT_INCLUDE = {
 /** The relations to load for a project's own page. */
 export const PROJECT_DETAIL_INCLUDE = {
   tags: { select: { tagId: true } },
+  members: { select: { memberId: true } },
   asStep: { select: { id: true } },
-  steps: { orderBy: { position: 'asc' }, include: { tags: { select: { tagId: true } } } },
+  steps: { orderBy: { position: 'asc' }, include: STEP_INCLUDE },
   supplies: { orderBy: { position: 'asc' } },
   log: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] },
   linksA: { select: { projectBId: true } },
@@ -38,7 +46,7 @@ export type ProjectRow = Prisma.ProjectGetPayload<{ include: typeof PROJECT_INCL
 export type ProjectDetailRow = Prisma.ProjectGetPayload<{
   include: typeof PROJECT_DETAIL_INCLUDE;
 }>;
-type StepRow = ProjectStep & { tags: { tagId: string }[] };
+type StepRow = ProjectStep & { tags: { tagId: string }[]; members: { memberId: string }[] };
 
 export function toProjectDto(row: ProjectRow | ProjectDetailRow, time: TrackedTime): ProjectDto {
   return {
@@ -47,6 +55,7 @@ export function toProjectDto(row: ProjectRow | ProjectDetailRow, time: TrackedTi
     status: row.status,
     areaId: row.areaId,
     tagIds: row.tags.map((t) => t.tagId),
+    memberIds: row.members.map((m) => m.memberId).sort(),
     parentProjectId: row.parentProjectId,
     parentStepId: row.asStep?.id ?? null,
     startedOn: dateToISOOrNull(row.startedOn),
@@ -87,6 +96,7 @@ export function toStepDto(step: StepRow, trackedMinutes: number): ProjectStepDto
     position: step.position,
     areaId: step.areaId,
     tagIds: step.tags.map((t) => t.tagId),
+    memberIds: step.members.map((m) => m.memberId).sort(),
     done: step.doneAt !== null,
     doneAt: step.doneAt?.toISOString() ?? null,
     doneByMemberId: step.doneByMemberId,

@@ -10,6 +10,7 @@ function project(id: string, name: string, overrides: Partial<ProjectDto> = {}):
     status: 'IN_PROGRESS',
     areaId: null,
     tagIds: [],
+    memberIds: [],
     parentProjectId: null,
     parentStepId: null,
     startedOn: null,
