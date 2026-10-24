@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Pause, Play, Square, X } from 'lucide-react';
+import { Pause, Play, Split, Square, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { formatMinutes } from '@/lib/describe';
+import { SplitTimeSheet } from './SplitTimeSheet';
 import { StopAtSheet } from './StopAtSheet';
 import { TIMER_WARN_MS, elapsedMs, formatClock } from './time';
 import { useTimer, useTimerLabel } from './TimerProvider';
@@ -14,17 +15,22 @@ const BAR_BUTTON =
 /**
  * The signed-in person's running timer, on every screen of both apps: what it
  * is on, how long it has run, and pause and stop. Past eight hours it asks
- * whether work is still going, and offers to stop at the right time.
+ * whether work is still going, and offers to stop at the right time. Time
+ * just stopped on a project with steps stays offered, to share between them.
  */
 export function TimerBar() {
   const timer = useTimer();
-  const entry = timer.mine ?? timer.paused;
+  const entry = timer.mine ?? timer.paused ?? timer.stopped;
   const label = useTimerLabel(entry);
   const now = useNow(1000, timer.mine !== null);
   const [stoppingAt, setStoppingAt] = useState(false);
-  if (!entry) return null;
+  const [sharing, setSharing] = useState<typeof entry>(null);
+  if (!entry) {
+    return sharing ? <SplitTimeSheet entry={sharing} onClose={() => setSharing(null)} /> : null;
+  }
 
   const running = timer.mine !== null;
+  const stopped = !running && timer.paused === null;
   const ms = running ? elapsedMs(entry.startedAt, timer.skewMs, now) : entry.minutes * 60_000;
   const warn = running && ms >= TIMER_WARN_MS;
 
@@ -34,7 +40,7 @@ export function TimerBar() {
       <div aria-hidden className="h-16" />
       <div
         role="status"
-        aria-label={running ? 'Running timer' : 'Paused timer'}
+        aria-label={running ? 'Running timer' : stopped ? 'Stopped timer' : 'Paused timer'}
         className={cn(
           'fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] z-20 border-t lg:bottom-0 lg:left-60',
           warn
@@ -54,7 +60,7 @@ export function TimerBar() {
           />
           <Link to={`/projects/${entry.projectId}`} className="min-w-0 flex-1 py-1">
             <span className="block truncate font-semibold">
-              {warn ? 'Still going? ' : running ? '' : 'Paused: '}
+              {warn ? 'Still going? ' : running ? '' : stopped ? 'Stopped: ' : 'Paused: '}
               {label.title}
             </span>
             {entry.stepName ? (
@@ -97,6 +103,32 @@ export function TimerBar() {
                 <Square aria-hidden size={18} fill="currentColor" />
               </button>
             </>
+          ) : stopped ? (
+            <>
+              <button
+                type="button"
+                className={cn(
+                  BAR_BUTTON,
+                  'w-auto gap-1.5 px-3 font-semibold text-celadon hover:bg-celadon-wash',
+                )}
+                onClick={() => {
+                  setSharing(entry);
+                  timer.dismissStopped();
+                }}
+              >
+                <Split aria-hidden size={18} />
+                Share between steps
+              </button>
+              <button
+                type="button"
+                aria-label="Dismiss"
+                title="Dismiss"
+                className={cn(BAR_BUTTON, 'text-ink-soft hover:bg-sunken')}
+                onClick={timer.dismissStopped}
+              >
+                <X aria-hidden size={18} />
+              </button>
+            </>
           ) : (
             <>
               <button
@@ -127,6 +159,7 @@ export function TimerBar() {
       {stoppingAt && timer.mine ? (
         <StopAtSheet entry={timer.mine} open onOpenChange={setStoppingAt} />
       ) : null}
+      {sharing ? <SplitTimeSheet entry={sharing} onClose={() => setSharing(null)} /> : null}
     </>
   );
 }

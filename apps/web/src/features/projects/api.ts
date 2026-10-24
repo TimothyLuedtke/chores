@@ -9,6 +9,7 @@ import type {
   ProjectStepDto,
   ProjectStepInput,
   ProjectSupplyDto,
+  SplitTimeEntryBody,
   StartTimerBody,
   StartTimerDto,
   StopTimerBody,
@@ -183,6 +184,12 @@ export function useCreateTimeEntry() {
 export function useUpdateTimeEntry() {
   return useProjectMutation(({ id, body }: { id: string; body: UpdateTimeEntryBody }) =>
     api.patch<TimeEntryDto>(`/time-entries/${id}`, body),
+  );
+}
+
+export function useSplitTimeEntry() {
+  return useProjectMutation(({ id, body }: { id: string; body: SplitTimeEntryBody }) =>
+    api.post<TimeEntryDto[]>(`/time-entries/${id}/split`, body),
   );
 }
 

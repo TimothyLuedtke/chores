@@ -7,6 +7,7 @@ import { Button } from '@/components/Button';
 import { SelectField, TextField } from '@/components/Field';
 import { ErrorNote } from '@/components/Page';
 import { Sheet } from '@/components/Sheet';
+import { SplitTimeSheet } from './SplitTimeSheet';
 import { useCreateTimeEntry, useDeleteTimeEntry, useProject, useUpdateTimeEntry } from './api';
 import { projectTree } from './tree';
 import { zonedInstant, zonedParts } from './time';
@@ -89,6 +90,10 @@ export function TimeEntrySheet({
   const project = useProject(draft.projectId);
   const steps = draft.projectId ? (project.data?.steps ?? []) : [];
   const [missing, setMissing] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  // Finished time on a project with steps can be shared out between them.
+  const shareable =
+    entry !== undefined && !running && draft.projectId === entry.projectId && steps.length > 0;
 
   const span =
     draft.date && draft.start && (running || draft.end)
@@ -136,6 +141,8 @@ export function TimeEntrySheet({
   const choosableProjects = projectTree(
     lists.projects.filter((p) => !p.archivedAt || p.id === draft.projectId),
   );
+
+  if (sharing && entry) return <SplitTimeSheet entry={entry} onClose={onClose} />;
 
   return (
     <Sheet
@@ -229,6 +236,16 @@ export function TimeEntrySheet({
           value={draft.note}
           onChange={(event) => set('note', event.target.value)}
         />
+        {shareable ? (
+          <div className="rounded-md bg-sunken p-3 text-sm">
+            <p className="text-ink-soft">
+              Worked through several steps while this ran? Give each step its share.
+            </p>
+            <Button size="sm" className="mt-2" onClick={() => setSharing(true)}>
+              Share between steps
+            </Button>
+          </div>
+        ) : null}
         {error ? <ErrorNote error={error} /> : null}
         <div className="flex flex-wrap justify-between gap-2">
           {entry ? (

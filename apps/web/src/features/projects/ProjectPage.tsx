@@ -21,6 +21,7 @@ import { Sheet } from '@/components/Sheet';
 import { AssistantButton } from '@/features/assistant/AssistantButton';
 import { useToast } from '@/components/Toast';
 import { useProject, useSetRelated, useTimeEntries, useUpdateProject } from './api';
+import { InlineNotes } from './InlineNotes';
 import { LogSection } from './LogSection';
 import { StepsSection } from './StepsSection';
 import { SuppliesSection } from './SuppliesSection';
@@ -399,12 +400,18 @@ function ProjectDetail({ project }: { project: ProjectDetailDto }) {
             {[lists.areaName(project.areaId), tags.join(', ')].filter(Boolean).join(' · ')}
           </Fact>
         ) : null}
-        {project.notes ? (
-          <Fact label="Notes">
-            <span className="whitespace-pre-line">{project.notes}</span>
-          </Fact>
-        ) : null}
       </dl>
+      <Section title="Notes">
+        <InlineNotes
+          notes={project.notes}
+          label={`notes for ${project.name}`}
+          locked={!online || archived}
+          pending={update.isPending}
+          onSave={(notes, done) =>
+            update.mutate({ id: project.id, body: { notes } }, { onSuccess: done, onError: fail })
+          }
+        />
+      </Section>
       <StepsSection project={project} />
       <SuppliesSection project={project} />
       <TimeSection project={project} />

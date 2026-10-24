@@ -160,10 +160,11 @@ To switch it on you need a Google Cloud project of your own:
 
 Projects is a second app inside this one, for one-off work: "Set up the homelab", "Paint the hall". It lives under `/projects/` at the same address, with the same sign-in, and has its own tab bar (Projects, Time, Reports, More), its own green mark, and its own web manifest, so adding a Projects screen to a phone's home screen installs Projects as an app of its own. Chores links to it from More and the side rail, and Projects links back.
 
-- **A project** has a status (Planned, In progress, Done, which fill in its start and finish dates), notes, an area and tags from the same lists chores use, a date it is hoped to be done by, and ordered **steps**, each with an estimate, notes, its own area and tags if they differ, and a tick. Steps are one level deep: a step that needs steps of its own becomes a project inside this one (**Make it a project**), and stays linked to its step.
+- **A project** has a status (Planned, In progress, Done, which fill in its start and finish dates), notes, an area and tags from the same lists chores use, a date it is hoped to be done by, and a checklist of **steps**, each with an estimate, notes, its own area and tags if they differ, and a tick. The project's notes and every step's notes show on the project's page, and are written or changed right there. Steps are one level deep: a step that needs steps of its own becomes a project inside this one (**Make it a project**), and stays linked to its step.
 - **Projects inside projects.** A project can be part of a bigger one ("Build the Chores app" inside "Set up the homelab") and still be a project of its own. Its time adds up into the bigger one. Up to six levels, never in a loop. **Related** projects are a "see also" whose time stays apart.
 - **Supplies** (what, how many, cost, which step), ticked as they are got, with a running total; a **log** of dated entries written before, during, and after, each editable by its writer or an admin; and the **chores** that belong to the project, which still show on Today like any chore.
 - **Timers.** ▶ on a project or a step starts the signed-in person's timer. Its start is the server's clock, so it survives a reload and reads the same on every device, and a bar on every screen of both apps shows it running, with pause and stop. Each person has one running timer, which the database enforces even when two devices race: starting another stops the first at the same moment. A project still being planned goes in progress when it is first timed. Past eight hours the bar asks whether work is still going and offers **Stop at…**; past twelve the server stops it at the twelve-hour mark and marks the entry for the person to correct.
+- **Sharing time between steps.** No one needs to stop and start a timer at every step: time on the project as a whole can be shared out afterwards. Stopping a project's timer offers **Share between steps** in the bar, and any finished entry offers it too; each step gets the minutes it roughly took, and the rest stays on the project. The entry becomes one entry per step, back to back in the same span, so the day and the total are unchanged.
 - **Time** can also be added by hand, for yourself or someone else, and any entry corrected or removed by anyone in the household, as with check-offs. One person's entries never overlap, so every minute counts once. The **Time** tab is a timesheet by period and person.
 - **What it adds up.** Each project shows the time tracked on it and, with the projects inside it, in all; each step shows its own. Reports count project time beside chores (see below).
 - **Old project labels.** Projects grew out of the label chores could carry. Each existing label became a project with no steps (done if it was archived, otherwise in progress), and its chores kept it.
@@ -196,7 +197,7 @@ To switch it on, set `AI_PROVIDER=anthropic` and `AI_API_KEY` to a key from the 
 
 ```bash
 docker compose up -d
-pnpm test          # 554 API tests and 193 web tests
+pnpm test          # 558 API tests and 198 web tests
 pnpm build
 pnpm test:e2e      # 52 journeys in a real browser
 ```

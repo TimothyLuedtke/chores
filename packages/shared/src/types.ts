@@ -612,6 +612,15 @@ export interface UpdateTimeEntryBody {
   note?: string | null;
 }
 
+/**
+ * How to share one stretch of time between a project's steps, in order. The
+ * stretch becomes one entry per part, back to back; minutes not given to a
+ * step stay on the project as a whole, at the end.
+ */
+export interface SplitTimeEntryBody {
+  parts: { stepId: string | null; minutes: number }[];
+}
+
 export interface TimeEntryQuery {
   from: ISODate;
   to: ISODate;

@@ -349,6 +349,60 @@ describe('timers and time entries', () => {
     expect(after.trackedMinutes).toBe(90);
   });
 
+  it('time on the project as a whole can be shared out between its steps afterwards', async () => {
+    const hall = await createProject({
+      name: 'Paint the hall',
+      steps: [{ name: 'Tape the edges' }, { name: 'First coat' }, { name: 'Second coat' }],
+    });
+    const other = await createProject({ name: 'Garden', steps: [{ name: 'Dig' }] });
+    const [tape, first] = hall.steps;
+    t.clock.set('2026-10-07T13:00:00Z');
+    const timer = (await tim.client.post('/timers', { projectId: hall.id }).expect(201)).body
+      .started;
+
+    // Not while it runs.
+    await tim.client
+      .post(`/time-entries/${timer.id}/split`, { parts: [{ stepId: tape.id, minutes: 10 }] })
+      .expect(409);
+    t.clock.set('2026-10-07T15:00:00Z');
+    await tim.client.post('/timers/stop', {}).expect(200);
+
+    await tim.client
+      .post(`/time-entries/${timer.id}/split`, {
+        parts: [{ stepId: other.steps[0].id, minutes: 10 }],
+      })
+      .expect(404);
+    await tim.client
+      .post(`/time-entries/${timer.id}/split`, { parts: [{ stepId: tape.id, minutes: 200 }] })
+      .expect(400);
+
+    const res = await tim.client
+      .post(`/time-entries/${timer.id}/split`, {
+        parts: [
+          { stepId: tape.id, minutes: 30 },
+          { stepId: first.id, minutes: 60 },
+        ],
+      })
+      .expect(201);
+    expect(
+      res.body.map((e: { stepName: string | null; minutes: number }) => [e.stepName, e.minutes]),
+    ).toEqual([
+      ['Tape the edges', 30],
+      ['First coat', 60],
+      [null, 30],
+    ]);
+    expect(res.body[0].startedAt).toMatch(/^2026-10-07T13:00/);
+    expect(res.body[2].endedAt).toMatch(/^2026-10-07T15:00/);
+    // The original entry is gone: its time lives on in the three.
+    expect(await t.prisma.timeEntry.findUnique({ where: { id: timer.id } })).toBeNull();
+
+    const detail = (await tim.client.get(`/projects/${hall.id}`).expect(200)).body;
+    expect(detail.trackedMinutes).toBeCloseTo(120, 0);
+    expect(
+      detail.steps.map((s: { trackedMinutes: number }) => Math.round(s.trackedMinutes)),
+    ).toEqual([30, 60, 0]);
+  });
+
   it('removing a member stops their timer', async () => {
     const timberly = await home.addMember('Timberly');
     const project = await createProject({ name: 'Homelab' });

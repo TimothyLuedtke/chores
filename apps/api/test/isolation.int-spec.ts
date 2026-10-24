@@ -66,6 +66,7 @@ const ID_ROUTES: [Method, string, Target, Record<string, unknown>?][] = [
   ['delete', '/project-notes/:id', 'note'],
   ['patch', '/time-entries/:id', 'timeEntry', { note: 'Renamed' }],
   ['delete', '/time-entries/:id', 'timeEntry'],
+  ['post', '/time-entries/:id/split', 'timeEntry', { parts: [{ stepId: null, minutes: 5 }] }],
   ['get', '/chores/:id', 'chore'],
   ['patch', '/chores/:id', 'chore', { name: 'Renamed' }],
   ['delete', '/chores/:id', 'chore'],
@@ -505,6 +506,9 @@ describe('household isolation', () => {
       .expect(404);
     await me.client.patch(`/time-entries/${entry.id}`, { projectId: ids.project }).expect(404);
     await me.client.patch(`/time-entries/${entry.id}`, { stepId: ids.step }).expect(404);
+    await me.client
+      .post(`/time-entries/${entry.id}/split`, { parts: [{ stepId: ids.step, minutes: 10 }] })
+      .expect(404);
     // Stopping your own timer never touches theirs.
     await me.client.post('/timers/stop', {}).expect(409);
     expect(await snapshot()).toEqual(before);

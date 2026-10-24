@@ -14,6 +14,11 @@ interface TimerContext {
   skewMs: number;
   /** The timer just paused here, offered to resume until something else is timed. */
   paused: TimeEntryDto | null;
+  /**
+   * Time just stopped on a project as a whole, when the project has steps,
+   * offered to share out between them until dismissed or something else is timed.
+   */
+  stopped: TimeEntryDto | null;
   busy: boolean;
   start: (projectId: string, stepId?: string | null) => void;
   pause: () => void;
@@ -21,6 +26,7 @@ interface TimerContext {
   stop: (endedAt?: string, onDone?: () => void) => void;
   resume: () => void;
   dismissPaused: () => void;
+  dismissStopped: () => void;
 }
 
 const Context = createContext<TimerContext | null>(null);
@@ -40,12 +46,13 @@ export function useTimerLabel(entry: TimeEntryDto | null): { title: string; proj
  */
 export function TimerProvider({ children }: { children: ReactNode }) {
   const { member } = useSession();
-  const { projectName } = useHouseholdLists();
+  const { projectName, projects } = useHouseholdLists();
   const toast = useToast();
   const timers = useTimers();
   const startMutation = useStartTimer();
   const stopMutation = useStopTimer();
   const [paused, setPaused] = useState<TimeEntryDto | null>(null);
+  const [stopped, setStopped] = useState<TimeEntryDto | null>(null);
 
   const running = useMemo(() => timers.data?.running ?? [], [timers.data]);
   const mine = running.find((entry) => entry.memberId === member.id) ?? null;
@@ -61,6 +68,7 @@ export function TimerProvider({ children }: { children: ReactNode }) {
         {
           onSuccess: (result) => {
             setPaused(null);
+            setStopped(null);
             if (result.stopped) {
               const name =
                 result.stopped.stepName ?? projectName(result.stopped.projectId) ?? 'the last one';
@@ -83,6 +91,9 @@ export function TimerProvider({ children }: { children: ReactNode }) {
       stopMutation.mutate(endedAt ? { endedAt } : {}, {
         onSuccess: (entry) => {
           setPaused(null);
+          // Time on the project as a whole can be shared out between its steps.
+          const steps = projects.find((p) => p.id === entry.projectId)?.stepCount ?? 0;
+          setStopped(entry.stepId === null && steps > 0 ? entry : null);
           if (entry.needsReview) {
             toast({
               message:
@@ -94,7 +105,7 @@ export function TimerProvider({ children }: { children: ReactNode }) {
         onError: fail,
       });
     },
-    [stopMutation, toast, fail],
+    [stopMutation, projects, toast, fail],
   );
 
   const resume = useCallback(() => {
@@ -107,18 +118,21 @@ export function TimerProvider({ children }: { children: ReactNode }) {
       running,
       skewMs: timers.data?.skewMs ?? 0,
       paused: mine ? null : paused,
+      stopped: mine ? null : stopped,
       busy: startMutation.isPending || stopMutation.isPending,
       start,
       pause,
       stop,
       resume,
       dismissPaused: () => setPaused(null),
+      dismissStopped: () => setStopped(null),
     }),
     [
       mine,
       running,
       timers.data,
       paused,
+      stopped,
       startMutation.isPending,
       stopMutation.isPending,
       start,

@@ -79,3 +79,48 @@ export function rollUp(
   for (const [id, minutes] of total) total.set(id, Math.round(minutes * 10) / 10);
   return total;
 }
+
+/** One stretch of time shared between steps: each part's step and its span. */
+export interface SplitSpan {
+  stepId: string | null;
+  startedAt: Date;
+  endedAt: Date;
+}
+
+/**
+ * Shares the span from `startedAt` to `endedAt` between steps, back to back
+ * in the order given. Minutes left over stay with `restStepId` (the step the
+ * time was on, if any) at the end. The last part ends exactly where the span
+ * did, so the seconds a timer ran past a whole minute are kept. Returns why
+ * it cannot be done instead, when the parts ask for more time than there is.
+ */
+export function splitSpan(
+  startedAt: Date,
+  endedAt: Date,
+  parts: readonly { stepId: string | null; minutes: number }[],
+  restStepId: string | null,
+): SplitSpan[] | string {
+  const total = (endedAt.getTime() - startedAt.getTime()) / MINUTE;
+  const asked = parts.reduce((sum, part) => sum + part.minutes, 0);
+  if (parts.some((part) => !Number.isInteger(part.minutes) || part.minutes < 1)) {
+    return 'Give each step whole minutes, at least one';
+  }
+  if (asked > Math.round(total)) {
+    return `That is ${asked} minutes, but there are only ${Math.round(total)} to share`;
+  }
+  const spans: SplitSpan[] = [];
+  let cursor = startedAt.getTime();
+  for (const part of parts) {
+    const end = cursor + part.minutes * MINUTE;
+    spans.push({ stepId: part.stepId, startedAt: new Date(cursor), endedAt: new Date(end) });
+    cursor = end;
+  }
+  // A leftover of a minute or more stays where it was; less joins the last part.
+  if (endedAt.getTime() - cursor >= MINUTE || spans.length === 0) {
+    spans.push({ stepId: restStepId, startedAt: new Date(cursor), endedAt });
+  } else {
+    const last = spans[spans.length - 1] as SplitSpan;
+    last.endedAt = endedAt;
+  }
+  return spans;
+}

@@ -21,6 +21,7 @@ import {
   useReorderSteps,
   useUpdateStep,
 } from './api';
+import { InlineNotes } from './InlineNotes';
 import { TimeButton } from './TimeButton';
 
 function parseMinutes(text: string): number | null | 'invalid' {
@@ -272,67 +273,78 @@ export function StepsSection({ project }: { project: ProjectDetailDto }) {
               .filter(Boolean)
               .join(' ');
             return (
-              <li key={step.id} className="flex items-center gap-1 border-b border-line py-1">
-                <input
-                  type="checkbox"
-                  aria-label={`${step.name} done`}
-                  className="size-5 shrink-0 accent-(--celadon)"
-                  checked={step.done}
-                  disabled={locked}
-                  onChange={(event) =>
-                    update.mutate(
-                      { id: step.id, body: { done: event.target.checked } },
-                      { onError: fail },
-                    )
-                  }
-                />
-                <button
-                  type="button"
-                  className="flex min-h-11 min-w-0 flex-1 flex-col items-start rounded-md px-2 py-2 text-left hover:bg-sunken"
-                  onClick={() => setOpen(step)}
-                >
-                  <span
-                    className={cn(
-                      'font-medium',
-                      step.done && 'text-ink-faint line-through decoration-line-strong',
-                    )}
+              <li key={step.id} className="border-b border-line py-1">
+                <div className="flex items-center gap-1">
+                  <input
+                    type="checkbox"
+                    aria-label={`${step.name} done`}
+                    className="size-5 shrink-0 accent-(--celadon)"
+                    checked={step.done}
+                    disabled={locked}
+                    onChange={(event) =>
+                      update.mutate(
+                        { id: step.id, body: { done: event.target.checked } },
+                        { onError: fail },
+                      )
+                    }
+                  />
+                  <button
+                    type="button"
+                    className="flex min-h-11 min-w-0 flex-1 flex-col items-start rounded-md px-2 py-2 text-left hover:bg-sunken"
+                    onClick={() => setOpen(step)}
                   >
-                    {step.name}
-                  </span>
-                  {subProject || step.notes ? (
-                    <span className="line-clamp-2 text-sm text-ink-soft">
-                      {subProject ? (
-                        <span className="text-celadon">
-                          A project of its own{step.notes ? ' · ' : ''}
-                        </span>
-                      ) : null}
-                      {step.notes}
+                    <span
+                      className={cn(
+                        'font-medium',
+                        step.done && 'text-ink-faint line-through decoration-line-strong',
+                      )}
+                    >
+                      {step.name}
                     </span>
+                    {subProject ? (
+                      <span className="text-sm text-celadon">A project of its own</span>
+                    ) : null}
+                  </button>
+                  {time ? (
+                    <span className="tabular shrink-0 text-sm text-ink-faint">{time}</span>
                   ) : null}
-                </button>
-                {time ? (
-                  <span className="tabular shrink-0 text-sm text-ink-faint">{time}</span>
-                ) : null}
-                {editing ? (
-                  <div className="flex shrink-0">
-                    <IconButton
-                      label={`Move ${step.name} up`}
-                      disabled={index === 0 || reorder.isPending}
-                      onClick={() => move(index, -1)}
-                    >
-                      <ArrowUp aria-hidden size={18} />
-                    </IconButton>
-                    <IconButton
-                      label={`Move ${step.name} down`}
-                      disabled={index === steps.length - 1 || reorder.isPending}
-                      onClick={() => move(index, 1)}
-                    >
-                      <ArrowDown aria-hidden size={18} />
-                    </IconButton>
-                  </div>
-                ) : project.archivedAt ? null : (
-                  <TimeButton projectId={project.id} stepId={step.id} name={step.name} />
-                )}
+                  {editing ? (
+                    <div className="flex shrink-0">
+                      <IconButton
+                        label={`Move ${step.name} up`}
+                        disabled={index === 0 || reorder.isPending}
+                        onClick={() => move(index, -1)}
+                      >
+                        <ArrowUp aria-hidden size={18} />
+                      </IconButton>
+                      <IconButton
+                        label={`Move ${step.name} down`}
+                        disabled={index === steps.length - 1 || reorder.isPending}
+                        onClick={() => move(index, 1)}
+                      >
+                        <ArrowDown aria-hidden size={18} />
+                      </IconButton>
+                    </div>
+                  ) : project.archivedAt ? null : (
+                    <TimeButton projectId={project.id} stepId={step.id} name={step.name} />
+                  )}
+                </div>
+                {/* Each step's notes, read and written right in the checklist. */}
+                <div className="pl-7">
+                  <InlineNotes
+                    small
+                    notes={step.notes}
+                    label={`notes for ${step.name}`}
+                    locked={locked}
+                    pending={update.isPending}
+                    onSave={(notes, done) =>
+                      update.mutate(
+                        { id: step.id, body: { notes } },
+                        { onSuccess: done, onError: fail },
+                      )
+                    }
+                  />
+                </div>
               </li>
             );
           })}

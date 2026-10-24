@@ -18,12 +18,13 @@ import { PrismaService, type Db, type Tx } from '../../prisma/prisma.service.js'
 import { assertStepOf, findProject } from '../projects/project-access.js';
 import type {
   CreateTimeEntryDto,
+  SplitTimeEntryDto,
   StartTimerDto,
   StopTimerDto,
   TimeEntryQueryDto,
   UpdateTimeEntryDto,
 } from './dto/time.dto.js';
-import { minutesBetween, overlaps, rollUp, spanProblem, stopAt } from './time-rules.js';
+import { minutesBetween, overlaps, rollUp, spanProblem, splitSpan, stopAt } from './time-rules.js';
 
 /** Minutes tracked in a household, by project and by step. */
 export interface TrackedTime {
@@ -275,6 +276,51 @@ export class TimeService {
       this.events.emit(auth.householdId, 'project', movedFrom, 'updated');
     }
     return toTimeEntryDto(entry, now);
+  }
+
+  /**
+   * Shares a finished stretch of time between the project's steps, for time
+   * tracked on the project as a whole while working through several steps.
+   * The entry becomes one entry per step, back to back in the same span, so
+   * the total and the person's day are unchanged.
+   */
+  async split(auth: AuthContext, id: string, dto: SplitTimeEntryDto): Promise<TimeEntryDto[]> {
+    const now = this.clock.now();
+    const created = await this.prisma.$transaction(async (tx) => {
+      const entry = await this.findEntry(tx, auth.householdId, id);
+      if (!entry.endedAt) throw conflict('Stop the timer before sharing its time between steps.');
+      const stepIds = [...new Set(dto.parts.map((p) => p.stepId).filter((s): s is string => !!s))];
+      const found = await tx.projectStep.count({
+        where: { id: { in: stepIds }, projectId: entry.projectId },
+      });
+      if (found !== stepIds.length) throw notFound('Step');
+      const spans = splitSpan(entry.startedAt, entry.endedAt, dto.parts, entry.stepId);
+      if (typeof spans === 'string') throw validationFailed(spans, 'parts');
+      await tx.timeEntry.delete({ where: { id: entry.id } });
+      const rows: TimeEntryRow[] = [];
+      for (const span of spans) {
+        rows.push(
+          await tx.timeEntry.create({
+            data: {
+              householdId: entry.householdId,
+              projectId: entry.projectId,
+              memberId: entry.memberId,
+              source: entry.source,
+              note: entry.note,
+              stepId: span.stepId,
+              startedAt: span.startedAt,
+              endedAt: span.endedAt,
+              editedAt: now,
+            },
+            include: ENTRY_INCLUDE,
+          }),
+        );
+      }
+      return { entry, rows };
+    });
+    this.announce(auth.householdId, created.entry, 'deleted');
+    for (const row of created.rows) this.events.emit(auth.householdId, 'timer', row.id, 'created');
+    return created.rows.map((row) => toTimeEntryDto(row, now));
   }
 
   async remove(auth: AuthContext, id: string): Promise<void> {

@@ -4,6 +4,7 @@ import type { AuthContext } from '../../common/auth-context.js';
 import { CurrentMember } from '../../common/decorators/current-member.decorator.js';
 import {
   CreateTimeEntryDto,
+  SplitTimeEntryDto,
   StartTimerDto,
   StopTimerDto,
   TimeEntryQueryDto,
@@ -60,6 +61,16 @@ export class TimeController {
     @Body() dto: UpdateTimeEntryDto,
   ): Promise<TimeEntryDto> {
     return this.time.update(auth, id, dto);
+  }
+
+  /** Shares a finished entry's time between the project's steps. */
+  @Post('time-entries/:id/split')
+  split(
+    @CurrentMember() auth: AuthContext,
+    @Param('id') id: string,
+    @Body() dto: SplitTimeEntryDto,
+  ): Promise<TimeEntryDto[]> {
+    return this.time.split(auth, id, dto);
   }
 
   @Delete('time-entries/:id')

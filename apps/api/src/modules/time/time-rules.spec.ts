@@ -1,4 +1,4 @@
-import { minutesBetween, overlaps, rollUp, spanProblem, stopAt } from './time-rules.js';
+import { minutesBetween, overlaps, rollUp, spanProblem, splitSpan, stopAt } from './time-rules.js';
 
 const at = (time: string) => new Date(`2026-10-24T${time}Z`);
 
@@ -76,5 +76,50 @@ describe('time rules', () => {
       projects: 30,
       garden: 5,
     });
+  });
+
+  it('shares a stretch between steps back to back, leaving the rest on the project', () => {
+    const span = (from: string, to: string, stepId: string | null) => ({
+      stepId,
+      startedAt: at(from),
+      endedAt: at(to),
+    });
+    // Two hours and twenty seconds on the project as a whole.
+    expect(
+      splitSpan(
+        at('13:00:00'),
+        at('15:00:20'),
+        [
+          { stepId: 'tape', minutes: 30 },
+          { stepId: 'paint', minutes: 60 },
+        ],
+        null,
+      ),
+    ).toEqual([
+      span('13:00:00', '13:30:00', 'tape'),
+      span('13:30:00', '14:30:00', 'paint'),
+      span('14:30:00', '15:00:20', null),
+    ]);
+    // All of it given out: the stray seconds join the last step.
+    expect(
+      splitSpan(
+        at('13:00:00'),
+        at('15:00:20'),
+        [
+          { stepId: 'tape', minutes: 45 },
+          { stepId: 'paint', minutes: 75 },
+        ],
+        null,
+      ),
+    ).toEqual([span('13:00:00', '13:45:00', 'tape'), span('13:45:00', '15:00:20', 'paint')]);
+  });
+
+  it('refuses to share out more than there is, or less than a minute to a step', () => {
+    expect(
+      splitSpan(at('13:00:00'), at('14:00:00'), [{ stepId: 'tape', minutes: 61 }], null),
+    ).toMatch(/only 60/);
+    expect(
+      splitSpan(at('13:00:00'), at('14:00:00'), [{ stepId: 'tape', minutes: 0 }], null),
+    ).toMatch(/at least one/);
   });
 });

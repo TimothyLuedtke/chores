@@ -1,9 +1,21 @@
-import { Transform } from 'class-transformer';
-import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 import {
   LIMITS,
   type CreateTimeEntryBody,
   type StartTimerBody,
+  type SplitTimeEntryBody,
   type StopTimerBody,
   type TimeEntryQuery,
   type UpdateTimeEntryBody,
@@ -92,6 +104,27 @@ export class UpdateTimeEntryDto implements UpdateTimeEntryBody {
   @IsString()
   @MaxLength(LIMITS.timeEntryNote)
   note?: string | null;
+}
+
+class SplitPartDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  stepId!: string | null;
+
+  @IsInt()
+  @Min(1)
+  @Max(LIMITS.timeEntryHours * 60)
+  minutes!: number;
+}
+
+export class SplitTimeEntryDto implements SplitTimeEntryBody {
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Give at least one step some of the time' })
+  @ArrayMaxSize(LIMITS.stepsPerProject)
+  @ValidateNested({ each: true })
+  @Type(() => SplitPartDto)
+  parts!: SplitPartDto[];
 }
 
 export class TimeEntryQueryDto implements TimeEntryQuery {
