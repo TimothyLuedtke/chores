@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type {
   ComingUpStepDto,
+  CopyProjectBody,
   CreateProjectBody,
   CreateProjectNoteBody,
   CreateProjectSupplyBody,
@@ -88,6 +89,12 @@ function useProjectMutation<TInput, TResult>(mutationFn: (input: TInput) => Prom
 export function useCreateProject() {
   return useProjectMutation((body: CreateProjectBody) =>
     api.post<ProjectDetailDto>('/projects', body),
+  );
+}
+
+export function useCopyProject() {
+  return useProjectMutation(({ id, body }: { id: string; body: CopyProjectBody }) =>
+    api.post<ProjectDetailDto>(`/projects/${id}/copy`, body),
   );
 }
 

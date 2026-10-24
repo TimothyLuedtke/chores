@@ -5,7 +5,8 @@ import type { ProjectDetailDto, ProjectStepDto } from '@chores/shared';
 import { errorMessage } from '@/lib/apiClient';
 import { cn } from '@/lib/cn';
 import { useHouseholdLists, useSession } from '@/lib/data';
-import { formatMinutes } from '@/lib/describe';
+import { formatDay } from '@/lib/dates';
+import { formatMinutes, plural } from '@/lib/describe';
 import { useOnline } from '@/lib/useOnline';
 import { Button, IconButton } from '@/components/Button';
 import { Chip } from '@/components/Choice';
@@ -263,7 +264,9 @@ export function StepsSection({ project }: { project: ProjectDetailDto }) {
       aside={
         steps.length > 0 ? (
           <span className="tabular">
-            {project.stepsDone} of {project.stepCount} done
+            {project.isTemplate
+              ? plural(project.stepCount, 'step')
+              : `${project.stepsDone} of ${project.stepCount} done`}
           </span>
         ) : null
       }
@@ -289,19 +292,29 @@ export function StepsSection({ project }: { project: ProjectDetailDto }) {
             return (
               <li key={step.id} className="border-b border-line py-1">
                 <div className="flex items-center gap-1">
-                  <input
-                    type="checkbox"
-                    aria-label={`${step.name} done`}
-                    className="size-5 shrink-0 accent-(--celadon)"
-                    checked={step.done}
-                    disabled={locked}
-                    onChange={(event) =>
-                      update.mutate(
-                        { id: step.id, body: { done: event.target.checked } },
-                        { onError: fail },
-                      )
-                    }
-                  />
+                  {/* A template's steps are a plan to copy: nothing to tick or time. */}
+                  {project.isTemplate ? (
+                    <span
+                      aria-hidden
+                      className="tabular w-5 shrink-0 text-right text-sm text-ink-faint"
+                    >
+                      {index + 1}.
+                    </span>
+                  ) : (
+                    <input
+                      type="checkbox"
+                      aria-label={`${step.name} done`}
+                      className="size-5 shrink-0 accent-(--celadon)"
+                      checked={step.done}
+                      disabled={locked}
+                      onChange={(event) =>
+                        update.mutate(
+                          { id: step.id, body: { done: event.target.checked } },
+                          { onError: fail },
+                        )
+                      }
+                    />
+                  )}
                   <button
                     type="button"
                     className="flex min-h-11 min-w-0 flex-1 flex-col items-start rounded-md px-2 py-2 text-left hover:bg-sunken"
@@ -319,7 +332,13 @@ export function StepsSection({ project }: { project: ProjectDetailDto }) {
                       <span className="text-sm text-celadon">A project of its own</span>
                     ) : null}
                     {step.plannedOn && !step.done ? (
-                      <StepDate plannedOn={step.plannedOn} today={today} />
+                      project.isTemplate ? (
+                        <span className="text-sm text-ink-soft">
+                          {formatDay(step.plannedOn, today)}
+                        </span>
+                      ) : (
+                        <StepDate plannedOn={step.plannedOn} today={today} />
+                      )
                     ) : null}
                   </button>
                   <PeopleStack memberIds={step.memberIds} />
@@ -343,7 +362,7 @@ export function StepsSection({ project }: { project: ProjectDetailDto }) {
                         <ArrowDown aria-hidden size={18} />
                       </IconButton>
                     </div>
-                  ) : project.archivedAt ? null : (
+                  ) : project.archivedAt || project.isTemplate ? null : (
                     <TimeButton projectId={project.id} stepId={step.id} name={step.name} />
                   )}
                 </div>

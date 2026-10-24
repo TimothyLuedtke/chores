@@ -109,3 +109,24 @@ export function plannedMinutes(
 export function plannedOnColumn(plannedOn: string | null | undefined) {
   return plannedOn === undefined ? {} : { plannedOn: plannedOn ? isoToDate(plannedOn) : null };
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * How a copy's days are set. A template keeps the days it is copied with, so
+ * the gaps between steps carry over. A project started on a given day moves
+ * every day by the same amount, the earliest of them landing on that day.
+ * A project copied with no start day has no days at all.
+ */
+export function dayMover(
+  days: (Date | null)[],
+  copy: { asTemplate: boolean; startOn: Date | null },
+): (day: Date | null) => Date | null {
+  if (copy.asTemplate) return (day) => day;
+  const { startOn } = copy;
+  const known = days.filter((day): day is Date => day !== null);
+  if (!startOn || known.length === 0) return () => null;
+  const earliest = Math.min(...known.map((day) => day.getTime()));
+  const shift = Math.round((startOn.getTime() - earliest) / DAY_MS) * DAY_MS;
+  return (day) => (day ? new Date(day.getTime() + shift) : null);
+}

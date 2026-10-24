@@ -286,7 +286,7 @@ export function ChoreForm({
             onChange={(event) => set('projectId', event.target.value)}
           >
             <option value="">No project</option>
-            {lists.projects
+            {lists.workProjects
               .filter((p) => !p.archivedAt || p.id === values.projectId)
               .map((project) => (
                 <option key={project.id} value={project.id}>

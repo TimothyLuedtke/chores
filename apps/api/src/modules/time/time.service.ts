@@ -15,7 +15,7 @@ import { AppConfig } from '../../config/app-config.service.js';
 import { addDays, diffDays } from '../../engine/index.js';
 import type { TimeEntry } from '../../generated/prisma/client.js';
 import { PrismaService, type Db, type Tx } from '../../prisma/prisma.service.js';
-import { assertStepOf, findProject } from '../projects/project-access.js';
+import { assertStepOf, findWorkProject } from '../projects/project-access.js';
 import type {
   CreateTimeEntryDto,
   SplitTimeEntryDto,
@@ -96,7 +96,7 @@ export class TimeService {
     let result: { started: TimeEntryRow; stopped: TimeEntryRow | null };
     try {
       result = await this.prisma.$transaction(async (tx) => {
-        const project = await findProject(tx, auth.householdId, dto.projectId);
+        const project = await findWorkProject(tx, auth.householdId, dto.projectId);
         if (dto.stepId) await assertStepOf(tx, project.id, dto.stepId);
         const stopped = await this.stopRunning(tx, auth.memberId, now);
         if (project.status === 'PLANNED') {
@@ -204,7 +204,7 @@ export class TimeService {
     const memberId = dto.memberId ?? auth.memberId;
 
     const entry = await this.prisma.$transaction(async (tx) => {
-      const project = await findProject(tx, auth.householdId, dto.projectId);
+      const project = await findWorkProject(tx, auth.householdId, dto.projectId);
       if (dto.stepId) await assertStepOf(tx, project.id, dto.stepId);
       const member = await tx.member.findFirst({
         where: { id: memberId, householdId: auth.householdId, isActive: true },
@@ -239,7 +239,7 @@ export class TimeService {
       const existing = await this.findEntry(tx, auth.householdId, id);
       const projectId = dto.projectId ?? existing.projectId;
       if (dto.projectId && dto.projectId !== existing.projectId) {
-        await findProject(tx, auth.householdId, dto.projectId);
+        await findWorkProject(tx, auth.householdId, dto.projectId);
       }
       // A step belongs to one project: moving the entry leaves its step behind.
       const stepId =

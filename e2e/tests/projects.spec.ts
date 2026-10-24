@@ -176,6 +176,74 @@ test.describe('projects, at its own address', () => {
     ).toContainText('Today');
   });
 
+  test('a project is saved as a template, and new projects start from it', async ({
+    page,
+    household,
+  }) => {
+    await household.admin.api.post('/projects', {
+      name: 'Paint a room',
+      steps: [
+        { name: 'Tape the edges', plannedOn: '2026-03-02', estimatedMinutes: 30 },
+        { name: 'First coat', plannedOn: '2026-03-04' },
+      ],
+      supplies: [{ name: 'Paint', quantity: '2 L' }],
+    });
+    await page.goto(`${PROJECTS_URL}/`);
+    await page.getByLabel('Email').fill(household.admin.email);
+    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('link', { name: 'Paint a room', exact: true }).click();
+
+    await page.getByRole('button', { name: 'Project actions' }).click();
+    await page.getByRole('menuitem', { name: 'Save as template' }).click();
+    const save = page.getByRole('dialog', { name: 'Save as template' });
+    await save.getByLabel('Name').fill('Paint any room');
+    await save.getByRole('button', { name: 'Save template' }).click();
+
+    // The template: no timer, no ticks, no status, and a way to start from it.
+    await expect(page.getByRole('heading', { name: 'Paint any room' })).toBeVisible();
+    await expect(page.getByText('A template: plan it here')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Start timing/ })).toHaveCount(0);
+    await expect(page.getByRole('checkbox', { name: /done$/ })).toHaveCount(0);
+    await expect(page.getByRole('radiogroup', { name: 'Where it stands' })).toHaveCount(0);
+
+    await page.goto(`${PROJECTS_URL}/`);
+    await expect(page.getByRole('heading', { name: 'Templates' })).toBeVisible();
+    await page.getByRole('link', { name: 'New project' }).first().click();
+    await page.getByRole('button', { name: 'Paint any room' }).click();
+    const start = page.getByRole('dialog', { name: 'Start a project' });
+    await start.getByLabel('Name').fill('Paint the bedroom');
+    await start.getByLabel('Starting on').fill(household.day(3));
+    await start.getByRole('button', { name: 'Start project' }).click();
+
+    await expect(page.getByRole('heading', { name: 'Paint the bedroom' })).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'Tape the edges done' })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Start timing Paint the bedroom' }),
+    ).toBeVisible();
+    // The days moved together: the first lands on the start day, the second two days on.
+    const projects = (await household.admin.api.get('/projects')) as {
+      id: string;
+      name: string;
+    }[];
+    const bedroom = projects.find((p) => p.name === 'Paint the bedroom');
+    const detail = (await household.admin.api.get(`/projects/${bedroom?.id}`)) as {
+      steps: { plannedOn: string }[];
+      supplies: { name: string }[];
+    };
+    expect(detail.steps.map((s) => s.plannedOn)).toEqual([household.day(3), household.day(5)]);
+    expect(detail.supplies.map((s) => s.name)).toEqual(['Paint']);
+
+    // And a plain duplicate.
+    await page.getByRole('button', { name: 'Project actions' }).click();
+    await page.getByRole('menuitem', { name: 'Duplicate' }).click();
+    await page
+      .getByRole('dialog', { name: 'Duplicate' })
+      .getByRole('button', { name: 'Duplicate' })
+      .click();
+    await expect(page.getByRole('heading', { name: 'Paint the bedroom (copy)' })).toBeVisible();
+  });
+
   test('Chores no longer holds Projects, and old Projects links go to its address', async ({
     page,
     household,

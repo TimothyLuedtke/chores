@@ -425,6 +425,9 @@ model Project {
   targetOn        DateTime?     @db.Date
   /// Archived projects are hidden, not deleted, so their chores keep the link.
   archivedAt      DateTime?
+  /// A template is copied to start projects, and is never timed, reported, or
+  /// listed as work. The projects inside a template are templates too.
+  isTemplate      Boolean       @default(false)
   createdAt       DateTime      @default(now())
 
   household   Household       @relation(fields: [householdId], references: [id], onDelete: Cascade)

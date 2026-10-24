@@ -346,7 +346,10 @@ export class ChoresService {
       if (!area) throw notFound('Area');
     }
     if (refs.projectId) {
-      const project = await tx.project.findFirst({ where: { id: refs.projectId, householdId } });
+      // A chore belongs to real work, never to a template.
+      const project = await tx.project.findFirst({
+        where: { id: refs.projectId, householdId, isTemplate: false },
+      });
       if (!project) throw notFound('Project');
     }
     if (refs.tagIds?.length) {

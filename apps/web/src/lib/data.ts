@@ -131,8 +131,11 @@ export function useHouseholdLists() {
     activeMembers: members.filter((m) => m.isActive),
     areas,
     tags,
+    /** Every project, templates included: for looking up names and trees. */
     projects,
-    activeProjects: projects.filter((p) => !p.archivedAt),
+    /** Projects that are work, not templates: what time, chores, and reports pick from. */
+    workProjects: projects.filter((p) => !p.isTemplate),
+    activeProjects: projects.filter((p) => !p.archivedAt && !p.isTemplate),
     nameOf,
     areaName,
     tagName,

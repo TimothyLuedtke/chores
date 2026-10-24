@@ -97,6 +97,10 @@ test.describe('accessibility', () => {
       supplies: [{ name: '8 TB drive', quantity: '4' }],
     })) as { id: string };
     await household.admin.api.post('/timers', { projectId: project.id });
+    const template = (await household.admin.api.post(`/projects/${project.id}/copy`, {
+      asTemplate: true,
+      name: 'Homelab template',
+    })) as { id: string };
 
     await page.goto(`${PROJECTS_URL}/login`);
     await expectNoViolations(page);
@@ -109,6 +113,7 @@ test.describe('accessibility', () => {
       [`/${project.id}`, 'Set up the homelab'],
       [`/${project.id}/edit`, 'Edit project'],
       ['/new', 'New project'],
+      [`/${template.id}`, 'Homelab template'],
       ['/time', 'Time'],
       ['/reports?by=time', 'Reports'],
     ] as const) {

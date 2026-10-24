@@ -56,7 +56,7 @@ function FilterSheet({
     </div>
   );
   const projects = projectTree(
-    lists.projects.filter((p) => !p.archivedAt || draft.projects.includes(p.id)),
+    lists.workProjects.filter((p) => !p.archivedAt || draft.projects.includes(p.id)),
   );
 
   return (

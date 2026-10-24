@@ -1,6 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
-import { PROJECT_STATUSES, type ProjectDetailDto, type ProjectStatus } from '@chores/shared';
+import { LayoutTemplate } from 'lucide-react';
+import {
+  PROJECT_STATUSES,
+  type ProjectDetailDto,
+  type ProjectDto,
+  type ProjectStatus,
+} from '@chores/shared';
 import { ApiError } from '@/lib/apiClient';
 import { useHouseholdLists, useSession } from '@/lib/data';
 import { Button, ButtonLink } from '@/components/Button';
@@ -9,6 +15,7 @@ import { FieldGroup, SelectField, TextArea, TextField } from '@/components/Field
 import { ErrorNote, Loaded, Page, PageHeader } from '@/components/Page';
 import { useToast } from '@/components/Toast';
 import { useCreateProject, useProject, useUpdateProject } from './api';
+import { CopyProjectSheet } from './CopyProjectSheet';
 import { PeoplePicker } from './People';
 import {
   StepsEditor,
@@ -87,9 +94,14 @@ function ProjectForm({
     (touched && !values.name.trim() ? 'Enter a name' : undefined) ?? apiError?.fieldMessage('name');
 
   const excluded = projectId ? selfAndParts(lists.projects, projectId) : new Set<string>();
+  // A project sits inside projects, and a template inside templates.
+  const isTemplate = lists.projects.find((p) => p.id === projectId)?.isTemplate ?? false;
   const parents = projectTree(
     lists.projects.filter(
-      (p) => !excluded.has(p.id) && (!p.archivedAt || p.id === values.parentProjectId),
+      (p) =>
+        !excluded.has(p.id) &&
+        p.isTemplate === isTemplate &&
+        (!p.archivedAt || p.id === values.parentProjectId),
     ),
   );
 
@@ -111,15 +123,17 @@ function ProjectForm({
         onChange={(event) => set('name', event.target.value)}
         error={nameError}
       />
-      <FieldGroup legend="Where it stands">
-        <Segmented
-          label="Where it stands"
-          options={STATUS_OPTIONS}
-          value={values.status}
-          onChange={(status) => set('status', status)}
-          className="w-full sm:w-auto sm:min-w-80"
-        />
-      </FieldGroup>
+      {isTemplate ? null : (
+        <FieldGroup legend="Where it stands">
+          <Segmented
+            label="Where it stands"
+            options={STATUS_OPTIONS}
+            value={values.status}
+            onChange={(status) => set('status', status)}
+            className="w-full sm:w-auto sm:min-w-80"
+          />
+        </FieldGroup>
+      )}
       <TextArea
         label="Notes"
         hint="What it is for, how it should end up, anything worth keeping. Dated notes go in the log."
@@ -210,23 +224,31 @@ function ProjectForm({
       ) : null}
       <FieldGroup
         legend="Dates"
-        hint="Started and finished fill themselves in when the project moves along."
+        hint={
+          isTemplate
+            ? 'A project started from this template gets the date moved along with its steps.'
+            : 'Started and finished fill themselves in when the project moves along.'
+        }
       >
         <div className="flex flex-wrap gap-3">
-          <TextField
-            label="Started"
-            type="date"
-            value={values.startedOn}
-            onChange={(event) => set('startedOn', event.target.value)}
-          />
-          <TextField
-            label="Finished"
-            type="date"
-            min={values.startedOn || undefined}
-            value={values.finishedOn}
-            onChange={(event) => set('finishedOn', event.target.value)}
-            error={apiError?.fieldMessage('finishedOn')}
-          />
+          {isTemplate ? null : (
+            <>
+              <TextField
+                label="Started"
+                type="date"
+                value={values.startedOn}
+                onChange={(event) => set('startedOn', event.target.value)}
+              />
+              <TextField
+                label="Finished"
+                type="date"
+                min={values.startedOn || undefined}
+                value={values.finishedOn}
+                onChange={(event) => set('finishedOn', event.target.value)}
+                error={apiError?.fieldMessage('finishedOn')}
+              />
+            </>
+          )}
           <TextField
             label="Hoping to finish by"
             type="date"
@@ -273,6 +295,40 @@ const EMPTY: Values = {
   removedSteps: [],
 };
 
+/** The household's templates, each a way to start this project with its steps already in. */
+function StartFromTemplate() {
+  const lists = useHouseholdLists();
+  const [source, setSource] = useState<ProjectDto | null>(null);
+  const templates = lists.projects.filter(
+    (p) => p.isTemplate && !p.archivedAt && p.parentProjectId === null,
+  );
+  if (templates.length === 0) return null;
+  return (
+    <section aria-labelledby="from-template" className="mb-8 rounded-md bg-sunken p-4">
+      <h2 id="from-template" className="font-semibold">
+        Start from a template
+      </h2>
+      <p className="text-sm text-ink-soft">Its steps, supplies, and people, ready to go.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {templates.map((template) => (
+          <Button
+            key={template.id}
+            size="sm"
+            icon={<LayoutTemplate aria-hidden size={16} />}
+            onClick={() => setSource(template)}
+          >
+            {template.name}
+          </Button>
+        ))}
+      </div>
+      {source ? (
+        <CopyProjectSheet source={source} mode="start" onClose={() => setSource(null)} />
+      ) : null}
+      <p className="mt-4 text-sm text-ink-soft">Or start from nothing:</p>
+    </section>
+  );
+}
+
 export function NewProjectPage() {
   const navigate = useNavigate();
   const toast = useToast();
@@ -287,6 +343,7 @@ export function NewProjectPage() {
   return (
     <Page>
       <PageHeader title="New project" back={{ to: cancelTo, label: 'Back' }} />
+      {initial.parentProjectId ? null : <StartFromTemplate />}
       <ProjectForm
         initial={initial}
         projectId={null}

@@ -1,4 +1,5 @@
 import {
+  dayMover,
   datesForStatus,
   linkPair,
   parentProblem,
@@ -119,5 +120,33 @@ describe('related projects and planned time', () => {
         { estimatedMinutes: 0 },
       ]),
     ).toBe(30);
+  });
+});
+
+describe('days on a copy', () => {
+  const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+  const iso = (date: Date | null) => date?.toISOString().slice(0, 10) ?? null;
+  const days = [day('2026-03-10'), null, day('2026-03-03'), day('2026-03-20')];
+
+  it('a project started on a day moves every day so the earliest lands on it', () => {
+    const move = dayMover(days, { asTemplate: false, startOn: day('2026-11-02') });
+    expect(days.map((d) => iso(move(d)))).toEqual(['2026-11-09', null, '2026-11-02', '2026-11-19']);
+  });
+
+  it('a project with no start day has no days, and a template keeps its own', () => {
+    const none = dayMover(days, { asTemplate: false, startOn: null });
+    expect(days.map((d) => none(d))).toEqual([null, null, null, null]);
+    const kept = dayMover(days, { asTemplate: true, startOn: day('2026-11-02') });
+    expect(days.map((d) => iso(kept(d)))).toEqual(['2026-03-10', null, '2026-03-03', '2026-03-20']);
+  });
+
+  it('nothing moves when nothing had a day', () => {
+    const move = dayMover([null], { asTemplate: false, startOn: day('2026-11-02') });
+    expect(move(null)).toBeNull();
+  });
+
+  it('whole days across a change of clocks', () => {
+    const move = dayMover([day('2026-03-01')], { asTemplate: false, startOn: day('2026-04-01') });
+    expect(iso(move(day('2026-03-15')))).toBe('2026-04-15');
   });
 });

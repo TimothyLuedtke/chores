@@ -53,6 +53,7 @@ const ID_ROUTES: [Method, string, Target, Record<string, unknown>?][] = [
   ['patch', '/projects/:id', 'project', { name: 'Renamed' }],
   ['delete', '/projects/:id', 'project'],
   ['put', '/projects/:id/related', 'project', { projectIds: [] }],
+  ['post', '/projects/:id/copy', 'project', {}],
   ['post', '/projects/:id/steps', 'project', { name: 'Step' }],
   ['put', '/projects/:id/steps/order', 'project', { stepIds: [] }],
   ['patch', '/project-steps/:id', 'step', { name: 'Renamed', done: true }],

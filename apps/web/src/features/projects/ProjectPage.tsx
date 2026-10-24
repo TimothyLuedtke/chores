@@ -1,6 +1,15 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { Archive, ArchiveRestore, Clock, Pencil, Plus } from 'lucide-react';
+import {
+  Archive,
+  ArchiveRestore,
+  Clock,
+  Copy,
+  LayoutTemplate,
+  Pencil,
+  Play,
+  Plus,
+} from 'lucide-react';
 import {
   PROJECT_STATUSES,
   type ProjectDetailDto,
@@ -21,6 +30,7 @@ import { Sheet } from '@/components/Sheet';
 import { AssistantButton } from '@/features/assistant/AssistantButton';
 import { useToast } from '@/components/Toast';
 import { useProject, useSetRelated, useTimeEntries, useUpdateProject } from './api';
+import { CopyProjectSheet, type CopyMode } from './CopyProjectSheet';
 import { InlineNotes } from './InlineNotes';
 import { LogSection } from './LogSection';
 import { PeoplePicker } from './People';
@@ -204,7 +214,10 @@ function RelatedSheet({ project, onClose }: { project: ProjectDetailDto; onClose
   const setRelated = useSetRelated();
   const [chosen, setChosen] = useState(project.relatedProjectIds);
   const others = lists.projects.filter(
-    (p) => p.id !== project.id && (!p.archivedAt || chosen.includes(p.id)),
+    (p) =>
+      p.id !== project.id &&
+      p.isTemplate === project.isTemplate &&
+      (!p.archivedAt || chosen.includes(p.id)),
   );
   return (
     <Sheet
@@ -358,10 +371,12 @@ function ProjectDetail({ project }: { project: ProjectDetailDto }) {
   const toast = useToast();
   const timer = useTimer();
   const update = useUpdateProject();
+  const [copying, setCopying] = useState<CopyMode | null>(null);
   const fail = (error: unknown) => toast({ message: errorMessage(error), tone: 'error' });
   const ancestors = ancestorsOf(lists.projects, project.id);
   const parent = ancestors.at(-1);
   const archived = Boolean(project.archivedAt);
+  const template = project.isTemplate;
   const othersTiming = timer.running.filter(
     (entry) => entry.projectId === project.id && entry.memberId !== timer.mine?.memberId,
   );
@@ -390,8 +405,10 @@ function ProjectDetail({ project }: { project: ProjectDetailDto }) {
         }
         actions={
           <>
-            {archived ? null : <TimeButton projectId={project.id} name={project.name} />}
-            <AssistantButton scope="projects" focusProjectId={project.id} />
+            {archived || template ? null : (
+              <TimeButton projectId={project.id} name={project.name} />
+            )}
+            {template ? null : <AssistantButton scope="projects" focusProjectId={project.id} />}
             <Menu
               label="Project actions"
               items={[
@@ -401,6 +418,25 @@ function ProjectDetail({ project }: { project: ProjectDetailDto }) {
                   onSelect: () => void navigate(`/${project.id}/edit`),
                   disabled: !online,
                 },
+                {
+                  label: template ? 'Duplicate template' : 'Duplicate',
+                  icon: <Copy aria-hidden size={16} />,
+                  onSelect: () => setCopying('duplicate'),
+                  disabled: !online,
+                },
+                template
+                  ? {
+                      label: 'Start a project from it',
+                      icon: <Play aria-hidden size={16} />,
+                      onSelect: () => setCopying('start'),
+                      disabled: !online,
+                    }
+                  : {
+                      label: 'Save as template',
+                      icon: <LayoutTemplate aria-hidden size={16} />,
+                      onSelect: () => setCopying('template'),
+                      disabled: !online,
+                    },
                 archived
                   ? {
                       label: 'Restore',
@@ -419,9 +455,28 @@ function ProjectDetail({ project }: { project: ProjectDetailDto }) {
           </>
         }
       />
+      {copying ? (
+        <CopyProjectSheet source={project} mode={copying} onClose={() => setCopying(null)} />
+      ) : null}
+      {template ? (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-md bg-celadon-wash px-3 py-2 text-sm">
+          <p>A template: plan it here, then start projects from it. It is never timed.</p>
+          <Button
+            size="sm"
+            variant="primary"
+            icon={<Play aria-hidden size={16} />}
+            disabled={!online || archived}
+            onClick={() => setCopying('start')}
+          >
+            Start a project
+          </Button>
+        </div>
+      ) : null}
       {archived ? (
         <p className="mb-5 rounded-md bg-sunken px-3 py-2 text-sm text-ink-soft">
-          Archived: hidden from the list. Its time still counts.
+          {template
+            ? 'Archived: hidden from the list.'
+            : 'Archived: hidden from the list. Its time still counts.'}
         </p>
       ) : null}
       {othersTiming.length > 0 ? (
@@ -437,13 +492,15 @@ function ProjectDetail({ project }: { project: ProjectDetailDto }) {
           })}
         </p>
       ) : null}
-      <Segmented
-        label="Where it stands"
-        options={STATUS_OPTIONS}
-        value={project.status}
-        onChange={setStatus}
-        className="w-full sm:w-auto sm:min-w-80"
-      />
+      {template ? null : (
+        <Segmented
+          label="Where it stands"
+          options={STATUS_OPTIONS}
+          value={project.status}
+          onChange={setStatus}
+          className="w-full sm:w-auto sm:min-w-80"
+        />
+      )}
       <dl className="mt-5">
         <PeopleFact project={project} locked={!online || archived} />
         {project.startedOn || project.finishedOn || project.targetOn ? (
@@ -479,8 +536,8 @@ function ProjectDetail({ project }: { project: ProjectDetailDto }) {
       </Section>
       <StepsSection project={project} />
       <SuppliesSection project={project} />
-      <TimeSection project={project} />
-      <LogSection project={project} />
+      {template ? null : <TimeSection project={project} />}
+      {template ? null : <LogSection project={project} />}
       <LinksSection project={project} />
     </>
   );

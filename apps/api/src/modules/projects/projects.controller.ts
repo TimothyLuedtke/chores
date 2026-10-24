@@ -10,6 +10,7 @@ import type {
 import type { AuthContext } from '../../common/auth-context.js';
 import { CurrentMember } from '../../common/decorators/current-member.decorator.js';
 import {
+  CopyProjectDto,
   CreateProjectDto,
   CreateProjectNoteDto,
   CreateProjectSupplyDto,
@@ -64,6 +65,16 @@ export class ProjectsController {
   @HttpCode(204)
   archive(@CurrentMember() auth: AuthContext, @Param('id') id: string): Promise<void> {
     return this.projects.archive(auth, id);
+  }
+
+  /** A copy of the project, and the projects inside it, as a project or a template. */
+  @Post('projects/:id/copy')
+  copy(
+    @CurrentMember() auth: AuthContext,
+    @Param('id') id: string,
+    @Body() dto: CopyProjectDto,
+  ): Promise<ProjectDetailDto> {
+    return this.projects.copy(auth, id, dto);
   }
 
   @Put('projects/:id/related')

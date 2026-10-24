@@ -64,7 +64,12 @@ export class ProjectPartsService {
     const [steps, time] = await Promise.all([
       this.prisma.projectStep.findMany({
         where: {
-          project: { householdId: auth.householdId, archivedAt: null, status: { not: 'DONE' } },
+          project: {
+            householdId: auth.householdId,
+            archivedAt: null,
+            isTemplate: false,
+            status: { not: 'DONE' },
+          },
           doneAt: null,
           plannedOn: { not: null, lte: until },
         },
@@ -221,7 +226,14 @@ export class ProjectPartsService {
     if (target.parentProjectId !== null) {
       throw validationFailed('That project is already part of another project', 'subProjectId');
     }
-    await assertParent(tx, auth.householdId, target.id, step.projectId, 'subProjectId');
+    await assertParent(
+      tx,
+      auth.householdId,
+      target.id,
+      step.projectId,
+      'subProjectId',
+      target.isTemplate,
+    );
     await tx.project.update({
       where: { id: target.id },
       data: { parentProjectId: step.projectId },

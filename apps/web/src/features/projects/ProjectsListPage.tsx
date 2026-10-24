@@ -4,6 +4,7 @@ import { CornerDownRight, Plus, Search } from 'lucide-react';
 import type { ProjectDto, ProjectStatus } from '@chores/shared';
 import { cn } from '@/lib/cn';
 import { useHouseholdLists, useProjects } from '@/lib/data';
+import { formatMinutes, plural } from '@/lib/describe';
 import { fuzzyMatch } from '@/lib/fuzzy';
 import { Avatar } from '@/components/Avatar';
 import { Button, ButtonLink } from '@/components/Button';
@@ -23,12 +24,23 @@ function ProjectRow({ branch, sectionStatus }: { branch: Branch; sectionStatus: 
   const lists = useHouseholdLists();
   const timer = useTimer();
   const timing = timer.running.filter((entry) => entry.projectId === project.id);
-  const facts = [
-    project.status !== sectionStatus ? STATUS_LABELS[project.status] : null,
-    lists.areaName(project.areaId),
-    project.stepCount > 0 ? `${project.stepsDone} of ${project.stepCount} steps` : null,
-    timeSummary(project.totalTrackedMinutes, project.plannedMinutes),
-  ].filter(Boolean);
+  const facts = (
+    project.isTemplate
+      ? [
+          'Template',
+          lists.areaName(project.areaId),
+          project.stepCount > 0 ? plural(project.stepCount, 'step') : null,
+          project.plannedMinutes !== null
+            ? `${formatMinutes(project.plannedMinutes)} planned`
+            : null,
+        ]
+      : [
+          project.status !== sectionStatus ? STATUS_LABELS[project.status] : null,
+          lists.areaName(project.areaId),
+          project.stepCount > 0 ? `${project.stepsDone} of ${project.stepCount} steps` : null,
+          timeSummary(project.totalTrackedMinutes, project.plannedMinutes),
+        ]
+  ).filter(Boolean);
 
   return (
     <li className="flex items-center gap-2 border-b border-line py-1">
@@ -80,7 +92,9 @@ function ProjectRow({ branch, sectionStatus }: { branch: Branch; sectionStatus: 
           <span className="sr-only">Being timed now</span>
         </span>
       ) : null}
-      {project.archivedAt ? null : <TimeButton projectId={project.id} name={project.name} />}
+      {project.archivedAt || project.isTemplate ? null : (
+        <TimeButton projectId={project.id} name={project.name} />
+      )}
     </li>
   );
 }
@@ -94,6 +108,7 @@ function ProjectList({ projects }: { projects: ProjectDto[] }) {
     () => projects.filter((p) => showArchived || !p.archivedAt),
     [projects, showArchived],
   );
+  const templates = projectTree(shown.filter((p) => p.isTemplate));
   const matches = useMemo(() => {
     if (!query.trim()) return null;
     return shown
@@ -120,8 +135,9 @@ function ProjectList({ projects }: { projects: ProjectDto[] }) {
     );
   }
 
-  // Projects are grouped by the status of the project at the top of their tree.
-  const tree = projectTree(shown);
+  // Projects are grouped by the status of the project at the top of their
+  // tree; templates have a section of their own, after them.
+  const tree = projectTree(shown.filter((p) => !p.isTemplate));
   const sections = SECTIONS.map((status) => {
     const branches: Branch[] = [];
     let topStatus: ProjectStatus | null = null;
@@ -190,6 +206,18 @@ function ProjectList({ projects }: { projects: ProjectDto[] }) {
             </Section>
           ))
       )}
+      {!matches && templates.length > 0 ? (
+        <Section
+          title="Templates"
+          aside={<span className="tabular">{templates.filter((b) => b.depth === 0).length}</span>}
+        >
+          <ul>
+            {templates.map((branch) => (
+              <ProjectRow key={branch.project.id} branch={branch} sectionStatus="PLANNED" />
+            ))}
+          </ul>
+        </Section>
+      ) : null}
       {archivedCount > 0 ? (
         <Button
           variant="quiet"

@@ -1,6 +1,6 @@
 import { LIMITS } from '@chores/shared';
 import { STEP_INCLUDE } from './mappers.js';
-import { notFound, validationFailed } from '../../common/errors.js';
+import { conflict, notFound, validationFailed } from '../../common/errors.js';
 import type { Db } from '../../prisma/prisma.service.js';
 import { parentProblem } from './project-rules.js';
 
@@ -23,6 +23,15 @@ export async function findStep(db: Db, householdId: string, id: string) {
   });
   if (!step) throw notFound('Step');
   return step;
+}
+
+/** A project that time can be tracked on: any but a template. */
+export async function findWorkProject(db: Db, householdId: string, id: string) {
+  const project = await findProject(db, householdId, id);
+  if (project.isTemplate) {
+    throw conflict('A template is not timed. Start a project from it first.');
+  }
+  return project;
 }
 
 /** Time, supplies, and log entries can be tied to a step of their own project only. */
@@ -88,9 +97,18 @@ export async function assertParent(
   id: string | null,
   parentId: string,
   field = 'parentProjectId',
+  isTemplate = false,
 ): Promise<void> {
   if (parentId === id) throw validationFailed('A project cannot be part of itself', field);
-  await findProject(db, householdId, parentId);
+  const parent = await findProject(db, householdId, parentId);
+  if (parent.isTemplate !== isTemplate) {
+    throw validationFailed(
+      isTemplate
+        ? 'A template can only be part of another template'
+        : 'A project cannot be part of a template',
+      field,
+    );
+  }
   const nodes = await db.project.findMany({
     where: { householdId },
     select: { id: true, parentProjectId: true },

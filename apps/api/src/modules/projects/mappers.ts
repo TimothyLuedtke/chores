@@ -62,6 +62,7 @@ export function toProjectDto(row: ProjectRow | ProjectDetailRow, time: TrackedTi
     finishedOn: dateToISOOrNull(row.finishedOn),
     targetOn: dateToISOOrNull(row.targetOn),
     archivedAt: row.archivedAt?.toISOString() ?? null,
+    isTemplate: row.isTemplate,
     createdAt: row.createdAt.toISOString(),
     stepCount: row.steps.length,
     stepsDone: row.steps.filter((s) => s.doneAt !== null).length,

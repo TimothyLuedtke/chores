@@ -139,7 +139,7 @@ export function TimeEntrySheet({
 
   const error = create.error ?? update.error ?? remove.error;
   const choosableProjects = projectTree(
-    lists.projects.filter((p) => !p.archivedAt || p.id === draft.projectId),
+    lists.workProjects.filter((p) => !p.archivedAt || p.id === draft.projectId),
   );
 
   if (sharing && entry) return <SplitTimeSheet entry={entry} onClose={onClose} />;

@@ -420,6 +420,8 @@ export interface ProjectDto {
   finishedOn: ISODate | null;
   targetOn: ISODate | null;
   archivedAt: ISODateTime | null;
+  /** A template, copied to start projects. Never timed or reported. */
+  isTemplate: boolean;
   createdAt: ISODateTime;
   stepCount: number;
   stepsDone: number;
@@ -561,6 +563,21 @@ export type UpdateProjectStepBody = Partial<ProjectStepInput> & {
   /** A child of this step's project, or one with no parent yet, which becomes one. */
   subProjectId?: string | null;
 };
+
+/** Copies a project, with its steps and supplies, as a project or a template. */
+export interface CopyProjectBody {
+  /** Defaults to "… (copy)", or the same name when a template becomes a project or back. */
+  name?: string;
+  /**
+   * The day the copy starts. Its step days and target date move by the same
+   * amount. Without one, a project copy has no days; a template keeps them.
+   */
+  startOn?: ISODate | null;
+  /** Copy the projects inside it too. Defaults to true. */
+  includeParts?: boolean;
+  /** Make the copy a template. Defaults to false. */
+  asTemplate?: boolean;
+}
 
 export interface ProjectStepOrderBody {
   stepIds: string[];

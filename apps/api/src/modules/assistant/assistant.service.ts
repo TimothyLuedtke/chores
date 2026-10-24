@@ -260,7 +260,8 @@ export class AssistantService {
       }),
     ]);
     const speaker = members.find((m) => m.id === auth.memberId);
-    const open = projects.filter((p) => !p.archivedAt);
+    // Templates are not work: the assistant neither plans in them nor logs time to them.
+    const open = projects.filter((p) => !p.archivedAt && !p.isTemplate);
     const facts: ProjectFacts = {
       today,
       now,

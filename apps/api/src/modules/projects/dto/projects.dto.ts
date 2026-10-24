@@ -17,6 +17,7 @@ import {
 import {
   LIMITS,
   PROJECT_STATUSES,
+  type CopyProjectBody,
   type CreateProjectBody,
   type CreateProjectNoteBody,
   type CreateProjectSupplyBody,
@@ -238,6 +239,27 @@ export class UpdateProjectDto extends ProjectFieldsDto implements UpdateProjectB
   @IsString({ each: true })
   @MaxLength(64, { each: true })
   removeStepIds?: string[];
+}
+
+export class CopyProjectDto implements CopyProjectBody {
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MinLength(1, { message: 'Enter a name' })
+  @MaxLength(120)
+  name?: string;
+
+  @IsOptional()
+  @IsISODate()
+  startOn?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  includeParts?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  asTemplate?: boolean;
 }
 
 export class ProjectRelatedDto implements ProjectRelatedBody {

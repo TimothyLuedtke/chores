@@ -370,14 +370,14 @@ export function ChoreListPage() {
               </option>
             ))}
           </SelectField>
-          {lists.projects.length > 0 ? (
+          {lists.workProjects.length > 0 ? (
             <SelectField
               label="Project"
               value={query.projectId ?? ''}
               onChange={(e) => set({ projectId: e.target.value || undefined })}
             >
               <option value="">Any project</option>
-              {lists.projects.map((project) => (
+              {lists.workProjects.map((project) => (
                 <option key={project.id} value={project.id}>
                   {project.name}
                   {project.archivedAt ? ' (archived)' : ''}

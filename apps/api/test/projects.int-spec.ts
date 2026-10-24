@@ -1,5 +1,5 @@
 import { createTestApp, type TestApp } from './support/app.js';
-import { createChore, createHousehold, type TestHousehold } from './support/factory.js';
+import { choreBody, createChore, createHousehold, type TestHousehold } from './support/factory.js';
 
 describe('projects', () => {
   let t: TestApp;
@@ -435,6 +435,234 @@ describe('projects', () => {
     ]);
     expect(res.body[1].step.memberIds).toEqual([sam.id]);
     expect(done.status).toBe('DONE');
+  });
+
+  it('a copy has the steps, supplies, and people, but no time, log, ticks, or old days', async () => {
+    const { area, tag } = await listIds();
+    const sam = await home.addNameOnly('Sam');
+    const parent = await createProject({ name: 'House' });
+    const hall = await createProject({
+      name: 'Paint the hall',
+      notes: 'Two coats.',
+      areaId: area,
+      tagIds: [tag],
+      memberIds: [sam.id],
+      parentProjectId: parent.id,
+      targetOn: '2026-10-30',
+      status: 'IN_PROGRESS',
+      steps: [
+        { name: 'Tape', estimatedMinutes: 20, notes: 'Blue tape', plannedOn: '2026-10-20' },
+        {
+          name: 'Paint',
+          estimatedMinutes: 90,
+          memberIds: [sam.id],
+          tagIds: [tag],
+          plannedOn: '2026-10-22',
+        },
+      ],
+    });
+    const supply = await home.admin.client
+      .post(`/projects/${hall.id}/supplies`, {
+        name: 'Paint',
+        quantity: '2 L',
+        costCents: 3500,
+        stepId: hall.steps[1].id,
+      })
+      .expect(201);
+    await home.admin.client
+      .patch(`/project-supplies/${supply.body.id}`, { have: true })
+      .expect(200);
+    await home.admin.client.patch(`/project-steps/${hall.steps[0].id}`, { done: true }).expect(200);
+    await home.admin.client
+      .post(`/projects/${hall.id}/notes`, { text: 'Bought the paint' })
+      .expect(201);
+    await home.admin.client
+      .post('/time-entries', {
+        projectId: hall.id,
+        startedAt: '2026-10-05T14:00:00Z',
+        endedAt: '2026-10-05T15:00:00Z',
+      })
+      .expect(201);
+
+    const copy = (await home.admin.client.post(`/projects/${hall.id}/copy`, {}).expect(201)).body;
+    expect(copy).toMatchObject({
+      name: 'Paint the hall (copy)',
+      notes: 'Two coats.',
+      status: 'PLANNED',
+      areaId: area,
+      tagIds: [tag],
+      memberIds: [sam.id],
+      parentProjectId: parent.id,
+      isTemplate: false,
+      startedOn: null,
+      targetOn: null,
+      trackedMinutes: 0,
+      log: [],
+      stepsDone: 0,
+    });
+    expect(
+      copy.steps.map(
+        (s: {
+          name: string;
+          estimatedMinutes: number;
+          plannedOn: string | null;
+          done: boolean;
+        }) => [s.name, s.estimatedMinutes, s.plannedOn, s.done],
+      ),
+    ).toEqual([
+      ['Tape', 20, null, false],
+      ['Paint', 90, null, false],
+    ]);
+    expect(copy.steps[0].notes).toBe('Blue tape');
+    expect(copy.steps[1]).toMatchObject({ memberIds: [sam.id], tagIds: [tag] });
+    expect(copy.supplies).toHaveLength(1);
+    expect(copy.supplies[0]).toMatchObject({
+      name: 'Paint',
+      quantity: '2 L',
+      costCents: 3500,
+      have: false,
+      stepId: copy.steps[1].id,
+    });
+
+    // Given a start day, the days move so the earliest lands on it.
+    const dated = (
+      await home.admin.client
+        .post(`/projects/${hall.id}/copy`, { name: 'Paint the landing', startOn: '2026-11-02' })
+        .expect(201)
+    ).body;
+    expect(dated.name).toBe('Paint the landing');
+    expect(dated.steps.map((s: { plannedOn: string }) => s.plannedOn)).toEqual([
+      '2026-11-02',
+      '2026-11-04',
+    ]);
+    expect(dated.targetOn).toBe('2026-11-12');
+
+    // The original is untouched.
+    const after = (await home.admin.client.get(`/projects/${hall.id}`).expect(200)).body;
+    expect(after).toMatchObject({ trackedMinutes: 60, stepsDone: 1, status: 'IN_PROGRESS' });
+    expect(after.log).toHaveLength(1);
+  });
+
+  it('the projects inside are copied too, linked to their steps, unless left out', async () => {
+    const homelab = await createProject({
+      name: 'Homelab',
+      steps: [{ name: 'Build the app' }, { name: 'Rack' }],
+    });
+    const app = (
+      await home.admin.client.post(`/project-steps/${homelab.steps[0].id}/sub-project`).expect(201)
+    ).body;
+    await home.admin.client.post(`/projects/${app.id}/steps`, { name: 'Write tests' }).expect(201);
+    const old = await createProject({ name: 'Old idea', parentProjectId: homelab.id });
+    await home.admin.client.patch(`/projects/${old.id}`, { archived: true }).expect(200);
+
+    const copy = (await home.admin.client.post(`/projects/${homelab.id}/copy`, {}).expect(201))
+      .body;
+    const list = (await home.admin.client.get('/projects').expect(200)).body;
+    const parts = list.filter((p: { parentProjectId: string }) => p.parentProjectId === copy.id);
+    expect(parts.map((p: { name: string }) => p.name)).toEqual(['Build the app']);
+    expect(copy.steps[0].subProjectId).toBe(parts[0].id);
+    const appCopy = (await home.admin.client.get(`/projects/${parts[0].id}`).expect(200)).body;
+    expect(appCopy).toMatchObject({ parentStepId: copy.steps[0].id, stepCount: 1 });
+
+    const alone = (
+      await home.admin.client
+        .post(`/projects/${homelab.id}/copy`, { includeParts: false })
+        .expect(201)
+    ).body;
+    expect(alone.steps[0].subProjectId).toBeNull();
+    const after = (await home.admin.client.get('/projects').expect(200)).body;
+    expect(
+      after.filter((p: { parentProjectId: string }) => p.parentProjectId === alone.id),
+    ).toEqual([]);
+  });
+
+  it('templates are copies kept apart: never timed, planned, or chosen for chores', async () => {
+    const parent = await createProject({ name: 'House' });
+    const hall = await createProject({
+      name: 'Paint a room',
+      parentProjectId: parent.id,
+      steps: [
+        { name: 'Tape', plannedOn: '2026-10-20' },
+        { name: 'Paint', plannedOn: '2026-10-23' },
+      ],
+    });
+    const template = (
+      await home.admin.client.post(`/projects/${hall.id}/copy`, { asTemplate: true }).expect(201)
+    ).body;
+    // Its own name, standing on its own, with the days as they were.
+    expect(template).toMatchObject({
+      name: 'Paint a room',
+      isTemplate: true,
+      parentProjectId: null,
+    });
+    expect(template.steps.map((s: { plannedOn: string }) => s.plannedOn)).toEqual([
+      '2026-10-20',
+      '2026-10-23',
+    ]);
+
+    await home.admin.client.post('/timers', { projectId: template.id }).expect(409);
+    await home.admin.client
+      .post('/time-entries', {
+        projectId: template.id,
+        startedAt: '2026-10-05T14:00:00Z',
+        endedAt: '2026-10-05T15:00:00Z',
+      })
+      .expect(409);
+    await home.admin.client
+      .patch(`/projects/${template.id}`, { status: 'IN_PROGRESS' })
+      .expect(400);
+    // A project made inside a template is part of it.
+    const inside = await home.admin.client
+      .post('/projects', { name: 'Inside', parentProjectId: template.id })
+      .expect(201);
+    expect(inside.body.isTemplate).toBe(true);
+    await home.admin.client.patch(`/projects/${inside.body.id}`, { archived: true }).expect(200);
+    await home.admin.client
+      .patch(`/projects/${template.id}`, { parentProjectId: parent.id })
+      .expect(400);
+    await home.admin.client
+      .post('/chores', choreBody({ name: 'Touch up', projectId: template.id }))
+      .expect(404);
+    t.clock.set('2026-10-24T17:00:00Z');
+    const comingUp = (await home.admin.client.get('/project-steps/coming-up').expect(200)).body;
+    expect(comingUp.map((c: { projectName: string }) => c.projectName)).toEqual([
+      'Paint a room',
+      'Paint a room',
+    ]);
+    expect(
+      comingUp.every((c: { step: { projectId: string } }) => c.step.projectId === hall.id),
+    ).toBe(true);
+
+    // A step of a template becomes a template project of its own.
+    const part = (
+      await home.admin.client.post(`/project-steps/${template.steps[0].id}/sub-project`).expect(201)
+    ).body;
+    expect(part.isTemplate).toBe(true);
+
+    // Starting from it: a project of its own, named as the template, days moved.
+    const started = (
+      await home.admin.client
+        .post(`/projects/${template.id}/copy`, { startOn: '2026-11-07' })
+        .expect(201)
+    ).body;
+    expect(started).toMatchObject({
+      name: 'Paint a room',
+      isTemplate: false,
+      parentProjectId: null,
+    });
+    expect(started.steps.map((s: { plannedOn: string }) => s.plannedOn)).toEqual([
+      '2026-11-07',
+      '2026-11-10',
+    ]);
+    const list = (await home.admin.client.get('/projects').expect(200)).body;
+    const startedPart = list.find(
+      (p: { parentProjectId: string }) => p.parentProjectId === started.id,
+    );
+    expect(startedPart).toMatchObject({ name: 'Tape', isTemplate: false });
+    await home.admin.client.post('/timers', { projectId: started.id }).expect(201);
+
+    await home.admin.client.post(`/projects/${hall.id}/copy`, { name: '' }).expect(400);
+    await home.admin.client.post(`/projects/${hall.id}/copy`, { startOn: 'soon' }).expect(400);
   });
 
   it('supplies can be tied to a step of the same project and ticked as got', async () => {
