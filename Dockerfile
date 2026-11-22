@@ -8,6 +8,14 @@ ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 RUN corepack enable
 
+# Prisma's migration engine needs OpenSSL. It's installed here, before the
+# dependencies, so that Prisma downloads the engine built for this OpenSSL
+# (3.0) while the image is built. Without it the build gets the OpenSSL 1.1
+# engine, and the running container downloads the right one on every start.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends openssl ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
 # ---------------------------------------------------------------------------
 # Build: install every dependency, compile the three packages, then copy the
 # API out with only what it needs to run.
@@ -36,6 +44,13 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
  && cp -r apps/api/dist /out/api/dist \
  && cp -r apps/web/dist /out/web
 
+# The migration engine at a fixed path (PRISMA_SCHEMA_ENGINE_BINARY below), so
+# Prisma never looks for, or downloads, one of its own when the container starts.
+# Taken from the full install: `pnpm deploy` above copies only the OpenSSL 1.1 one.
+RUN engine=$(ls /repo/node_modules/.pnpm/@prisma+engines@*/node_modules/@prisma/engines/schema-engine-debian-openssl-3.0.x) \
+ && cp "$engine" /out/schema-engine \
+ && /out/schema-engine --version
+
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------
@@ -43,6 +58,9 @@ FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV WEB_DIST_PATH=/app/web
+ENV PRISMA_SCHEMA_ENGINE_BINARY=/app/schema-engine
+# No usage reports from the Prisma CLI, and no cache folder for them.
+ENV CHECKPOINT_DISABLE=1
 WORKDIR /app/api
 
 # Prisma's migration engine needs OpenSSL.
@@ -50,9 +68,13 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends openssl ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
-COPY --from=build --chown=node:node /out/api /app/api
-COPY --from=build --chown=node:node /out/web /app/web
-COPY --chown=node:node docker/entrypoint.sh /app/entrypoint.sh
+# The app's files belong to root and are only readable by the app, so it can't
+# change its own code, and it runs as any user the host picks (USER below is the
+# default; a host can give it a user of its own).
+COPY --from=build /out/api /app/api
+COPY --from=build /out/web /app/web
+COPY --from=build /out/schema-engine /app/schema-engine
+COPY docker/entrypoint.sh /app/entrypoint.sh
 
 USER node
 EXPOSE 3000
