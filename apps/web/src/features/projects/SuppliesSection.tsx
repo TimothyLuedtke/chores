@@ -9,8 +9,9 @@ import { SelectField, TextArea, TextField } from '@/components/Field';
 import { ErrorNote, Section } from '@/components/Page';
 import { Sheet } from '@/components/Sheet';
 import { useToast } from '@/components/Toast';
-import { useAddSupply, useDeleteSupply, useUpdateSupply } from './api';
+import { useAddSupply, useDeleteSupply, useUpdateSupply, withSupplyHave } from './api';
 import { storeLabel } from './store';
+import { usePressedTicks } from './usePressedTicks';
 
 const money = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' });
 
@@ -145,7 +146,7 @@ function SupplySheet({
 }
 
 /** What a project needs, ticked off as it is got. */
-export function SuppliesSection({ project }: { project: ProjectDetailDto }) {
+export function SuppliesSection({ project: saved }: { project: ProjectDetailDto }) {
   const online = useOnline();
   const toast = useToast();
   const add = useAddSupply();
@@ -153,6 +154,11 @@ export function SuppliesSection({ project }: { project: ProjectDetailDto }) {
   const [draft, setDraft] = useState({ name: '', quantity: '' });
   const [open, setOpen] = useState<ProjectSupplyDto | null>(null);
   const fail = (error: unknown) => toast({ message: errorMessage(error), tone: 'error' });
+  const { pressed, press } = usePressedTicks(fail);
+  const project = pressed.reduce(
+    (shown, { id, ticked }) => withSupplyHave(shown, { id, have: ticked }),
+    saved,
+  );
   const locked = !online || Boolean(project.archivedAt);
   const supplies = project.supplies;
   const stepName = (id: string | null) => project.steps.find((s) => s.id === id)?.name;
@@ -199,12 +205,12 @@ export function SuppliesSection({ project }: { project: ProjectDetailDto }) {
                 className="size-5 shrink-0 accent-(--celadon)"
                 checked={supply.have}
                 disabled={locked}
-                onChange={(event) =>
-                  update.mutate(
-                    { id: supply.id, body: { have: event.target.checked } },
-                    { onError: fail },
-                  )
-                }
+                onChange={(event) => {
+                  const have = event.target.checked;
+                  press(supply.id, have, () =>
+                    update.mutateAsync({ id: supply.id, body: { have } }),
+                  );
+                }}
               />
               <button
                 type="button"

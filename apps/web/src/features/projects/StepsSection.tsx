@@ -20,6 +20,7 @@ import {
   useMakeSubProject,
   useReorderSteps,
   useUpdateStep,
+  withStepDone,
 } from './api';
 import { InlineNotes } from './InlineNotes';
 import { AreaPicker, TagPicker, useNewListItem, withNewListItems } from './ListPickers';
@@ -27,6 +28,7 @@ import { StepDate } from './StepDate';
 import { parseMinutes } from './StepsEditor';
 import { PeoplePicker, PeopleStack } from './People';
 import { TimeButton } from './TimeButton';
+import { usePressedTicks } from './usePressedTicks';
 
 /** A step's details: its notes, estimate, people, area and tags, and turning it into a project. */
 function StepSheet({
@@ -210,7 +212,7 @@ function StepSheet({
 }
 
 /** A project's steps, in order: ticked off, timed, and opened for detail. */
-export function StepsSection({ project }: { project: ProjectDetailDto }) {
+export function StepsSection({ project: saved }: { project: ProjectDetailDto }) {
   const { today } = useSession();
   const online = useOnline();
   const toast = useToast();
@@ -222,6 +224,11 @@ export function StepsSection({ project }: { project: ProjectDetailDto }) {
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState<ProjectStepDto | null>(null);
   const fail = (error: unknown) => toast({ message: errorMessage(error), tone: 'error' });
+  const { pressed, press } = usePressedTicks(fail);
+  const project = pressed.reduce(
+    (shown, { id, ticked }) => withStepDone(shown, { id, done: ticked }),
+    saved,
+  );
   const locked = !online || Boolean(project.archivedAt);
   const steps = project.steps;
 
@@ -292,12 +299,12 @@ export function StepsSection({ project }: { project: ProjectDetailDto }) {
                       className="size-5 shrink-0 accent-(--celadon)"
                       checked={step.done}
                       disabled={locked}
-                      onChange={(event) =>
-                        update.mutate(
-                          { id: step.id, body: { done: event.target.checked } },
-                          { onError: fail },
-                        )
-                      }
+                      onChange={(event) => {
+                        const done = event.target.checked;
+                        press(step.id, done, () =>
+                          update.mutateAsync({ id: step.id, body: { done } }),
+                        );
+                      }}
                     />
                   )}
                   <button
