@@ -90,6 +90,8 @@ test.describe('accessibility', () => {
   }
 
   test('the Projects screens pass automated checks', async ({ page, household }) => {
+    // As above: many screens, each taking a second or two to check on a small machine.
+    test.slow();
     const project = (await household.admin.api.post('/projects', {
       name: 'Set up the homelab',
       notes: 'A mini PC under the desk.',
