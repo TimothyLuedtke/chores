@@ -9,3 +9,9 @@ onlyBuiltDependencies:
   - prisma
   - esbuild
   - '@swc/core'
+
+overrides:
+  # Prisma 7 pins effect 3.20.0 exactly, which has a known flaw
+  # (ReDoS in Schema.TemplateLiteral, fixed in 3.22.1). Remove this once
+  # @prisma/config asks for a fixed version itself.
+  '@prisma/config>effect': ^3.22.1
