@@ -58,10 +58,14 @@ describe('Google Calendar', () => {
     await worker.runDue();
   }
 
-  /** Waits for the change listener to queue its job, then runs it once it is due. */
-  async function syncAfterChange(): Promise<number> {
+  /**
+   * Waits for the change listener to queue its jobs, one for each connected
+   * calendar in the household, then runs them once they are due.
+   */
+  async function syncAfterChange(calendars = 1): Promise<number> {
     for (let i = 0; i < 100; i++) {
-      if ((await t.prisma.calendarSyncJob.count({ where: { status: 'PENDING' } })) > 0) break;
+      if ((await t.prisma.calendarSyncJob.count({ where: { status: 'PENDING' } })) >= calendars)
+        break;
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     t.clock.advance(11_000);
@@ -370,7 +374,7 @@ describe('Google Calendar', () => {
       expect(google.eventLines(timberlyCalendar)).toEqual([]);
 
       await tim.client.post(`/chores/${chore.id}/completions`, {}).expect(201);
-      await syncAfterChange();
+      expect(await syncAfterChange(2)).toBe(2);
       expect(google.eventLines(timCalendar)).toEqual([]);
       expect(google.eventLines(timberlyCalendar)).toEqual(['2026-11-07 Deep clean']);
       expect((await connection(timberly)).googleEmail).toBe('timberly@gmail.example');
