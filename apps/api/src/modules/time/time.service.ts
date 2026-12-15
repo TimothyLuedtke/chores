@@ -96,8 +96,14 @@ export class TimeService {
     let result: { started: TimeEntryRow; stopped: TimeEntryRow | null };
     try {
       result = await this.prisma.$transaction(async (tx) => {
+        await lockMember(tx, auth.householdId, auth.memberId);
         const project = await findWorkProject(tx, auth.householdId, dto.projectId);
         if (dto.stepId) await assertStepOf(tx, project.id, dto.stepId);
+        // One started since this request arrived is another device's, not one to switch from.
+        const newer = await tx.timeEntry.findFirst({
+          where: { memberId: auth.memberId, endedAt: null, startedAt: { gte: now } },
+        });
+        if (newer) throw startedElsewhere();
         const stopped = await this.stopRunning(tx, auth.memberId, now);
         if (project.status === 'PLANNED') {
           await tx.project.update({
@@ -123,10 +129,8 @@ export class TimeService {
         return { started, stopped };
       });
     } catch (error) {
-      // Two devices started a timer at once and the other won.
-      if ((error as { code?: string }).code === 'P2002') {
-        throw conflict('A timer was just started on another device. Try again.');
-      }
+      // The database's own guard against a second running timer.
+      if ((error as { code?: string }).code === 'P2002') throw startedElsewhere();
       throw error;
     }
     this.events.emit(auth.householdId, 'timer', result.started.id, 'created');
@@ -407,6 +411,19 @@ export class TimeService {
     this.events.emit(householdId, 'timer', entry.id, action);
     this.events.emit(householdId, 'project', entry.projectId, 'updated');
   }
+}
+
+const startedElsewhere = () => conflict('A timer was just started on another device. Try again.');
+
+/**
+ * Makes one person's timer starts wait for each other. Without it, two at once
+ * could each hold what the other needed next, the project or the running entry,
+ * and the database ended one of them with an error. The household comes first,
+ * as it does when a member is removed.
+ */
+async function lockMember(tx: Tx, householdId: string, memberId: string): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM "Household" WHERE id = ${householdId} FOR KEY SHARE`;
+  await tx.$queryRaw`SELECT id FROM "Member" WHERE id = ${memberId} FOR NO KEY UPDATE`;
 }
 
 /**

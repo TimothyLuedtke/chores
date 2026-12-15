@@ -115,6 +115,22 @@ describe('timers and time entries', () => {
     ).rejects.toThrow();
   });
 
+  it('devices starting a moment apart take turns, without a server error', async () => {
+    // Starts that overlap only partly used to deadlock now and then, so this takes many rounds.
+    for (let round = 0; round < 40; round++) {
+      const project = await createProject({ name: `Project ${round}` });
+      const statuses = await Promise.all(
+        Array.from({ length: 6 }, async () => {
+          await new Promise((resolve) => setTimeout(resolve, Math.random() * 25));
+          return (await tim.client.post('/timers', { projectId: project.id })).status;
+        }),
+      );
+      for (const status of statuses) expect([201, 409]).toContain(status);
+      expect((await running()).running).toHaveLength(1);
+      await tim.client.post('/timers/stop', {}).expect(200);
+    }
+  });
+
   it('stopping at a time you say, within reason', async () => {
     const project = await createProject({ name: 'Homelab' });
     t.clock.set('2026-10-07T15:00:00Z');
