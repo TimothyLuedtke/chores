@@ -15,7 +15,9 @@ env:
 jobs:
   check:
     name: Lint, types, tests, and end-to-end
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: Playwright installs its browser only on the versions it knows,
+    # so move this along with @playwright/test.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
 
     services:

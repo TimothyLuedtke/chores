@@ -99,7 +99,10 @@ test.describe('calendar', () => {
     await expect(page).toHaveURL(/proj=1/);
     await page.getByRole('radio', { name: 'List' }).click();
     await expect(page).toHaveURL(/view=agenda/);
-    expect(await page.getByRole('link', { name: /Take out the bins/ }).count()).toBeGreaterThan(7);
+    // The list keeps the last view's chores until its own arrive, so wait for the count to settle.
+    await expect
+      .poll(() => page.getByRole('link', { name: /Take out the bins/ }).count())
+      .toBeGreaterThan(7);
     await expect(page.getByText('Tim, expected').first()).toBeVisible();
 
     // Check one off elsewhere, and it shows as done.

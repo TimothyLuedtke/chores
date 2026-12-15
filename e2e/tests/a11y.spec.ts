@@ -3,8 +3,16 @@ import type { Page } from '@playwright/test';
 import { PASSWORD, PROJECTS_URL } from '../support/env.ts';
 import { expect, test } from '../support/fixtures.ts';
 
-/** Runs the axe accessibility checks against the page as it stands. */
+/** Runs the axe accessibility checks against the page once it has stopped moving. */
 async function expectNoViolations(page: Page) {
+  // A sheet fades in as it opens, and half-faded text reads as too little contrast.
+  // Animations that never end, such as a spinner's, are not waited for.
+  await page.evaluate(async () => {
+    const ending = document
+      .getAnimations()
+      .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime));
+    await Promise.allSettled(ending.map((animation) => animation.finished));
+  });
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();
@@ -71,15 +79,19 @@ test.describe('accessibility', () => {
       await page.goto(`/chores/${chore.id}`);
       await page.getByRole('button', { name: 'Check off another way' }).click();
       await page.getByRole('button', { name: 'More options' }).click();
+      await expect(page.getByLabel('Minutes it took')).toBeVisible();
       await expectNoViolations(page);
       await page.getByRole('button', { name: 'Cancel' }).click();
       await page.goto('/calendar');
       await page.getByRole('button', { name: /^Filters/ }).click();
+      await expect(page.getByRole('dialog', { name: 'Calendar filters' })).toBeVisible();
       await expectNoViolations(page);
     });
   }
 
   test('the Projects screens pass automated checks', async ({ page, household }) => {
+    // As above: many screens, each taking a second or two to check on a small machine.
+    test.slow();
     const project = (await household.admin.api.post('/projects', {
       name: 'Set up the homelab',
       notes: 'A mini PC under the desk.',

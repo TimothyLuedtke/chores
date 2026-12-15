@@ -86,6 +86,21 @@ export function useReorderSubtasks(choreId: string) {
   );
 }
 
+/** The chore with one of its parts ticked or unticked, and the count to match. */
+export function withTick(
+  chore: ChoreDetailDto,
+  { id, ticked }: { id: string; ticked: boolean },
+): ChoreDetailDto {
+  const subtasks = chore.subtasks.map((subtask) =>
+    subtask.id === id ? { ...subtask, ticked } : subtask,
+  );
+  return {
+    ...chore,
+    subtasks,
+    subtasksTicked: subtasks.filter((subtask) => subtask.ticked).length,
+  };
+}
+
 export function useTickSubtask() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -97,17 +112,10 @@ export function useTickSubtask() {
     onMutate: async ({ id, choreId, ticked }) => {
       const queryKey = qk.chores.detail(choreId);
       await queryClient.cancelQueries({ queryKey });
-      queryClient.setQueryData<ChoreDetailDto>(queryKey, (chore) => {
-        if (!chore) return chore;
-        const subtasks = chore.subtasks.map((subtask) =>
-          subtask.id === id ? { ...subtask, ticked } : subtask,
-        );
-        return {
-          ...chore,
-          subtasks,
-          subtasksTicked: subtasks.filter((subtask) => subtask.ticked).length,
-        };
-      });
+      queryClient.setQueryData<ChoreDetailDto>(
+        queryKey,
+        (chore) => chore && withTick(chore, { id, ticked }),
+      );
     },
     onSettled: () => void invalidateChoreData(queryClient),
   });

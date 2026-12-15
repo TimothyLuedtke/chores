@@ -58,9 +58,18 @@ page.on('console', (m) => {
 
 let shotNo = 0;
 async function shot(label) {
-  const file = path.join(OUT, `${String(++shotNo).padStart(2, '0')}-${label.replace(/\W+/g, '-')}.png`);
+  const file = path.join(
+    OUT,
+    `${String(++shotNo).padStart(2, '0')}-${label.replace(/\W+/g, '-')}.png`,
+  );
   await page.screenshot({ path: file, fullPage: false });
-  const h1 = (await page.locator('h1').first().textContent({ timeout: 2_000 }).catch(() => ''))?.trim();
+  const h1 = (
+    await page
+      .locator('h1')
+      .first()
+      .textContent({ timeout: 2_000 })
+      .catch(() => '')
+  )?.trim();
   console.log(`shot  ${file}  url=${page.url().replace(BASE, '')}  h1="${h1}"`);
 }
 
@@ -95,14 +104,20 @@ try {
       await shot('starter-added');
     } else if (step.startsWith('checkoff:')) {
       const name = step.slice('checkoff:'.length);
-      await page.getByRole('button', { name: `Check off ${name}` }).first().click();
+      await page
+        .getByRole('button', { name: `Check off ${name}` })
+        .first()
+        .click();
       await page.getByText(`Done: ${name}`).waitFor();
       console.log(`checked off "${name}"`);
       await shot(`checked-off-${name}`);
     } else if (step.startsWith('click:')) {
       // Presses the first button whose accessible name starts with the text.
       const name = step.slice('click:'.length);
-      await page.getByRole('button', { name: new RegExp(`^${name}`) }).first().click();
+      await page
+        .getByRole('button', { name: new RegExp(`^${name}`) })
+        .first()
+        .click();
       await page.waitForTimeout(400);
       await shot(`clicked-${name}`);
     } else if (step.startsWith('shot:')) {
