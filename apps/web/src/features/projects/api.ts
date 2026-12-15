@@ -97,10 +97,14 @@ export function invalidateProjectData(queryClient: QueryClient): Promise<unknown
   );
 }
 
-function useProjectMutation<TInput, TResult>(mutationFn: (input: TInput) => Promise<TResult>) {
+function useProjectMutation<TInput, TResult>(
+  mutationFn: (input: TInput) => Promise<TResult>,
+  onSuccess?: (result: TResult, queryClient: QueryClient) => void,
+) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
+    onSuccess: (result) => onSuccess?.(result, queryClient),
     onSettled: () => void invalidateProjectData(queryClient),
   });
 }
@@ -139,9 +143,25 @@ export function useAddStep() {
   );
 }
 
+/** The project with one of its steps ticked or unticked, and the count to match. */
+export function withStepDone(
+  project: ProjectDetailDto,
+  { id, done }: { id: string; done: boolean },
+): ProjectDetailDto {
+  const steps = project.steps.map((step) => (step.id === id ? { ...step, done } : step));
+  return { ...project, steps, stepsDone: steps.filter((step) => step.done).length };
+}
+
 export function useUpdateStep() {
-  return useProjectMutation(({ id, body }: { id: string; body: UpdateProjectStepBody }) =>
-    api.patch<ProjectStepDto>(`/project-steps/${id}`, body),
+  return useProjectMutation(
+    ({ id, body }: { id: string; body: UpdateProjectStepBody }) =>
+      api.patch<ProjectStepDto>(`/project-steps/${id}`, body),
+    // The saved tick shows without waiting for the project to be fetched again.
+    (step, queryClient) =>
+      queryClient.setQueryData<ProjectDetailDto>(
+        qk.projectDetail(step.projectId),
+        (project) => project && withStepDone(project, step),
+      ),
   );
 }
 
@@ -170,9 +190,27 @@ export function useAddSupply() {
   );
 }
 
+/** The project with one of its supplies got or not. */
+export function withSupplyHave(
+  project: ProjectDetailDto,
+  { id, have }: { id: string; have: boolean },
+): ProjectDetailDto {
+  return {
+    ...project,
+    supplies: project.supplies.map((supply) => (supply.id === id ? { ...supply, have } : supply)),
+  };
+}
+
 export function useUpdateSupply() {
-  return useProjectMutation(({ id, body }: { id: string; body: UpdateProjectSupplyBody }) =>
-    api.patch<ProjectSupplyDto>(`/project-supplies/${id}`, body),
+  return useProjectMutation(
+    ({ id, body }: { id: string; body: UpdateProjectSupplyBody }) =>
+      api.patch<ProjectSupplyDto>(`/project-supplies/${id}`, body),
+    // The saved tick shows without waiting for the project to be fetched again.
+    (supply, queryClient) =>
+      queryClient.setQueryData<ProjectDetailDto>(
+        qk.projectDetail(supply.projectId),
+        (project) => project && withSupplyHave(project, supply),
+      ),
   );
 }
 
