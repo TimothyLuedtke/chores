@@ -17,6 +17,7 @@ import {
   useReorderSubtasks,
   useTickSubtask,
   useUpdateSubtask,
+  withTick,
 } from './mutations';
 
 interface Draft {
@@ -112,7 +113,14 @@ function SubtaskSheet({
  * A chore's parts: steps to tick off along the way. The ticks clear when the
  * chore is checked off, and the chore can be checked off with parts unticked.
  */
-export function SubtaskSection({ chore }: { chore: ChoreDetailDto }) {
+export function SubtaskSection({ chore: saved }: { chore: ChoreDetailDto }) {
+  // Part IDs pressed and not yet saved. The query cache redraws a moment after a
+  // press, and until then React would put the box back as it was.
+  const [pressed, setPressed] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const chore = [...pressed].reduce(
+    (shown, [id, ticked]) => withTick(shown, { id, ticked }),
+    saved,
+  );
   const online = useOnline();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
@@ -125,6 +133,17 @@ export function SubtaskSection({ chore }: { chore: ChoreDetailDto }) {
   const remove = useDeleteSubtask();
   const reorder = useReorderSubtasks(chore.id);
   const fail = (error: unknown) => toast({ message: errorMessage(error), tone: 'error' });
+
+  const pressTick = (id: string, ticked: boolean) => {
+    setPressed((current) => new Map(current).set(id, ticked));
+    // A promise for each press: callbacks given to mutate() run only for the latest one.
+    void tick
+      .mutateAsync({ id, choreId: chore.id, ticked })
+      .catch(fail)
+      .finally(() =>
+        setPressed((current) => new Map([...current].filter(([other]) => other !== id))),
+      );
+  };
 
   const subtasks = chore.subtasks;
   const move = (index: number, by: number) => {
@@ -163,12 +182,7 @@ export function SubtaskSection({ chore }: { chore: ChoreDetailDto }) {
                   className="mt-0.5 size-5 shrink-0 accent-(--celadon)"
                   checked={subtask.ticked}
                   disabled={locked}
-                  onChange={(event) =>
-                    tick.mutate(
-                      { id: subtask.id, choreId: chore.id, ticked: event.target.checked },
-                      { onError: fail },
-                    )
-                  }
+                  onChange={(event) => pressTick(subtask.id, event.target.checked)}
                 />
                 <span className="min-w-0 flex-1">
                   <span

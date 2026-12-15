@@ -68,13 +68,13 @@ browser errors: none
 
 **Open the PNGs and look at them.** Steps run in order after sign-in:
 
-| Step | Does |
-|---|---|
-| `/path` | `goto`, wait for network idle + an `h1`, screenshot (`/`, `/chores`, `/calendar`, `/reports`, `/household`, `/settings`, `/chores/new`, ...) |
-| `starter` | On a fresh household's Today screen, presses "Add N chores" (27 starter chores, all due today, for anyone) |
-| `checkoff:<name>` | Presses "Check off &lt;name&gt;" and waits for the "Done: &lt;name&gt;" toast |
-| `click:<name>` | Presses the first button whose accessible name starts with `<name>`, then screenshots |
-| `shot:<label>` | Screenshot as-is |
+| Step              | Does                                                                                                                                         |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/path`           | `goto`, wait for network idle + an `h1`, screenshot (`/`, `/chores`, `/calendar`, `/reports`, `/household`, `/settings`, `/chores/new`, ...) |
+| `starter`         | On a fresh household's Today screen, presses "Add N chores" (27 starter chores, all due today, for anyone)                                   |
+| `checkoff:<name>` | Presses "Check off &lt;name&gt;" and waits for the "Done: &lt;name&gt;" toast                                                                |
+| `click:<name>`    | Presses the first button whose accessible name starts with `<name>`, then screenshots                                                        |
+| `shot:<label>`    | Screenshot as-is                                                                                                                             |
 
 Flags: `--phone` (Pixel 7 viewport, which has bottom tab nav) and `--dark`.
 Env: `CHORES_URL`, `CHORES_EMAIL`, `CHORES_PASSWORD`, `OUT`. On a failure it saves
@@ -144,7 +144,7 @@ stand-in, not a failure.
   build wipes it, the dev watcher restarts mid-build, and the API dies with
   `Cannot find module '.../apps/api/dist/main'`. The web app on :5173 stays up,
   so the page loads but every `/api` call fails (Vite logs `http proxy error ...
-  ECONNREFUSED`). If the developer has `pnpm dev` running, tell them before you
+ECONNREFUSED`). If the developer has `pnpm dev` running, tell them before you
   build, and restart `pnpm dev` afterwards.
 - **One app owner per database.** `owner:create` refuses a second owner ("An app
   owner already exists."). That's why the agent path uses the isolated server
@@ -162,10 +162,10 @@ stand-in, not a failure.
 
 ## Troubleshooting
 
-| Symptom | Fix |
-|---|---|
-| `docker compose up`: `bind: address already in use` on 5432 | Something else owns 5432. Move the container to 5433 (see Gotchas). |
-| `pnpm test` (api): `FATAL 28P01 auth_failed` | `TEST_DATABASE_URL` isn't exported, so the tests hit whatever owns :5432. Export it. |
-| `web build: TS1261 ... differs from file name ... only in casing` | Two files in the same folder differ only in case. On macOS's case-insensitive disk, `./ChoreForm` resolved to `choreForm.ts`. Already fixed by renaming the logic file to `choreFormValues.ts`. Keep names distinct by more than case. |
-| :5173 loads but every `/api` call fails; Vite logs `http proxy error ... ECONNREFUSED` | The dev API on :3000 died, usually from a `pnpm build` run while `pnpm dev` was running. Restart `pnpm dev`. |
-| `No version is set for command node` | asdf has no version for this repo. `export ASDF_NODEJS_VERSION=22.22.2`. |
+| Symptom                                                                                | Fix                                                                                                                                                                                                                                    |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `docker compose up`: `bind: address already in use` on 5432                            | Something else owns 5432. Move the container to 5433 (see Gotchas).                                                                                                                                                                    |
+| `pnpm test` (api): `FATAL 28P01 auth_failed`                                           | `TEST_DATABASE_URL` isn't exported, so the tests hit whatever owns :5432. Export it.                                                                                                                                                   |
+| `web build: TS1261 ... differs from file name ... only in casing`                      | Two files in the same folder differ only in case. On macOS's case-insensitive disk, `./ChoreForm` resolved to `choreForm.ts`. Already fixed by renaming the logic file to `choreFormValues.ts`. Keep names distinct by more than case. |
+| :5173 loads but every `/api` call fails; Vite logs `http proxy error ... ECONNREFUSED` | The dev API on :3000 died, usually from a `pnpm build` run while `pnpm dev` was running. Restart `pnpm dev`.                                                                                                                           |
+| `No version is set for command node`                                                   | asdf has no version for this repo. `export ASDF_NODEJS_VERSION=22.22.2`.                                                                                                                                                               |
