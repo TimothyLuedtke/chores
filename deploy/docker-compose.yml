@@ -1,0 +1,66 @@
+# Chores for your own server: the app, its database, and (optionally) Caddy for
+# HTTPS. docs/self-hosting.md walks through it.
+#
+#   cp .env.example .env     then fill it in
+#   docker compose up -d --build
+
+name: chores-selfhost
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: chores
+      POSTGRES_DB: chores
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in deploy/.env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U chores -d chores']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: ..
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://chores:${DB_PASSWORD}@db:5432/chores
+      APP_URL: ${APP_URL:?Set APP_URL in deploy/.env}
+      PROJECTS_URL: ${PROJECTS_URL:-}
+      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:?Set TOKEN_ENCRYPTION_KEY in deploy/.env}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+    # Only this machine can reach the app directly. Everyone else comes through
+    # the proxy, which adds HTTPS.
+    ports:
+      - '127.0.0.1:${APP_PORT:-3000}:3000'
+
+  # Gets and renews the certificate. Runs only with COMPOSE_PROFILES=https.
+  caddy:
+    profiles: ['https']
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      APP_URL: ${APP_URL}
+      PROJECTS_URL: ${PROJECTS_URL:-}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  db-data:
+  caddy-data:

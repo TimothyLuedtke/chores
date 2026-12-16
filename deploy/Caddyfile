@@ -1,0 +1,5 @@
+# Answers at the addresses in .env and passes everything, live updates included,
+# to the app.
+{$APP_URL} {$PROJECTS_URL} {
+	reverse_proxy app:3000
+}

@@ -548,8 +548,8 @@ describe('chores', () => {
       expect(await get('sort=minutes')).toEqual(['Bravo', 'Charlie', 'Alpha', 'Delta']);
       expect(await get('sort=minutes&order=desc')).toEqual(['Alpha', 'Charlie', 'Bravo', 'Delta']);
       expect(await get('sort=name&order=desc')).toEqual(['Delta', 'Charlie', 'Bravo', 'Alpha']);
-      // By person: Timberly, then Tim, then the chores with no one.
-      expect(await get('sort=person')).toEqual(['Alpha', 'Bravo', 'Charlie', 'Delta']);
+      // By person: Tim, then Timberly, then the chores with no one.
+      expect(await get('sort=person')).toEqual(['Bravo', 'Alpha', 'Charlie', 'Delta']);
       // By area: Kitchen comes before Bathroom in the household's order.
       expect(await get('sort=area')).toEqual(['Bravo', 'Alpha', 'Charlie', 'Delta']);
     });

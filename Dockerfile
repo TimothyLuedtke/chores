@@ -47,7 +47,8 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 # The migration engine at a fixed path (PRISMA_SCHEMA_ENGINE_BINARY below), so
 # Prisma never looks for, or downloads, one of its own when the container starts.
 # Taken from the full install: `pnpm deploy` above copies only the OpenSSL 1.1 one.
-RUN engine=$(ls /repo/node_modules/.pnpm/@prisma+engines@*/node_modules/@prisma/engines/schema-engine-debian-openssl-3.0.x) \
+# The name differs by processor: debian-openssl on Intel and AMD, linux-arm64-openssl on ARM.
+RUN engine=$(ls /repo/node_modules/.pnpm/@prisma+engines@*/node_modules/@prisma/engines/schema-engine-*openssl-3.0.x) \
  && cp "$engine" /out/schema-engine \
  && /out/schema-engine --version
 

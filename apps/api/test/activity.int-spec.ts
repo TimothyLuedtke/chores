@@ -198,7 +198,10 @@ describe('activity: check-off, skip, snooze', () => {
         rotationMemberIds: [tim.id, timberly.id],
       });
       const done = await complete(tim, chore.id).expect(201);
-      expect(done.body.chore.state).toMatchObject({ dueOn: '2026-10-14', turnMemberId: timberly.id });
+      expect(done.body.chore.state).toMatchObject({
+        dueOn: '2026-10-14',
+        turnMemberId: timberly.id,
+      });
 
       // Either person can undo it.
       const undone = await timberly.client

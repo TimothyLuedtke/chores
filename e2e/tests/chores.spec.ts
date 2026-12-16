@@ -117,7 +117,7 @@ test.describe('checking off', () => {
     await expect(mine.getByText('Nothing of yours is due today.')).toBeVisible();
     const done = page.getByRole('region', { name: 'Done today' });
     await expect(done.getByText('Take out the bins')).toBeVisible();
-    await expect(done.getByText('Tim')).toBeVisible();
+    await expect(done.getByText('Tim', { exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(mine.getByRole('link', { name: /Take out the bins/ })).toBeVisible();
@@ -157,7 +157,7 @@ test.describe('checking off', () => {
     // The report gives each of them half.
     await page.goto('/reports');
     const byPerson = page.getByRole('region', { name: 'By person' });
-    await expect(byPerson.getByRole('row', { name: /Tim/ })).toContainText('40 min');
+    await expect(byPerson.getByRole('row', { name: /^Tim / })).toContainText('40 min');
     await expect(byPerson.getByRole('row', { name: /Timberly/ })).toContainText('40 min');
   });
 

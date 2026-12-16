@@ -123,7 +123,11 @@ describe('report maths', () => {
       actualMinutes: 57.5,
       usesEstimate: true,
     });
-    expect(byId.timberly).toMatchObject({ choresDone: 1, estimatedMinutes: 7.5, actualMinutes: 7.5 });
+    expect(byId.timberly).toMatchObject({
+      choresDone: 1,
+      estimatedMinutes: 7.5,
+      actualMinutes: 7.5,
+    });
     expect(byId.sam).toMatchObject({
       choresDone: 0,
       estimatedMinutes: 0,
@@ -184,7 +188,11 @@ describe('report maths', () => {
 
   it('adds tracked project time beside chores, with no estimate standing in', () => {
     const history = buildHistory(
-      [completion({ actualMinutes: 30 }), tracked(90), tracked(45, { participantIds: ['timberly'] })],
+      [
+        completion({ actualMinutes: 30 }),
+        tracked(90),
+        tracked(45, { participantIds: ['timberly'] }),
+      ],
       ['tim', 'timberly'],
       by('chore'),
     );

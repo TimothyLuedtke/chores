@@ -289,7 +289,9 @@ describe('accounts and sessions', () => {
       const timberly = await home.addMember('Timberly');
 
       await timberly.client.post(`/members/${home.admin.id}/password-reset`).expect(403);
-      const link = await home.admin.client.post(`/members/${timberly.id}/password-reset`).expect(201);
+      const link = await home.admin.client
+        .post(`/members/${timberly.id}/password-reset`)
+        .expect(201);
 
       const info = await anonymous(t).get(`/invites/${link.body.token}`).expect(200);
       expect(info.body.kind).toBe('PASSWORD_RESET');
@@ -312,7 +314,9 @@ describe('accounts and sessions', () => {
     it('a reset link expires after 24 hours', async () => {
       const home = await createHousehold(t);
       const timberly = await home.addMember('Timberly');
-      const link = await home.admin.client.post(`/members/${timberly.id}/password-reset`).expect(201);
+      const link = await home.admin.client
+        .post(`/members/${timberly.id}/password-reset`)
+        .expect(201);
       t.clock.set('2026-10-08T15:00:01.000Z');
       await anonymous(t)
         .post(`/auth/reset/${link.body.token}`, { password: 'timberly has a new one' })
@@ -329,9 +333,7 @@ describe('accounts and sessions', () => {
   describe('profile', () => {
     it('a member can change their own display name', async () => {
       const home = await createHousehold(t);
-      const res = await home.admin.client
-        .patch('/auth/me', { displayName: ' Timmy ' })
-        .expect(200);
+      const res = await home.admin.client.patch('/auth/me', { displayName: ' Timmy ' }).expect(200);
       expect(res.body.displayName).toBe('Timmy');
     });
   });

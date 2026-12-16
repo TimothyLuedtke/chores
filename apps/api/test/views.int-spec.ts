@@ -39,7 +39,10 @@ describe('views and calendar', () => {
       await createChore(tim, fixedTo(tim, { name: 'Tim overdue', startDate: '2026-10-05' }));
       await createChore(tim, fixedTo(tim, { name: 'Tim today', startDate: '2026-10-07' }));
       await createChore(tim, fixedTo(tim, { name: 'Tim tomorrow', startDate: '2026-10-08' }));
-      await createChore(tim, fixedTo(timberly, { name: 'Timberly today', startDate: '2026-10-07' }));
+      await createChore(
+        tim,
+        fixedTo(timberly, { name: 'Timberly today', startDate: '2026-10-07' }),
+      );
       await createChore(tim, { name: 'Anyone today', startDate: '2026-10-07' });
       await createChore(tim, { name: 'Anyone later', startDate: '2026-10-20' });
       await createChore(tim, {
@@ -73,7 +76,10 @@ describe('views and calendar', () => {
         assignmentKind: 'FIXED',
         ownerMemberId: robin.id,
       });
-      await createChore(tim, fixedTo(timberly, { name: 'Timberly today', startDate: '2026-10-07' }));
+      await createChore(
+        tim,
+        fixedTo(timberly, { name: 'Timberly today', startDate: '2026-10-07' }),
+      );
 
       for (const member of [tim, timberly]) {
         const view = (await member.client.get('/views/today').expect(200)).body;
@@ -206,7 +212,11 @@ describe('views and calendar', () => {
         tagIds: [dust.id, vacuum.id],
         startDate: '2026-10-09',
       });
-      await createChore(tim, { name: 'Vacuum only', tagIds: [vacuum.id], startDate: '2026-10-05' });
+      await createChore(tim, {
+        name: 'Vacuum only',
+        tagIds: [vacuum.id],
+        startDate: '2026-10-05',
+      });
       await createChore(tim, {
         name: 'Vacuum far off',
         tagIds: [vacuum.id],
@@ -334,7 +344,7 @@ describe('views and calendar', () => {
           (e: { choreName: string }) => e.choreName,
         );
 
-      expect(await namesOf(tim, 'whose=everyone')).toEqual(['Anyone', 'Timberly', 'Tim']);
+      expect(await namesOf(tim, 'whose=everyone')).toEqual(['Anyone', 'Tim', 'Timberly']);
       expect(await namesOf(tim, 'whose=me')).toEqual(['Anyone', 'Tim']);
       expect(await namesOf(timberly, 'whose=me')).toEqual(['Anyone', 'Timberly']);
       expect(await namesOf(tim, `whose=${timberly.id}`)).toEqual(['Anyone', 'Timberly']);

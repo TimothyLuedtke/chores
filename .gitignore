@@ -9,3 +9,6 @@ apps/api/src/generated
 playwright-report
 test-results
 .DS_Store
+
+# Example settings are meant to be committed.
+!.env.example

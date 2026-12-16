@@ -336,10 +336,14 @@ describe('checking the model’s answer', () => {
       });
       expect(
         checkAnswer(
-          answer(done({ doneBy: [TIMBERLY, TIM, TIMBERLY], doneOn: '2026-10-13', minutesTaken: 15 })),
+          answer(
+            done({ doneBy: [TIMBERLY, TIM, TIMBERLY], doneOn: '2026-10-13', minutesTaken: 15 }),
+          ),
           facts,
         ).proposals[0],
-      ).toMatchObject({ body: { doneBy: [TIMBERLY, TIM], doneOn: '2026-10-13', actualMinutes: 15 } });
+      ).toMatchObject({
+        body: { doneBy: [TIMBERLY, TIM], doneOn: '2026-10-13', actualMinutes: 15 },
+      });
     });
 
     it('turns what would not save into a note', () => {

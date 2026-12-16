@@ -23,7 +23,12 @@ export const TIM: MemberDto = {
   isActive: true,
   hasLogin: true,
 };
-export const TIMBERLY: MemberDto = { ...TIM, id: 'm-timberly', displayName: 'Timberly', role: 'MEMBER' };
+export const TIMBERLY: MemberDto = {
+  ...TIM,
+  id: 'm-timberly',
+  displayName: 'Timberly',
+  role: 'MEMBER',
+};
 export const KID: MemberDto = {
   ...TIM,
   id: 'm-kid',

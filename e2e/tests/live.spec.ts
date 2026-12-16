@@ -24,7 +24,7 @@ test.describe('live updates', () => {
     // Timberly's page has not been touched, and it updates on its own.
     const timberlyDone = timberlyPage.getByRole('region', { name: 'Done today' });
     await expect(timberlyDone.getByText('Empty the dishwasher')).toBeVisible();
-    await expect(timberlyDone.getByText('Tim')).toBeVisible();
+    await expect(timberlyDone.getByText('Tim', { exact: true })).toBeVisible();
     await expect(timberlyPage.getByRole('region', { name: 'For anyone' })).toHaveCount(0);
   });
 
@@ -55,7 +55,9 @@ test.describe('live updates', () => {
     if (await stale.isVisible()) {
       await stale.click({ timeout: 2000 }).catch(() => {});
     }
-    await expect(timberlyPage.getByRole('button', { name: 'Check off Feed the cat' })).toHaveCount(0);
+    await expect(timberlyPage.getByRole('button', { name: 'Check off Feed the cat' })).toHaveCount(
+      0,
+    );
     await expect(
       timberlyPage.getByRole('region', { name: 'Done today' }).getByText('Feed the cat'),
     ).toBeVisible();

@@ -40,7 +40,7 @@ test.describe('household settings', () => {
     await page.goto('/household');
 
     const split = page.getByRole('region', { name: 'Target split' });
-    await split.getByLabel('Tim').fill('70');
+    await split.getByLabel('Tim', { exact: true }).fill('70');
     await split.getByLabel('Timberly').fill('20');
     await expect(split.getByText('Adds up to 90%. It needs to be 100%.')).toBeVisible();
     await expect(split.getByRole('button', { name: 'Save target split' })).toBeDisabled();
@@ -103,7 +103,9 @@ test.describe('household settings', () => {
     await page.getByRole('button', { name: 'More for Timberly' }).click();
     await page.getByRole('menuitem', { name: 'Remove from household' }).click();
     await confirm.getByRole('button', { name: 'Remove Timberly' }).click();
-    await expect(page.getByText('Timberly was removed. The invite link was replaced.')).toBeVisible();
+    await expect(
+      page.getByText('Timberly was removed. The invite link was replaced.'),
+    ).toBeVisible();
 
     const members = page.getByRole('region', { name: 'Members' });
     await expect(members.getByRole('heading', { name: 'Removed' })).toBeVisible();

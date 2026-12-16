@@ -321,7 +321,9 @@ describe('households and members', () => {
       const kid = await home.addNameOnly('Kid');
       const dates = { startsOn: '2026-10-10', endsOn: '2026-10-12' };
 
-      await timberly.client.post('/away-periods', { ...dates, memberId: home.admin.id }).expect(403);
+      await timberly.client
+        .post('/away-periods', { ...dates, memberId: home.admin.id })
+        .expect(403);
       await timberly.client.post('/away-periods', { ...dates, memberId: kid.id }).expect(201);
       const forTimberly = await home.admin.client
         .post('/away-periods', { ...dates, memberId: timberly.id })

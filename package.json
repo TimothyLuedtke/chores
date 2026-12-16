@@ -2,6 +2,7 @@
   "name": "chores",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Household chores app: NestJS API, React web app",
   "type": "module",
   "packageManager": "pnpm@10.28.0",
