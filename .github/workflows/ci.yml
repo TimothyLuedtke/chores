@@ -22,7 +22,9 @@ jobs:
 
     services:
       postgres:
-        image: postgres:17
+        # Google's public copy of Docker Hub, which needs no sign-in. GitHub's runners
+        # are sometimes refused by Docker Hub itself.
+        image: mirror.gcr.io/library/postgres:17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -86,6 +88,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+        with:
+          # The same mirror as the test database, for the builder and for the images
+          # the Dockerfile names.
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
       - uses: docker/build-push-action@v6
         with:
           context: .
